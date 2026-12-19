@@ -17,8 +17,8 @@ class ForkPrivacyTest {
             "mailto:", "Intent.EXTRA_EMAIL", "FeedbackHelper", "reportTranscription(",
             "@risorseartificiali.com", "github.com/RisorseArtificiali/anti-vocale/issues/",
         )
-        val root = RepoFiles.resolve("src/main/java")
-        root.walkTopDown().filter { it.extension == "kt" || it.extension == "java" }.forEach { file ->
+        val root = RepoFiles.resolve("src/main")
+        root.walkTopDown().filter { it.extension in setOf("kt", "java", "xml") }.forEach { file ->
             val source = file.readText()
             for (marker in forbidden) {
                 assertFalse("Review reporting route in ${file.name}: $marker", source.contains(marker, ignoreCase = true))
