@@ -1,0 +1,4 @@
+• Yeni: uzun deşifreler duraklatılır ve sürdürülür: bildirimden duraklatma işi beklemeye alır, kapatma veya yeniden başlatma sonrası kaldığı yerden devam edilir
+• Yeni: GigaAM v4 yerleşik Rusça motorun yerini alıyor (en iyi Rusça kalitesi, artık İngilizce de)
+• Düzeltildi: içe aktarılan modeller Modeller sekmesi açıldığında artık silinmiyor
+• Düzeltildi: Whisper deşifreleri uzun kayıtlarda artık erken kesilmiyor

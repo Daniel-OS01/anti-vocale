@@ -1,0 +1,4 @@
+• Nowość: długie transkrypcje można pauzować i wznawiać: pauza z powiadomienia parkuje zadanie, a po ubiciu aplikacji lub restarcie praca wraca tam, gdzie się zatrzymała
+• Nowość: GigaAM v4 zastępuje wbudowany silnik rosyjski (najlepsza jakość rosyjskiego, teraz także angielski)
+• Naprawiono: importowane modele nie są już usuwane przy otwarciu karty Modeli
+• Naprawiono: transkrypcje Whisper nie są już ucinane na długich nagraniach

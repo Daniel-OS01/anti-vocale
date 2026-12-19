@@ -1,0 +1,4 @@
+• Neu: lange Transkriptionen lassen sich pausieren und fortsetzen, auch nach Absturz oder Neustart
+• Neu: GigaAM v4 ersetzt die integrierte russische Engine (beste russische Qualität, jetzt auch Englisch)
+• Behoben: importierte Modelle werden beim Öffnen des Modell-Tab nicht mehr gelöscht
+• Behoben: Whisper-Transkripte werden auf langen Aufnahmen nicht mehr abgeschnitten

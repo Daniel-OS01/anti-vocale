@@ -75,6 +75,11 @@
     <string name="summary_skipped_failed">生成摘要时失败；转写文本完好。</string>
     <string name="summary_skipped_timeout">摘要超时；转写文本完好。</string>
     <string name="summary_skipped_guard">已跳过摘要：生成的摘要超出长度限制（过短或过长）。</string>
+        <string name="speaker_skipped_pass_failed">已跳过说话人标签：说话人处理失败；转写文本完好。</string>
+<string name="speaker_skipped_no_timeline">已跳过说话人标签:此录音的语音时间线不可用。</string>
+    <string name="speaker_skipped_native_labels">已跳过说话人标签:转写文本已带有说话人标签。</string>
+    <string name="speaker_skipped_memory_budget">已跳过说话人标签:此录音太长,无法在此设备上分析。</string>
+    <string name="speaker_skipped_resumed_stint">已跳过说话人标签:续跑不会重建语音时间线。</string>
     <string name="summary_partial_note">（转写文本的某些部分无法被摘要）</string>
     <string name="copy_summary">复制摘要</string>
     <string name="copy_original">复制原文</string>
@@ -159,11 +164,11 @@
     <string name="nemotron_delete_message">删除 Nemotron 3.5 模型？</string>
     <string name="nemotron_downloaded">%1$s 下载成功</string>
     <string name="nemotron_deleted">%1$s 已删除</string>
-    <string name="gigaam_title">GigaAM v3</string>
-    <string name="gigaam_description">约%1$dMB • 快速 • 带标点的俄语识别</string>
-    <string name="gigaam_name">GigaAM v3</string>
-    <string name="gigaam_download_confirm_title">下载 GigaAM v3？</string>
-    <string name="gigaam_download_confirm_message">将下载约 %1$dMB。GigaAM v3 是 Sber 出品的纯俄语 ASR 模型，标点表现很强。</string>
+    <string name="gigaam_description">约%1$dMB • 快速 • 带标点的俄语和英语识别</string>
+    <string name="gigaam_name">GigaAM</string>
+    <string name="gigaam_v4_title">GigaAM v4</string>
+    <string name="gigaam_v3_title">GigaAM v3</string>
+    <string name="gigaam_v3_description">约%1$dMB • 快速 • 带标点的俄语识别</string>
     <string name="gigaam_download">下载 GigaAM</string>
     <string name="gigaam_downloaded">%1$s 下载成功</string>
     <string name="gigaam_deleted">%1$s 已删除</string>
@@ -598,9 +603,9 @@
     <string name="speed_comparison_qwen3_name">Qwen3-ASR</string>
     <string name="speed_comparison_qwen3_speed">约 2x</string>
     <string name="speed_comparison_qwen3_quality">%1$d 种语言，表现不一</string>
-    <string name="speed_comparison_gigaam_name">GigaAM v3</string>
+    <string name="speed_comparison_gigaam_name">GigaAM v4</string>
     <string name="speed_comparison_gigaam_speed">快速</string>
-    <string name="speed_comparison_gigaam_quality">仅限俄语</string>
+    <string name="speed_comparison_gigaam_quality">俄语和英语</string>
     <string name="speed_comparison_nemotron_name">Nemotron 3.5</string>
     <string name="speed_comparison_nemotron_speed">流式</string>
     <string name="speed_comparison_nemotron_quality">实验性</string>
@@ -738,7 +743,7 @@
     <string name="model_info_best_for_parakeet">最快的转写（意大利语 4.0%% 词错率）</string>
     <string name="model_info_notes_parakeet">音频长度无限制。不需要 VAD。适合优先速度的用户。</string>
     <string name="model_info_best_for_gigaam">设备端最佳俄语准确度</string>
-    <string name="model_info_notes_gigaam">仅限俄语。原生标点和大小写。</string>
+    <string name="model_info_notes_gigaam">原生标点和大写。</string>
     <string name="model_info_best_for_nemotron">面向长音频的流式转写</string>
     <string name="model_info_notes_nemotron">低延迟流式转换器。多语言自动检测，按流指定语言。</string>
     <string name="model_info_best_for_gemma">面向文本 + 音频任务的多模态大语言模型</string>
@@ -886,6 +891,7 @@
     <string name="copy_first_pass">复制第一遍</string>
     <string name="refining_status">正在用 %1$s 精修…</string>
     <string name="speaker_labels_status">正在识别说话人…</string>
+    <string name="speaker_labels_window_progress">正在识别说话人（窗口 %1$s/%2$s）…</string>
     <string name="speaker_labels_title">识别说话人</string>
     <string name="speaker_labels_description">为每个句子添加说话人标签。首次使用会下载约 47 MB 的说话人模型。</string>
     <string name="speaker_id_title">说话人身份</string>
@@ -1135,6 +1141,8 @@
     <string name="voices_chip_label">说话人</string>
     <string name="voices_dialog_title">以说话人数量重新运行</string>
     <string name="voices_dialog_body">重新转写音频，最多保留这么多说话人。检测到过多说话人时有用</string>
+    <string name="identify_speakers">识别说话人</string>
+    <string name="identify_speakers_started">正在以说话人识别重新启动…</string>
     <string name="refinement_description_dynamic">使用 %1$s 流式传输即时预览，然后在后台用 %2$s 精炼</string>
     <string name="refinement_locked_reason">下载第二个模型以启用两遍转写</string>
     <string name="result_play_audio">播放音频</string>

@@ -122,6 +122,10 @@ data class LogEntry(
     val summary: String? = null,
     /** TASK-494: stable token from the entity; rendered localized. */
     val summarySkipReason: String? = null,
+    /** TASK-1058: stable token for why a run with speaker labels on
+     *  delivered unlabeled text (SpeakerTimeline's SKIP_* tokens);
+     *  rendered localized at the History caption. */
+    val speakerSkipReason: String? = null,
     /** GH #92: JSON-serialized timed cues (raw passthrough; see
      *  TimedSegmentsConverter). WRITE-PATH ONLY (TASK-599): both list
      *  projections deliberately exclude this column, so it is structurally
@@ -258,6 +262,14 @@ class LogsViewModel @Inject constructor(
     /** TASK-1122 (GH #190): the transcript-parts seam (the full-text
      *  consumers' one owner; see [fullTextOf]). */
     private val transcriptTextStore: com.antivocale.app.data.local.TranscriptTextStore,
+    /** TASK-1147: every IO hop in this ViewModel (intake copy/hash, staged-
+     *  copy reclaims, duration probe, full-text assembly). Production rides
+     *  the [com.antivocale.app.di.IoDispatcher] binding; the default keeps
+     *  direct test constructions on the real pool (the appScope contract two
+     *  params above), and a suite that needs deterministic hops substitutes
+     *  its own dispatcher. */
+    @com.antivocale.app.di.IoDispatcher
+    private val ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
     companion object {
         private const val TAG = "LogsViewModel"
@@ -576,7 +588,7 @@ class LogsViewModel @Inject constructor(
         // with no suspension points, so the coroutine can outlive the
         // Activity's teardown, and nothing here needs the Activity.
         val appContext = localizedContext.applicationContext
-        withContext(Dispatchers.IO) {
+        withContext(ioDispatcher) {
             // copyToAppStorage never throws: every path lands in a
             // CopyResult variant (the FGS start below is the throwing step).
             // TASK-1129: the gate rides the SELECTED backend (the one the
@@ -630,9 +642,10 @@ class LogsViewModel @Inject constructor(
                             resolved = dialogResolved,
                         )
                         // Review V1: hold this intake's slot until the dialog
-                        // resolves; both arms go through
-                        // [clearPendingBrowseDuplicate], which completes the
-                        // gate. Round-3 review: the dialog is app STATE, not a
+                        // resolves; both arms (Open, Reprocess) reach the
+                        // gate through [dismissPending], which clears the
+                        // slot BEFORE completing it (the TASK-1147 ordering
+                        // contract). Round-3 review: the dialog is app STATE, not a
                         // composition: it re-presents on every History
                         // recomposition (rotation included), so leaving the
                         // tab parks this batch until the user returns and
@@ -677,23 +690,14 @@ class LogsViewModel @Inject constructor(
     val pendingBrowseDuplicate: StateFlow<PendingBrowseDuplicate?> =
         _pendingBrowseDuplicate.asStateFlow()
 
-    /** Either arm's dismissal; also the dialog's cancel path (open).
-     *  Clears the slot, THEN completes the pending state's gate so the
-     *  sequential intake loop starts the next file (review V1). The order
-     *  matters: the gate resumes the intake on an IO thread, so completing
-     *  first let the next file's dialog land before this clear and be wiped,
-     *  parking the rest of the batch. */
+    /** The plain dismissal, no arm: the seam the batch-serialization tests
+     *  drive (the product's dialog always resolves through Open or
+     *  Reprocess). NOT a product cancel path: it neither enqueues nor
+     *  reclaims, so a production caller would silently drop the pending
+     *  pick and orphan its staged copy until the 24h sweep. */
+    @androidx.annotation.VisibleForTesting
     fun clearPendingBrowseDuplicate() {
-        releasePendingBrowseDuplicate()
-    }
-
-    /** Clear-then-complete (see [clearPendingBrowseDuplicate]); only the
-     *  slot it read is cleared, never a newer one. */
-    private fun releasePendingBrowseDuplicate(): PendingBrowseDuplicate? {
-        val pending = _pendingBrowseDuplicate.value ?: return null
-        _pendingBrowseDuplicate.compareAndSet(pending, null)
-        pending.resolved.complete(Unit)
-        return pending
+        dismissPending()
     }
 
     /**
@@ -701,17 +705,51 @@ class LogsViewModel @Inject constructor(
      * pick enqueues nothing, so the staged copy in shared_audio has no
      * consumer; delete it now instead of parking it until the 24h sweep.
      * The reprocess arm keeps the file (its enqueue consumes it) and goes
-     * through [clearPendingBrowseDuplicate] instead.
+     * through [reprocessPendingBrowseDuplicate] instead.
      */
-    fun onBrowseDuplicateOpen(existingTaskId: String) {
+    fun onBrowseDuplicateOpen(pending: PendingBrowseDuplicate) {
         // Highlight even when the slot was already consumed (a stale tap or
-        // a recomposition racing a clear must still navigate, review F4).
-        releasePendingBrowseDuplicate()?.let { pending ->
-            appScope.launch(Dispatchers.IO) {
-                SharedAudioHandler.deleteStagedCopy(pending.localPath)
+        // a recomposition racing a clear must still navigate, review F4):
+        // identity-guarded so a stale tap cannot dismiss a QUEUED file's
+        // dialog and reclaim its staged copy.
+        dismissPending(pending)?.let { dismissed ->
+            appScope.launch(ioDispatcher) {
+                SharedAudioHandler.deleteStagedCopy(dismissed.localPath)
             }
         }
-        highlightLogEntry(existingTaskId)
+        highlightLogEntry(pending.existingTaskId)
+    }
+
+    /** The dialog's Reprocess arm: the request resumes only when THIS
+     *  dialog still owns the slot, so a double tap enqueues once and a
+     *  stale tap after a queued duplicate took the slot no-ops instead of
+     *  dismissing that queued file's dialog (TASK-1147, fable review). */
+    fun reprocessPendingBrowseDuplicate(pending: PendingBrowseDuplicate) {
+        if (dismissPending(pending) != null) pending.continueRequest()
+    }
+
+    /**
+     * The ONE dismissal transition (TASK-1147). Ordering contract: the slot
+     * clears BEFORE the gate completes, which is correct under ANY
+     * resumption order. The pre-1147 complete-first order let the next
+     * file's intake (resumed by the completion) emit its own pending state
+     * inside the complete-to-null window on a resumption that runs before
+     * the null write, and the trailing null clobbered it: the queued
+     * file's dialog vanished with its intake parked forever; on the real
+     * pool the same window opens whenever the dismissing thread is
+     * preempted between the two statements. Identity-guarded through
+     * [MutableStateFlow.compareAndSet] so only the dialog that owns the
+     * slot can dismiss it (and completes the gate only when the CAS wins).
+     * The serialization the gate leans on is the completion itself (review
+     * V1), which every dismissal path reaches through here. Returns the
+     * dismissed state for the arms' side effects.
+     */
+    private fun dismissPending(expected: PendingBrowseDuplicate? = null): PendingBrowseDuplicate? {
+        val current = _pendingBrowseDuplicate.value ?: return null
+        if (expected != null && current !== expected) return null
+        if (!_pendingBrowseDuplicate.compareAndSet(current, null)) return null
+        current.resolved.complete(Unit)
+        return current
     }
 
     /** The browse intake past the duplicate guard (both the no-hit path and
@@ -724,7 +762,7 @@ class LogsViewModel @Inject constructor(
         sourceFolderName: String?,
         originTimestampMs: Long?,
     ) {
-        viewModelScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(ioDispatcher) {
             // F5: the shared probe+offer; when a choice prompt is posted it
             // owns the request and this flow ends here.
             if (com.antivocale.app.receiver.SubtitleChoice.offerIfTracks(
@@ -765,7 +803,7 @@ class LogsViewModel @Inject constructor(
                 // displaced earlier advisory chains its own reclaim (its
                 // dialog never showed).
                 onDecline = {
-                    appScope.launch(Dispatchers.IO) {
+                    appScope.launch(ioDispatcher) {
                         SharedAudioHandler.deleteStagedCopy(localPath)
                     }
                 },
@@ -1638,7 +1676,7 @@ class LogsViewModel @Inject constructor(
      *  dispatcher); the callback hops back to Main, where the clipboard
      *  write, the toast and the chooser live. */
     fun launchFullText(entry: LogEntry, annotated: String?, onReady: (String) -> Unit) {
-        appScope.launch(Dispatchers.IO) {
+        appScope.launch(ioDispatcher) {
             val text = fullTextOf(entry, annotated)
             withContext(Dispatchers.Main) { onReady(text) }
         }
@@ -1772,6 +1810,48 @@ class LogsViewModel @Inject constructor(
     }
 
     /**
+     * TASK-1060.6: the History row's "Identify speakers" action. Gains
+     * speaker labels on an EXISTING row by re-running its audio through the
+     * ordinary retranscribe enqueue with the speaker pass FORCED on for
+     * that one request (the row this action targets is usually one whose
+     * global speakerLabelsEnabled toggle is off) and the row's own language
+     * pin as the transient override, so the re-run reproduces the original
+     * run's conditioning.
+     *
+     * Design trade (the task-shaped decision): the orchestrator exposes no
+     * re-diarize-only entry point, and a no-ASR arm would be new engine
+     * work. The windowed speaker arm already re-decodes the file on its own
+     * contiguous timeline, so this action pays the same decode ON TOP of a
+     * full re-ASR; no new decode path is added and the result lands as a
+     * fresh row, the same re-run model the language and voices chips use.
+     * The re-run's resplit rides the words-based tier (the resplit tokens
+     * are transient, TASK-678) and degrades to its documented lower tiers
+     * where no words timeline exists; the tiers themselves are unchanged.
+     * Gating mirrors reTranscribe: the file-existence probe with its toast
+     * (24h shared_audio cleanup; recorded files have no expiry) and the
+     * long-audio advisory gate.
+     */
+    fun identifySpeakers(
+        originalEntry: LogEntry,
+        context: android.content.Context
+    ) {
+        viewModelScope.launch {
+            // 1060.6 UX (maintainer, 2026-12-07): the tap gives immediate
+            // feedback. The re-run lands as a NEW row at the top of
+            // History, and without a cue the tap reads as a no-op.
+            Toast.makeText(context,
+                context.getString(R.string.identify_speakers_started),
+                Toast.LENGTH_SHORT).show()
+            reTranscribe(
+                originalEntry,
+                null,
+                context,
+                languageOverride = originalEntry.languagePin,
+                speakerLabelsOverride = true)
+        }
+    }
+
+    /**
      * TASK-546 AC3: the chip's one-tap recovery. Re-runs the same audio with
      * a chosen language as a TRANSIENT per-request override
      * ([InferenceService.EXTRA_LANGUAGE_OVERRIDE]): the persisted preference
@@ -1802,7 +1882,10 @@ class LogsViewModel @Inject constructor(
         languageOverride: String? = null,
         expectedRetryModel: String? = null,
         /** TASK-1084: declared speaker count; 0 = the automatic pass. */
-        speakerCountHint: Int = 0
+        speakerCountHint: Int = 0,
+        /** TASK-1060.6: the identify-speakers action's one-request pass
+         *  force; null (every other caller) reads the preference. */
+        speakerLabelsOverride: Boolean? = null
     ) {
         val resolvedBackendId = backendId ?: preferencesManager.transcriptionBackend.first()
         val filePath = originalEntry.filePath ?: return
@@ -1824,7 +1907,7 @@ class LogsViewModel @Inject constructor(
             watchedFolders.value ?: scheduledFolderStore.folders(),
         )
         longAudioGate(resolvedBackendId, filePath, appContext, proceed = {
-            fun dispatch() = dispatchTranscription(originalEntry, origin, resolvedBackendId, filePath, appContext, languageOverride, speakerCountHint)
+            fun dispatch() = dispatchTranscription(originalEntry, origin, resolvedBackendId, filePath, appContext, languageOverride, speakerCountHint, speakerLabelsOverride)
             if (expectedRetryModel == null) {
                 dispatch()
             } else {
@@ -1850,7 +1933,10 @@ class LogsViewModel @Inject constructor(
         /** TASK-546 AC3: request-scoped language; absent on the backend retranscribe. */
         languageOverride: String? = null,
         /** TASK-1084: declared speaker count; 0 = the automatic pass. */
-        speakerCountHint: Int = 0
+        speakerCountHint: Int = 0,
+        /** TASK-1060.6: the identify-speakers action's one-request pass
+         *  force; null (every other caller) reads the preference. */
+        speakerLabelsOverride: Boolean? = null
     ) {
         // A folder-watch row keeps the folder-watch id shape so the redone
         // row can be found again in its folder; any other row gets a UUID.
@@ -1861,6 +1947,11 @@ class LogsViewModel @Inject constructor(
         ).apply {
             if (speakerCountHint > 0) {
                 putExtra(InferenceService.EXTRA_SPEAKER_COUNT_HINT, speakerCountHint)
+            }
+            // TASK-1060.6: the identify-speakers action forces the pass for
+            // this one request; absent/false keeps the preference read.
+            if (speakerLabelsOverride == true) {
+                putExtra(InferenceService.EXTRA_SPEAKER_LABELS, true)
             }
         }
         // F2: unified enqueue; a restricted start rides the fallback

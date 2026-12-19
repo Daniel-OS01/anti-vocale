@@ -1,0 +1,4 @@
+• Novità: le trascrizioni lunghe si mettono in pausa e riprendono: una pausa dalla notifica parcheggia il lavoro, e un arresto riprende da dove era rimasto
+• Novità: GigaAM v4 sostituisce il motore russo integrato (migliore qualità russa, ora anche inglese)
+• Corretto: i modelli importati non vengono più eliminati all'apertura della scheda Modelli
+• Corretto: le trascrizioni Whisper non vengono più troncate sulle registrazioni lunghe

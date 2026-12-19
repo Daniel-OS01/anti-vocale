@@ -1,0 +1,4 @@
+• Uutta: pitkät transkriptiot voi keskeyttää ja jatkaa, myös sovelluksen sulkemisen tai uudelleenkäynnistyksen jälkeen
+• Uutta: GigaAM v4, paras venäjän moottorimme, korvaa vanhan (ymmärtää myös englantia; julkaisun latausvirhe korjattu)
+• Uutta: käyttöliittymä japaniksi ja yksinkertaistetulla kiinaksi
+• Korjattu: tuodut mallit eivät enää katoa; Whisper ei enää katkaise pitkiä nauhoituksia; yhteisön saksamalli tuo jälleen

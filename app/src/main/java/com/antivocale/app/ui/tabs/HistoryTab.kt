@@ -64,6 +64,7 @@ import com.antivocale.app.R
 import com.antivocale.app.ui.onboarding.tourRevealable
 import com.antivocale.app.transcription.SummaryPolicy
 import com.antivocale.app.transcription.TranscriptionLanguagePolicy
+import com.antivocale.app.transcription.diarization.SpeakerTimeline
 import com.antivocale.app.data.local.FailureContextJson
 import com.antivocale.app.data.local.ProcessingContextConverter
 import com.antivocale.app.util.AppInfoUtils
@@ -724,6 +725,26 @@ fun buildContextMenuActions(
 }
 
 /**
+ * TASK-1060.6: whether the expanded row offers the "Identify speakers"
+ * chip. Pure and unit-tested like [buildContextMenuActions]. The gates:
+ * an AUDIO row whose source still has a stored path (the click-time
+ * existence probe is reTranscribe's own), a delivered SUCCESS transcript
+ * (a failed row's re-run is Retry's job), NOT already speaker-labeled
+ * ([speakerAnnotated] is the same detectable signal the VoicesChip gates
+ * on; the labeled row tunes the count there instead), and not a
+ * subtitle-sourced row (its text was not ASR output; re-running would
+ * REPLACE it, which this action's name does not promise). Rows whose pass
+ * skipped honestly (the speakerSkipReason tokens) stay offered: the
+ * windowed arm can succeed where the original run's arm refused.
+ */
+fun showsIdentifySpeakersAction(log: LogEntry, speakerAnnotated: String?): Boolean =
+    log.type == LogEntry.Type.AUDIO &&
+        log.filePath != null &&
+        log.status == LogEntry.Status.SUCCESS &&
+        speakerAnnotated == null &&
+        !ProcessingContextConverter.isSubtitleSourced(log.processingContext)
+
+/**
  * Builds the list of swipe actions for a log entry.
  * Copy appears whenever a transcript exists, final or interim (TASK-711,
  * GH #123); Share only on completed results. Delete always appears.
@@ -1230,11 +1251,8 @@ fun HistoryTab(
         // config-change recreation must not cancel a live dialog).
         com.antivocale.app.ui.dialogs.DuplicateFoundDialog(
             modelName = hit.modelName,
-            onOpen = { viewModel.onBrowseDuplicateOpen(hit.existingTaskId) },
-            onReprocess = {
-                viewModel.clearPendingBrowseDuplicate()
-                hit.continueRequest()
-            },
+            onOpen = { viewModel.onBrowseDuplicateOpen(hit) },
+            onReprocess = { viewModel.reprocessPendingBrowseDuplicate(hit) },
         )
     }
     // Lifecycle-aware (code review F1): collect only while RESUMED, so a
@@ -2115,6 +2133,12 @@ fun LogEntryItem(
      *  absorbed). No default, same convention: a call site that forgets
      *  it must not compile. */
     onReRunWithSpeakerCount: (Int) -> Unit,
+    /** TASK-1060.6: gain speaker labels on this row by re-running its
+     *  audio with the pass forced on (LogsViewModel.identifySpeakers).
+     *  Null hides the chip (the render gates on it AND
+     *  [showsIdentifySpeakersAction]); no default, same convention: a
+     *  call site that forgets it must not compile. */
+    onIdentifySpeakers: (() -> Unit)?,
     /** TASK-1114 (GH #194): share this row's original audio. No default,
      *  same convention: a call site that forgets the pass-through must be a
      *  compile error, not a silently dead arm. Backed by the app scope (via
@@ -2572,13 +2596,15 @@ fun LogEntryItem(
                         // mapping for every token, so new reasons cannot
                         // bypass the caption silently.
                         summarySkipCaptionRes(log.summarySkipReason)?.let { captionRes ->
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(
-                                text = stringResource(captionRes),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.transcriptBlockSurface()
-                            )
+                            SkipCaption(captionRes)
+                        }
+
+                        // TASK-1058: a speaker-labels-on run that delivered
+                        // unlabeled text. Silence read as "the pass never
+                        // ran"; the caption names the real cause. One mapping
+                        // for every token, like the summary captions above.
+                        speakerSkipCaptionRes(log.speakerSkipReason)?.let { captionRes ->
+                            SkipCaption(captionRes)
                         }
 
                         // TASK-276 AC3: the pre-punctuation original, when the pass
@@ -2765,6 +2791,24 @@ fun LogEntryItem(
                             // (speakerAnnotated, non-null iff labeled).
                             if (speakerAnnotated != null) {
                                 VoicesChip(onReRunWithCount = onReRunWithSpeakerCount)
+                            }
+                            // TASK-1060.6: the identify-speakers chip on an
+                            // UNLABELED audio row, the voices chip's
+                            // counterpart (labeled rows tune the count
+                            // there; unlabeled ones gain labels here). The
+                            // re-run is the ordinary retranscribe enqueue
+                            // with the pass forced on for that one request
+                            // (LogsViewModel.identifySpeakers): it
+                            // re-decodes the audio, the same cost the
+                            // windowed speaker arm already pays, and lands
+                            // as a fresh row.
+                            if (onIdentifySpeakers != null &&
+                                showsIdentifySpeakersAction(log, speakerAnnotated)
+                            ) {
+                                RowChipButton(
+                                    label = stringResource(R.string.identify_speakers),
+                                    onClick = onIdentifySpeakers,
+                                )
                             }
                             // TASK-809 (GH #146): the one-line language
                             // advisory. Fires ONLY on the auto-detect path
@@ -3357,6 +3401,7 @@ private fun LogEntryWithSwipe(
             reRunLanguages = reRunLanguages,
             onReRunWithLanguage = { code -> viewModel.reTranscribeWithLanguage(log, code, context) },
             onReRunWithSpeakerCount = { k -> viewModel.reTranscribeWithSpeakerCount(log, k, context) },
+            onIdentifySpeakers = { viewModel.identifySpeakers(log, context) },
             onShareOriginalAudio = viewModel::shareOriginalAudio,
             resolveFullText = { annotated -> viewModel.fullTextOf(log, annotated) },
             launchFullText = { annotated, onReady ->
@@ -3446,6 +3491,7 @@ private fun LogEntryWithSwipe(
                 reRunLanguages = reRunLanguages,
                 onReRunWithLanguage = { code -> viewModel.reTranscribeWithLanguage(log, code, context) },
                 onReRunWithSpeakerCount = { k -> viewModel.reTranscribeWithSpeakerCount(log, k, context) },
+                onIdentifySpeakers = { viewModel.identifySpeakers(log, context) },
                 onShareOriginalAudio = viewModel::shareOriginalAudio,
                 resolveFullText = { annotated -> viewModel.fullTextOf(log, annotated) },
                 launchFullText = { annotated, onReady ->
@@ -3526,6 +3572,7 @@ private fun LogEntryWithSwipe(
                 reRunLanguages = reRunLanguages,
                 onReRunWithLanguage = { code -> viewModel.reTranscribeWithLanguage(log, code, context) },
                 onReRunWithSpeakerCount = { k -> viewModel.reTranscribeWithSpeakerCount(log, k, context) },
+                onIdentifySpeakers = { viewModel.identifySpeakers(log, context) },
                 onShareOriginalAudio = viewModel::shareOriginalAudio,
                 resolveFullText = { annotated -> viewModel.fullTextOf(log, annotated) },
                 launchFullText = { annotated, onReady ->
@@ -3818,12 +3865,36 @@ private fun Modifier.transcriptBlockSurface(
 
 /** The single skip-reason-token to caption mapping (TASK-494); unknown or
  *  null tokens render nothing, pre-v7 rows stay silent. */
+/** The shared row-caption shape for skip reasons (reuse round 2026-12-07:
+ *  the summary and speaker blocks were byte-identical). */
+@Composable
+private fun SkipCaption(captionRes: Int) {
+    Spacer(modifier = Modifier.height(8.dp))
+    Text(
+        text = stringResource(captionRes),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.transcriptBlockSurface()
+    )
+}
+
 private fun summarySkipCaptionRes(reason: String?): Int? = when (reason) {
     SummaryPolicy.SKIP_REASON_GUARDS -> R.string.summary_skipped_guard
     SummaryPolicy.SKIP_REASON_CONTEXT -> R.string.summary_skipped_context
     SummaryPolicy.SKIP_REASON_NO_MODEL -> R.string.summary_skipped_no_model
     SummaryPolicy.SKIP_REASON_FAILED -> R.string.summary_skipped_failed
     SummaryPolicy.SKIP_REASON_TIMEOUT -> R.string.summary_skipped_timeout
+    else -> null
+}
+
+/** TASK-1058: one caption per skip token, so a new token cannot render
+ *  silently as nothing. */
+private fun speakerSkipCaptionRes(reason: String?): Int? = when (reason) {
+    SpeakerTimeline.SKIP_NO_TIMELINE -> R.string.speaker_skipped_no_timeline
+    SpeakerTimeline.SKIP_NATIVE_LABELS -> R.string.speaker_skipped_native_labels
+    SpeakerTimeline.SKIP_MEMORY_BUDGET -> R.string.speaker_skipped_memory_budget
+    SpeakerTimeline.SKIP_RESUMED_STINT -> R.string.speaker_skipped_resumed_stint
+    SpeakerTimeline.SKIP_PASS_FAILED -> R.string.speaker_skipped_pass_failed
     else -> null
 }
 

@@ -1,0 +1,4 @@
+• Nouveau : les longues transcriptions se mettent en pause et reprennent, même après un plantage
+• Nouveau : GigaAM v4 remplace le moteur russe intégré (meilleure qualité russe, désormais aussi l'anglais)
+• Corrigé : les modèles importés ne sont plus supprimés à l'ouverture de l'onglet Modèles
+• Corrigé : les transcriptions Whisper ne sont plus tronquées sur les longs enregistrements

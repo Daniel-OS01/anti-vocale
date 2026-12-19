@@ -172,17 +172,17 @@
     <string name="nemotron_downloaded">%1$s erfolgreich heruntergeladen</string>
     <string name="nemotron_deleted">%1$s gelöscht</string>
 
-    <!-- GigaAM v3 model -->
-    <string name="gigaam_title">GigaAM v3</string>
-    <string name="gigaam_description">~%1$d MB • Schnell • Russische Spracherkennung mit Interpunktion</string>
-    <string name="gigaam_name">GigaAM v3</string>
+    <!-- GigaAM v4 model -->
+    <string name="gigaam_description">~%1$d MB • Schnell • Russische und englische Spracherkennung mit Interpunktion</string>
+    <string name="gigaam_name">GigaAM</string>
+    <string name="gigaam_v4_title">GigaAM v4</string>
+    <string name="gigaam_v3_title">GigaAM v3</string>
+    <string name="gigaam_v3_description">~%1$d MB • Schnell • Russische Spracherkennung mit Interpunktion</string>
     <string name="whistle_name">Whistle (%1$d MB)</string>
     <string name="whistle_description">~%1$dMB • Sehr schnell • %2$d Sprachen, automatisch erkannt</string>
     <string name="benchmark_unsupported_engine">Benchmarks werden fuer diese Engine nicht unterstuetzt</string>
     <string name="model_info_best_for_whistle">Schnellster Start auf dem Gerät: %1$d MB, %2$d Sprachen, sofortiger erster Text</string>
     <string name="model_info_notes_whistle">Wortgenauigkeit hinter Parakeet bei Italienisch; Musik kann als Text erscheinen (kein Musikfilter)</string>
-    <string name="gigaam_download_confirm_title">GigaAM v3 herunterladen?</string>
-    <string name="gigaam_download_confirm_message">Dies lädt etwa %1$d MB herunter. GigaAM v3 ist ein russischsprachiges ASR-Modell von Sber mit starker Genauigkeit für Russisch.</string>
     <string name="gigaam_download">GigaAM herunterladen</string>
     <string name="gigaam_downloaded">%1$s erfolgreich heruntergeladen</string>
     <string name="gigaam_deleted">%1$s gelöscht</string>
@@ -740,9 +740,9 @@
     <string name="speed_comparison_qwen3_name">Qwen3-ASR</string>
     <string name="speed_comparison_qwen3_speed">~2x</string>
     <string name="speed_comparison_qwen3_quality">%1$d Sprachen, variabel</string>
-    <string name="speed_comparison_gigaam_name">GigaAM v3</string>
+    <string name="speed_comparison_gigaam_name">GigaAM v4</string>
     <string name="speed_comparison_gigaam_speed">Schnell</string>
-    <string name="speed_comparison_gigaam_quality">Nur Russisch</string>
+    <string name="speed_comparison_gigaam_quality">Russisch und Englisch</string>
     <string name="speed_comparison_nemotron_name">Nemotron 3.5</string>
     <string name="speed_comparison_nemotron_speed">Streaming</string>
     <string name="speed_comparison_nemotron_quality">Experimentell</string>
@@ -927,7 +927,7 @@
     <string name="model_info_best_for_parakeet">Schnellste Transkription (4,0%% WER auf Italienisch)</string>
     <string name="model_info_notes_parakeet">Keine Begrenzung der Audiolänge. VAD nicht nötig. Am besten für Nutzer, denen Geschwindigkeit wichtig ist.</string>
 <string name="model_info_best_for_gigaam">Beste Genauigkeit für Russisch auf dem Gerät</string>
-<string name="model_info_notes_gigaam">Nur Russisch. Natürliche Zeichensetzung und Großschreibung.</string>
+<string name="model_info_notes_gigaam">Natürliche Interpunktion und Großschreibung.</string>
 <string name="model_info_best_for_nemotron">Streaming-Transkription für lange Audios</string>
 <string name="model_info_notes_nemotron">Streaming-Transducer mit niedriger Latenz. Mehrsprachige automatische Erkennung mit Sprachoption pro Stream.</string>
     <string name="model_info_best_for_gemma">Multimodales LLM für Text- + Audio-Aufgaben</string>
@@ -1137,6 +1137,11 @@
     <string name="summary_skipped_failed">Zusammenfassung scheiterte bei der Erzeugung; die Transkription ist unversehrt.</string>
     <string name="summary_skipped_timeout">Zusammenfassung hat das Zeitlimit überschritten; die Transkription ist unversehrt.</string>
     <string name="summary_skipped_guard">Zusammenfassung übersprungen: Die erzeugte Zusammenfassung lag außerhalb der Längengrenzen (zu kurz oder zu lang für eine Zusammenfassung).</string>
+        <string name="speaker_skipped_pass_failed">Sprecherbezeichnungen übersprungen: die Sprecheranalyse ist fehlgeschlagen; das Transkript ist unverändert.</string>
+<string name="speaker_skipped_no_timeline">Sprechermarken übersprungen: die Sprachzeitleiste dieser Aufnahme ist nicht verfügbar.</string>
+    <string name="speaker_skipped_native_labels">Sprechermarken übersprungen: die Transkription enthält bereits Sprechermarken.</string>
+    <string name="speaker_skipped_memory_budget">Sprechermarken übersprungen: diese Aufnahme ist zu lang, um sie auf diesem Gerät zu analysieren.</string>
+    <string name="speaker_skipped_resumed_stint">Sprechermarken übersprungen: eine fortgesetzte Sitzung baut die Sprachzeitleiste nicht neu auf.</string>
     <string name="summary_partial_note">(einige Teile der Transkription konnten nicht zusammengefasst werden)</string>
     <string name="copy_summary">Zusammenfassung kopieren</string>
     <string name="copy_original">Original kopieren</string>
@@ -1196,6 +1201,8 @@
     <string name="voices_chip_label">Stimmen</string>
     <string name="voices_dialog_title">Erneut ausführen mit einer Sprecheranzahl</string>
     <string name="voices_dialog_body">Das Audio wird erneut transkribiert und behält höchstens diese Anzahl von Sprechern. Hilfreich, wenn die Anzahl falsch erkannt wurde.</string>
+    <string name="identify_speakers">Sprecher erkennen</string>
+    <string name="identify_speakers_started">Neustart mit Sprechererkennung…</string>
     <string name="curated_section_title">Für deine Sprache</string>
     <string name="curated_browse_all">Alle Sprachen durchsuchen</string>
     <string name="text_size_title">Textgröße</string>
@@ -1208,6 +1215,7 @@
     <string name="copy_first_pass">Ersten Durchlauf kopieren</string>
     <string name="refining_status">Verfeinern mit %1$s…</string>
     <string name="speaker_labels_status">Sprecher werden identifiziert…</string>
+    <string name="speaker_labels_window_progress">Sprecher werden identifiziert, Fenster %1$s von %2$s…</string>
     <string name="speaker_labels_title">Sprecher erkennen</string>
     <string name="speaker_labels_description">Versieht jeden Satz mit einer Sprecherkennung. Lädt beim ersten Einsatz ca.~47 MB an Modellen herunter; erhöht die Verarbeitungszeit.</string>
     <string name="speaker_id_title">Sprecher-Identitäten</string>

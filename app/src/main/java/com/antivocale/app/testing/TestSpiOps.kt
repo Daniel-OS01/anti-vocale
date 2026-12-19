@@ -1124,6 +1124,7 @@ internal class TestSpiOps(
             .put("rawTranscript", dao.rawTranscriptSlice(row.id, 1, LOG_READ_FIELD_CAP) ?: JSONObject.NULL)
             .put("summary", capped(row.summary))
             .put("summarySkipReason", capped(row.summarySkipReason))
+            .put("speakerSkipReason", capped(row.speakerSkipReason))
             .put("failureContext", capped(row.failureContext))
             .put("processingContext", capped(row.processingContext))
             .put("detectedLanguage", capped(row.detectedLanguage))

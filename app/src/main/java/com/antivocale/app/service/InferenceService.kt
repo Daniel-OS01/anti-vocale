@@ -62,6 +62,12 @@ class InferenceService : Service(), TranscriptionListener {
     @Inject lateinit var shareShortcutManager: ShareShortcutManager
 
     companion object {
+        /** TASK-1074 review round 2: the wall the user-cancel settle waits
+         * for the cancelled run's native exit before settling. Generous
+         * against the measured window-exit latencies (99-179s worst window
+         * pre-1072; the in-window checks cut the common case to seconds). */
+        private const val SETTLE_JOIN_BOUND_MS = 180_000L
+
         const val TAG = "InferenceService"
         val CHANNEL_ID = AppNotificationChannel.INFERENCE.id
         val RESULT_CHANNEL_ID = AppNotificationChannel.TRANSCRIPTION_RESULT.id
@@ -198,6 +204,10 @@ class InferenceService : Service(), TranscriptionListener {
         const val EXTRA_BACKEND_OVERRIDE = "backend_override"
         /** TASK-1084: the retranscribe speaker-count hint (0 = auto). */
         const val EXTRA_SPEAKER_COUNT_HINT = "speaker_count_hint"
+        /** TASK-1060.6: force the speaker-labeling pass for THIS one request
+         *  (the History row's identify-speakers action); absent/false reads
+         *  the speakerLabelsEnabled preference as always. */
+        const val EXTRA_SPEAKER_LABELS = "speaker_labels"
 
         /**
          * TASK-546 AC3: transient per-request language override (the chip's
@@ -343,6 +353,9 @@ class InferenceService : Service(), TranscriptionListener {
         val languageOverride: String? = null,
         /** TASK-1084: the retranscribe speaker-count hint (0 = auto). */
         val speakerCountHint: Int = 0,
+        /** TASK-1060.6: the identify-speakers action's one-request pass
+         *  force; false (every other caller) reads the preference. */
+        val speakerLabels: Boolean = false,
         val trackIndex: Int = -1,
         /** TASK-274(f): reply-sink pin (null = pre-34 sender, unpinned reply). */
         val requesterPackage: String? = null,
@@ -586,6 +599,7 @@ class InferenceService : Service(), TranscriptionListener {
             backendOverride = intent?.getStringExtra(EXTRA_BACKEND_OVERRIDE),
             languageOverride = intent?.getStringExtra(EXTRA_LANGUAGE_OVERRIDE),
             speakerCountHint = intent?.getIntExtra(EXTRA_SPEAKER_COUNT_HINT, 0) ?: 0,
+            speakerLabels = intent?.getBooleanExtra(EXTRA_SPEAKER_LABELS, false) ?: false,
             trackIndex = intent?.getIntExtra(TaskerRequestReceiver.EXTRA_SUBTITLE_TRACK_INDEX, -1) ?: -1,
             contentHash = intent?.getStringExtra(EXTRA_CONTENT_HASH),
             catchup = intent?.getBooleanExtra(EXTRA_CATCHUP, false) ?: false,
@@ -897,6 +911,7 @@ class InferenceService : Service(), TranscriptionListener {
                                         backendOverride = request.backendOverride,
                                         languageOverride = request.languageOverride,
                                         speakerCountHint = request.speakerCountHint,
+                                        speakerLabelsOverride = request.speakerLabels.takeIf { it },
                                         trackIndex = request.trackIndex,
                                         // TASK-1037: part of a session's frozen identity.
                                         senderName = request.senderName,
@@ -1017,13 +1032,22 @@ class InferenceService : Service(), TranscriptionListener {
 
     private fun handleCancelRequest() {
         Log.i(TAG, "Cancel request received")
-        // Phase 4 review round 2: the batch cancel is a USER cancel for
-        // the in-flight task too; without the marker cancelIfPending
-        // would class it as a scope teardown and leave its session
-        // ACTIVE for cold-start recovery (cancelled work resurrecting
-        // as PAUSED_SYSTEM, the exact class the marker closed for the
-        // per-task arm).
-        currentTaskId?.let { orchestrator.markUserCancel(it) }
+        // TASK-1074: the batch cancel is a USER cancel for the in-flight
+        // task too, and it settles from HERE: the cancelled run unwinds
+        // into the orchestrator's no-Room catch, then this tracked job
+        // joins it and performs the settle from the (never cancelled)
+        // service scope. Without the settle, explicitly cancelled work
+        // resurrects as a PAUSED_SYSTEM session at the next cold start
+        // (the TASK-1037 phase-4 class); without the join, the settle
+        // would race the run's still-mutating pipeline (the TASK-1132
+        // contract). The whole settle rides withContext(NonCancellable)
+        // inside the orchestrator, so an onDestroy racing the join cannot
+        // abort it (the TASK-1138 abort class).
+        val cancelledId = currentTaskId
+        val inFlight = currentTaskJob
+        if (cancelledId != null) {
+            launchTrackedSettle(cancelledId, inFlight)
+        }
         currentProcessingJob?.cancel()
         failQueuedLogs("Cancelled")
         requestQueue.clear()
@@ -1040,8 +1064,9 @@ class InferenceService : Service(), TranscriptionListener {
      * notification's button) targets whichever session stint is live; an
      * explicit id (the History row) must match it. The orchestrator gate
      * makes every stale shape (nothing live, wrong task, between stints) a
-     * logged no-op; only a live stint arms the cooperative pause that the
-     * next chunk boundary honors.
+     * logged no-op; only a live stint (or the session's windowed speaker
+     * pass running post-stint, TASK-1068) arms the cooperative pause that
+     * the next chunk or window boundary honors.
      */
     private fun handlePauseTask(taskId: String?) {
         val target = taskId ?: orchestrator.activeSessionTaskId
@@ -1050,7 +1075,7 @@ class InferenceService : Service(), TranscriptionListener {
             return
         }
         if (orchestrator.requestSessionPause(target)) {
-            Log.i(TAG, "Session pause requested for $target (honored at the next chunk boundary)")
+            Log.i(TAG, "Session pause requested for $target (honored at the next chunk or window boundary)")
         } else {
             Log.w(TAG, "Session pause not armed for $target (no live stint for that task)")
         }
@@ -1069,13 +1094,19 @@ class InferenceService : Service(), TranscriptionListener {
         val isCurrent = taskId == currentTaskId
         if (isCurrent) {
             Log.i(TAG, "Per-task cancel for in-flight $taskId")
-            // TASK-1037 phase 4 review: mark BEFORE the cancel, so the
-            // CancellationException handler deletes the session instead
-            // of leaving it ACTIVE for cold-start recovery (cancelled
-            // work must not resurrect as a paused session; coroutine
-            // activity cannot tell the two paths apart).
-            orchestrator.markUserCancel(taskId)
-            currentTaskJob?.cancel()
+            // TASK-1074: the settle moves to the CALLER'S live scope. The
+            // cancelled run unwinds into the orchestrator's no-Room
+            // catch; this tracked job joins it, then performs the full
+            // settle (session delete, seed clear, row close) from the
+            // never-cancelled service scope. No separate row close is
+            // dispatched for this arm any more: the settle owns it, so
+            // the TASK-1071 race (two writers picking whichever
+            // "Cancelled" text lands first, the row closed while the
+            // session delete still waits out the cancel latency) is gone.
+            // LAZY + start closes the launch/add race (TASK-1138's
+            // pattern); the NonCancellable inside settleUserCancel keeps
+            // the settle alive through an onDestroy racing the join.
+            launchTrackedSettle(taskId, currentTaskJob)
         } else {
             val waiting = requestQueue.firstOrNull { it.taskId == taskId }
             val removed = waiting != null && requestQueue.removeIf { it.taskId == taskId }
@@ -1105,13 +1136,7 @@ class InferenceService : Service(), TranscriptionListener {
                 // (failNonTerminal skips PAUSED, getActiveSessions scans
                 // only ACTIVE/COMPLETING), so the close itself runs
                 // NonCancellable.
-                pendingResultNotifications.add(serviceScope.launch {
-                    try {
-                        runCatching { orchestrator.cancelSessionTask(taskId, applicationContext) }
-                    } finally {
-                        pendingResultNotifications.remove(coroutineContext[Job])
-                    }
-                })
+                launchTracked { runCatching { orchestrator.cancelSessionTask(taskId, applicationContext) } }
                 Log.i(TAG, "No in-flight or queued task for $taskId; tracked session close dispatched")
                 // TASK-978 review: a control delivery that revived a dead
                 // process lands here with an empty queue. The delivery
@@ -1144,24 +1169,71 @@ class InferenceService : Service(), TranscriptionListener {
                 // arm above (the NonCancellable protection lives inside
                 // cancelSessionTask). LAZY + start closes the launch/add
                 // race the close-after-add gap would otherwise leave.
-                val closeJob = serviceScope.launch(start = CoroutineStart.LAZY) {
-                    try {
-                        runCatching { orchestrator.cancelSessionTask(taskId, applicationContext) }
-                    } finally {
-                        pendingResultNotifications.remove(coroutineContext[Job])
-                    }
-                }
-                pendingResultNotifications.add(closeJob)
-                closeJob.start()
+                launchTracked { runCatching { orchestrator.cancelSessionTask(taskId, applicationContext) } }
             }
             // The nav-notification restore after the delivery promotion
             // lives in onStartCommand itself (signature-forced repost),
             // which covers this arm: a queued cancel changes nothing the
             // nav signature tracks, so no further re-render is needed.
+            // The queued arms still close the row from here (a removed
+            // QUEUED request has no run to settle, and cancelSessionTask
+            // only covers the session-owning shape); the in-flight arm's
+            // row close belongs to the settle alone (TASK-1074: one
+            // writer, after the session delete, no "Cancelled"-text race).
+            // Tracked like its siblings (the untracked launch is the
+            // onDestroy-cancels-first abort class): LAZY + start, in the
+            // list before it can run.
+            launchTracked { orchestrator.abandonRun(taskId, "Cancelled", 0) }
         }
-        serviceScope.launch {
-            runCatching { logDao.failNonTerminal(taskId, "Cancelled", durationMs = 0) }
-                .onFailure { Log.w(TAG, "Failed to close cancelled row for $taskId", it) }
+    }
+
+    /**
+     * The ONE tracked-launch shape (simplify round 2026-12-07, five
+     * hand-rolled copies collapsed): LAZY launch so the job is in
+     * [pendingResultNotifications] before it can run (and so before its
+     * finally can remove it, TASK-1138's launch/add race), add, start,
+     * and the finally that removes it on any exit. Every close whose death
+     * would strand a row or a notification goes through here; a site that
+     * skips the tracking is the onDestroy-cancels-first abort class.
+     */
+    private fun launchTracked(block: suspend () -> Unit): Job {
+        val job = serviceScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                block()
+            } finally {
+                pendingResultNotifications.remove(coroutineContext[Job])
+            }
+        }
+        pendingResultNotifications.add(job)
+        job.start()
+        return job
+    }
+
+    /**
+     * TASK-1074: the tracked user-cancel settle shared by the batch and
+     * per-task in-flight arms. Joins the cancelled run, then settles from
+     * the never-cancelled service scope. LAZY + start: the job is in the
+     * tracked list before it can run (and so before its finally can
+     * remove it), closing the launch/add race (TASK-1138's pattern).
+     */
+    private fun launchTrackedSettle(taskId: String, inFlight: Job?) {
+        launchTracked {
+            // 1074 review round 2 (2026-12-07): the join runs INSIDE
+            // NonCancellable under a BOUND. Fully outside, a scope cancel
+            // mid-join killed the settle before its NonCancellable region
+            // started, and the next cold start offered explicitly
+            // user-cancelled work as PAUSED_SYSTEM (the TASK-1037 class).
+            // Fully inside and unbounded, a wedged native run would hang
+            // onDestroy's tracked-list drain forever. The bound closes
+            // both: a well-behaved run joins (1072's in-window checks make
+            // native exits prompt), a wedged one settles after the bound
+            // while its native code winds down on its own.
+            withContext(NonCancellable) {
+                withTimeoutOrNull(SETTLE_JOIN_BOUND_MS) { inFlight?.cancelAndJoin() }
+                runCatching {
+                    orchestrator.settleUserCancel(taskId, "Cancelled", 0, applicationContext)
+                }
+            }
         }
     }
 
@@ -1485,69 +1557,61 @@ class InferenceService : Service(), TranscriptionListener {
         // read as "the notification vanished and nothing arrived" (TASK-336).
         // TASK-820: the tracking now also spans the non-share auto-save below;
         // the teardown must not kill a save mid-write either.
-        // Register before starting so a fast completion cannot leave a
-        // finished job in the list that retirement waits to become empty.
-        val resultJob = serviceScope.launch(start = CoroutineStart.LAZY) {
-            try {
-                // TASK-820 (GH #128): the auto-save runs for every completed
-                // transcription of the app's own surfaces (the Export
-                // setting's promise), not just shares; it used to live
-                // inside the share branch, so browse/Tasker/retranscribe
-                // origins never saved at all, silently. Deliberately OUT:
-                // the Open Transcribe callback bridge (third-party requests
-                // must not write into the user's folder) and partial runs on
-                // non-share origins. The RESULT NOTIFICATION stays share-only
-                // (TASK-688's design); shares also keep saving partials
-                // exactly as before.
-                val saveResult =
-                    if (isShareRequest || !isPartial) {
-                        saveTranscriptToFileIfEnabled(resultText, sourcePackage, segments, failedChunkCount, request?.originTimestampMs)
-                    } else {
-                        TranscriptFileSaver.SaveResult.NotConfigured
-                    }
-                if (saveResult !is TranscriptFileSaver.SaveResult.NotConfigured) {
-                    logDao.setSaveOutcome(
-                        taskId,
-                        saveResult.savedFolderOrNull(),
-                        saveResult.savedFileNameOrNull(),
-                        saveResult.failureOrNull())
-                    // A non-share failure has no result notification to ride
-                    // the subtext of: a dedicated one names the reason.
-                    val failureReason = saveResult.failureOrNull()
-                    if (!postsResult && failureReason != null) {
-                        resultNotificationFactory.postSaveFailure(failureReason)
-                    }
+        launchTracked {
+            // TASK-820 (GH #128): the auto-save runs for every completed
+            // transcription of the app's own surfaces (the Export
+            // setting's promise), not just shares; it used to live
+            // inside the share branch, so browse/Tasker/retranscribe
+            // origins never saved at all, silently. Deliberately OUT:
+            // the Open Transcribe callback bridge (third-party requests
+            // must not write into the user's folder) and partial runs on
+            // non-share origins. The RESULT NOTIFICATION stays share-only
+            // (TASK-688's design); shares also keep saving partials
+            // exactly as before.
+            val saveResult =
+                if (isShareRequest || !isPartial) {
+                    saveTranscriptToFileIfEnabled(resultText, sourcePackage, segments, failedChunkCount, request?.originTimestampMs)
+                } else {
+                    TranscriptFileSaver.SaveResult.NotConfigured
                 }
-                if (postsResult) {
-                    // TASK-598 review F3: auto-copy must deliver the same text
-                    // the notification's Copy action delivers (the annotated
-                    // form derived once above, reused by the Tasker reply).
-                    // Auto-copy stays share-only: an automatic voice note
-                    // arriving in the background must not overwrite the
-                    // clipboard unasked.
-                    val copied = isShareRequest && autoCopyIfEnabled(annotatedResult, sourcePackage)
-                    val refinedFrom = refinementOutcome?.takeIf { it != DualRefinementPolicy.NOT_REFINED }
-                    resultNotificationFactory.postResult(
-                        preferencesManager, perAppPreferencesManager,
-                        annotatedResult, segments, saveResult,
-                        sourcePackage, taskId, confidence, detectedLanguage,
-                        isPartial, failedChunkCount,
-                        copiedToClipboard = copied,
-                        streamedWithoutVad = streamedWithoutVad,
-                        refinedFrom = refinedFrom,
-                        notRefined = refinementOutcome == DualRefinementPolicy.NOT_REFINED,
-                        repetitionSuspected = repetitionSuspected,
-                        originTag = "InferenceService",
-                        fromVoiceNote = fromVoiceNote,
-                        senderName = request?.senderName.takeIf { fromVoiceNote },
-                    )
+            if (saveResult !is TranscriptFileSaver.SaveResult.NotConfigured) {
+                logDao.setSaveOutcome(
+                    taskId,
+                    saveResult.savedFolderOrNull(),
+                    saveResult.savedFileNameOrNull(),
+                    saveResult.failureOrNull())
+                // A non-share failure has no result notification to ride
+                // the subtext of: a dedicated one names the reason.
+                val failureReason = saveResult.failureOrNull()
+                if (!postsResult && failureReason != null) {
+                    resultNotificationFactory.postSaveFailure(failureReason)
                 }
-            } finally {
-                pendingResultNotifications.remove(coroutineContext[Job])
+            }
+            if (postsResult) {
+                // TASK-598 review F3: auto-copy must deliver the same text
+                // the notification's Copy action delivers (the annotated
+                // form derived once above, reused by the Tasker reply).
+                // Auto-copy stays share-only: an automatic voice note
+                // arriving in the background must not overwrite the
+                // clipboard unasked.
+                val copied = isShareRequest && autoCopyIfEnabled(annotatedResult, sourcePackage)
+                val refinedFrom = refinementOutcome?.takeIf { it != DualRefinementPolicy.NOT_REFINED }
+                resultNotificationFactory.postResult(
+                    preferencesManager, perAppPreferencesManager,
+                    annotatedResult, segments, saveResult,
+                    sourcePackage, taskId, confidence, detectedLanguage,
+                    isPartial, failedChunkCount,
+                    copiedToClipboard = copied,
+                    streamedWithoutVad = streamedWithoutVad,
+                    refinedFrom = refinedFrom,
+                    notRefined = refinementOutcome == DualRefinementPolicy.NOT_REFINED,
+                    repetitionSuspected = repetitionSuspected,
+                    originTag = "InferenceService",
+                    fromVoiceNote = fromVoiceNote,
+                    senderName = request?.senderName.takeIf { fromVoiceNote },
+                )
             }
         }
-        pendingResultNotifications.add(resultJob)
-        resultJob.start()
     }
 
     override fun onError(

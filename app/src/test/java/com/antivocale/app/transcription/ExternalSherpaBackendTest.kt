@@ -37,6 +37,27 @@ class ExternalSherpaBackendTest {
         assertEquals(128, ExternalSherpaBackend.streamingFeatureDim(ModelFamily.CANARY))
     }
 
+    /** TASK-1118: pin the streaming routing. initialize builds the
+     *  OnlineRecognizer exactly when [ExternalSherpaBackend.routesStreamingArm]
+     *  answers true, and transcribeAudio dispatches on the recognizer field,
+     *  so a streaming-flagged TRANSDUCER record takes the streaming arm (fed
+     *  the orchestrator's chunks, one fresh OnlineStream per chunk) while a
+     *  streaming-flagged non-transducer record is rejected before the native
+     *  load. The online path batches audio at 30s without limiting total duration. */
+    @Test
+    fun `streaming transducer uses the online arm with 30s batches`() {
+        assertTrue(ExternalSherpaBackend.routesStreamingArm(ModelFamily.TRANSDUCER, streaming = true))
+        assertFalse(ExternalSherpaBackend.routesStreamingArm(ModelFamily.WHISPER, streaming = true))
+        assertFalse(ExternalSherpaBackend.routesStreamingArm(ModelFamily.TRANSDUCER, streaming = false))
+        assertEquals(30, ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.TRANSDUCER, streaming = true))
+        assertEquals(60, ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.TRANSDUCER, streaming = false))
+        // The guard site calls this same predicate before the native load
+        // (its rejection cannot be driven on the JVM: the ONNX metadata
+        // pre-flight fires first and needs real artifacts; see the sibling
+        // pre-flight tests).
+        assertFalse(ExternalSherpaBackend.routesStreamingArm(ModelFamily.CANARY, streaming = true))
+    }
+
     @Test
     fun `transducer dir missing decoder names the decoder role`() = runTest {
         val dir = tmp.newFolder("transducer")
@@ -127,15 +148,24 @@ class ExternalSherpaBackendTest {
         // pre-configure state: single-pass (no family yet)
         assertNull(backend.maxChunkDurationSeconds)
 
+        // whisper record configures the family -> 29
         backend.configureForTest(record(dir, ModelFamily.WHISPER, ""))
         assertEquals(29, backend.maxChunkDurationSeconds) // TASK-718: under the 29.5s decode cap
 
+        // TASK-1118: transducer -> 60 (built-in Parakeet mirror); a STREAMING
+        // transducer stays uncapped (built-in online entry mirror), and the
+        // test seam's record carries the flag through.
         backend.configureForTest(record(dir, ModelFamily.TRANSDUCER, "nemo_transducer"))
         assertEquals(60, backend.maxChunkDurationSeconds)
+        backend.configureForTest(record(dir, ModelFamily.TRANSDUCER, "nemo_transducer").copy(streaming = true))
+        assertEquals(30, backend.maxChunkDurationSeconds) // TASK-1118 fix: the streaming pipeline IS chunked
 
+        // ctc, sensevoice and dolphin -> 30 (TASK-1118 catalog mirror)
         backend.configureForTest(record(dir, ModelFamily.CTC, "nemo_ctc"))
         assertEquals(30, backend.maxChunkDurationSeconds)
         backend.configureForTest(record(dir, ModelFamily.SENSE_VOICE, ""))
+        assertEquals(30, backend.maxChunkDurationSeconds)
+        backend.configureForTest(record(dir, ModelFamily.DOLPHIN, ""))
         assertEquals(30, backend.maxChunkDurationSeconds)
 
         // canary (TASK-408) -> 10: past ~10s the decode is superlinear and
@@ -193,6 +223,26 @@ class ExternalSherpaBackendTest {
             lowered.joinToString(" "))
         // flag off: the RAW array passes through untouched
         assertSame(raw, ExternalSherpaBackend.casedTokens(raw, false))
+    }
+
+    /** TASK-1082 note iii: the entry tightener only lowers the family cap. */
+    @Test
+    fun `chunk seconds option tightens the family cap without ever raising it`() {
+        fun cap(options: Map<String, String>) =
+            record(java.io.File("/x"), ModelFamily.TRANSDUCER, "nemo_transducer")
+                .copy(options = options)
+                .let { ExternalSherpaBackend.familyChunkCapSeconds(it) }
+        // The GigaAM Multilingual e2e case: 30 under the family's 60.
+        assertEquals(30, cap(mapOf(ModelFamilySupport.OPTION_CHUNK_SECONDS to "30")))
+        backend.configureForTest(record(tmp.newFolder(), ModelFamily.TRANSDUCER, "nemo_transducer")
+            .copy(options = mapOf(ModelFamilySupport.OPTION_CHUNK_SECONDS to "30")))
+        assertEquals(30, backend.maxChunkDurationSeconds)
+        // A raise beyond the family value is ignored: the family stays the ceiling.
+        assertEquals(60, cap(mapOf(ModelFamilySupport.OPTION_CHUNK_SECONDS to "120")))
+        // Garbage and non-positive values are ignored.
+        assertEquals(60, cap(mapOf(ModelFamilySupport.OPTION_CHUNK_SECONDS to "thirty")))
+        assertEquals(60, cap(mapOf(ModelFamilySupport.OPTION_CHUNK_SECONDS to "0")))
+        assertEquals(60, cap(emptyMap()))
     }
 
     private fun record(dir: java.io.File, family: ModelFamily, modelType: String) = ExternalModelRecord(

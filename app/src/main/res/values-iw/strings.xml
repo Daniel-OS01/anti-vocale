@@ -105,6 +105,11 @@
     <string name="summary_skipped_failed">יצירת הסיכום נכשלה; התמליל עצמו שלם.</string>
     <string name="summary_skipped_timeout">יצירת הסיכום חרגה ממגבלת הזמן; התמליל עצמו שלם.</string>
     <string name="summary_skipped_guard">הסיכום דולג: הסיכום שנוצר חרג ממגבלות האורך (קצר מדי או ארוך מדי מכדי להיחשב סיכום).</string>
+        <string name="speaker_skipped_pass_failed">תוויות דוברים דולגו: מעבר הדוברים נכשל; התמלול תקין.</string>
+<string name="speaker_skipped_no_timeline">תוויות הדוברים דולגו: ציר הזמן הקולי של הקלטה זו אינו זמין.</string>
+    <string name="speaker_skipped_native_labels">תוויות הדוברים דולגו: התמלול כולל כבר תוויות דוברים.</string>
+    <string name="speaker_skipped_memory_budget">תוויות הדוברים דולגו: ההקלטה ארוכה מדי לניתוח במכשיר זה.</string>
+    <string name="speaker_skipped_resumed_stint">תוויות הדוברים דולגו: המשך הרצה אינו בונה מחדש את ציר הזמן הקולי.</string>
     <string name="summary_partial_note">(לא ניתן היה לסכם חלקים מהתמליל)</string>
     <string name="copy_summary">העתקת הסיכום</string>
     <string name="copy_original">העתקת המקור</string>
@@ -201,17 +206,17 @@
     <string name="nemotron_downloaded">%1$s הורד בהצלחה</string>
     <string name="nemotron_deleted">%1$s נמחק</string>
 
-    <!-- GigaAM v3 model -->
-    <string name="gigaam_title">GigaAM v3</string>
-    <string name="gigaam_description">~%1$dMB • מהיר • ASR ברוסית עם פיסוק</string>
-    <string name="gigaam_name">GigaAM v3</string>
+    <!-- GigaAM v4 model -->
+    <string name="gigaam_description">~%1$dMB • מהיר • ASR ברוסית ובאנגלית עם פיסוק</string>
+    <string name="gigaam_name">GigaAM</string>
+    <string name="gigaam_v4_title">GigaAM v4</string>
+    <string name="gigaam_v3_title">GigaAM v3</string>
+    <string name="gigaam_v3_description">~%1$dMB • מהיר • ASR ברוסית עם פיסוק</string>
     <string name="whistle_name">Whistle (%1$d MB)</string>
     <string name="whistle_description">~%1$d מ״ב • מהיר מאוד • %2$d שפות, זיהוי אוטומטי</string>
     <string name="benchmark_unsupported_engine">מדד ביצועים אינו נתמך עבור מנוע זה</string>
     <string name="model_info_best_for_whistle">ההתחלה המהירה ביותר במכשיר: %1$d מ״ב, %2$d שפות, טקסט ראשון מיידי</string>
     <string name="model_info_notes_whistle">דיוק נמוך מ-Parakeet באיטלקית; מוזיקה עשויה להיתמלל כטקסט (אין מסנן מוזיקה)</string>
-    <string name="gigaam_download_confirm_title">להוריד את GigaAM v3?</string>
-    <string name="gigaam_download_confirm_message">פעולה זו תוריד כ-%1$dMB. GigaAM v3 הוא מודל ASR לרוסית בלבד של Sber עם דיוק גבוה ברוסית.</string>
     <string name="gigaam_download">הורדת GigaAM</string>
     <string name="gigaam_downloaded">%1$s הורד בהצלחה</string>
     <string name="gigaam_deleted">%1$s נמחק</string>
@@ -783,9 +788,9 @@
     <string name="speed_comparison_qwen3_name">Qwen3-ASR</string>
     <string name="speed_comparison_qwen3_speed">~2x</string>
     <string name="speed_comparison_qwen3_quality">%1$d שפות, משתנה</string>
-    <string name="speed_comparison_gigaam_name">GigaAM v3</string>
+    <string name="speed_comparison_gigaam_name">GigaAM v4</string>
     <string name="speed_comparison_gigaam_speed">מהיר</string>
-    <string name="speed_comparison_gigaam_quality">רוסית בלבד</string>
+    <string name="speed_comparison_gigaam_quality">רוסית ואנגלית</string>
     <string name="speed_comparison_nemotron_name">Nemotron 3.5</string>
     <string name="speed_comparison_nemotron_speed">סטרימינג</string>
     <string name="speed_comparison_nemotron_quality">ניסיוני</string>
@@ -989,7 +994,7 @@
     <string name="model_info_best_for_parakeet">התמלול המהיר ביותר (4.0%% WER באיטלקית)</string>
     <string name="model_info_notes_parakeet">ללא מגבלת אורך אודיו. VAD אינו נחוץ. הטוב ביותר למי שמעדיף מהירות.</string>
     <string name="model_info_best_for_gigaam">דיוק הרוסית הטוב ביותר במכשיר</string>
-    <string name="model_info_notes_gigaam">רוסית בלבד. פיסוק ואותיות רישיות מקוריים.</string>
+    <string name="model_info_notes_gigaam">פיסוק ואותיות גדולות מקוריות.</string>
     <string name="model_info_best_for_nemotron">תמלול בסטרימינג לאודיו ארוך</string>
     <string name="model_info_notes_nemotron">טרנסדוסר סטרימינג בהשהיה נמוכה. זיהוי רב-לשוני אוטומטי עם אפשרות שפה לכל זרם.</string>
     <string name="model_info_best_for_gemma">מודל LLM מולטימודלי למשימות טקסט + אודיו</string>
@@ -1209,6 +1214,8 @@
     <string name="voices_chip_label">קולות</string>
     <string name="voices_dialog_title">הפעלה מחדש עם מספר קולות</string>
     <string name="voices_dialog_body">האודיו יתומלל מחדש תוך שמירה על לכל היותר מספר הדוברים הזה. שימושי כשהספירה יצאה שגויה.</string>
+    <string name="identify_speakers">זיהוי דוברים</string>
+    <string name="identify_speakers_started">מפעיל מחדש עם זיהוי דוברים…</string>
     <string name="curated_section_title">עבור השפה שלך</string>
     <string name="curated_browse_all">עיין בכל השפות</string>
     <string name="text_size_title">גודל טקסט</string>
@@ -1221,6 +1228,7 @@
     <string name="copy_first_pass">העתק מעבר ראשון</string>
     <string name="refining_status">מחדד עם %1$s…</string>
     <string name="speaker_labels_status">מזהה דוברים…</string>
+    <string name="speaker_labels_window_progress">מזהה דוברים, חלון %1$s מתוך %2$s…</string>
     <string name="speaker_labels_title">זיהוי דוברים</string>
     <string name="speaker_labels_description">מוסיף תווית דובר לכל משפט. בשימוש הראשון מוריד כ-~47 מ״ב של מודלים; מוסיף זמן עיבוד.</string>
     <string name="speaker_id_title">זהויות דוברים</string>

@@ -82,8 +82,8 @@ android {
         // which shares nothing with upstream's numbering; local builds keep the literals.
         // Lookups keyed on upstream releases (catalog index, release notes) always use
         // upstreamVersionName, never the injected name.
-        val upstreamVersionName = "1.18.0-SNAPSHOT"
-        versionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull() ?: 53
+        val upstreamVersionName = "1.18.3-SNAPSHOT"
+        versionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull() ?: 56
         versionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: upstreamVersionName
         buildConfigField("String", "UPSTREAM_VERSION_NAME", "\"$upstreamVersionName\"")
 
@@ -348,7 +348,14 @@ android {
                 // the same fork region on the CI runner. Halving the fork
                 // period halves the accumulation AND moves every boundary
                 // off the compositions that broke.
-                test.forkEvery = 50
+                // 2026-12-07 (local full-suite runs, twice-reproduced): the
+                // TASK-1058/1077 fixture additions raised the per-fork floor
+                // again (an OOM cascade through SegmentedResumeTest and five
+                // TranscriptionSessionResumeTest neighbors in one fork, the
+                // same signature as the 2026-12-06 incident above, green when
+                // the class runs alone). Same remedy as the precedent:
+                // halve the period, move every composition boundary.
+                test.forkEvery = 25
                 // mockk's ByteBuddy agent must self-attach to the test JVM.
                 // Without this flag the self-attach is refused and the
                 // external-process fallback fails too, but ONLY when a

@@ -1,0 +1,25 @@
+{
+  "encoderSha256": "6c6febcb74a09435315a1d872a6539f6e7fc2c333533f14c74edc0e85c49ffcd",
+  "entry": "zipformer-hebrew.json",
+  "family": "TRANSDUCER",
+  "generatedBy": "scripts/extract-metadata-fixtures.py --community",
+  "modelType": "",
+  "roleFile": "encoder.int8.onnx",
+  "scanWindowBytes": 2097152,
+  "values": {
+    "T": "141",
+    "cnn_module_kernels": "31,31,15,15,15,31",
+    "comment": "streaming zipformer2",
+    "decode_chunk_len": "128",
+    "encoder_dims": "192,256,384,512,384,256",
+    "left_context_len": "256,128,64,32,64,128",
+    "model_author": "k2-fsa",
+    "model_type": "zipformer2",
+    "num_encoder_layers": "2,2,3,4,3,2",
+    "num_heads": "4,4,4,8,4,4",
+    "onnx.infer": "onnxruntime.quant",
+    "query_head_dims": "32,32,32,32,32,32",
+    "value_head_dims": "12,12,12,12,12,12",
+    "version": "1"
+  }
+}

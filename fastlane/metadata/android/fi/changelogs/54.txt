@@ -1,0 +1,3 @@
+• Uutta: pitkät ajot tekevät tauon ja jatkavat
+• Uutta: sisäinen GigaAM v4 (paras venäjäksi)
+• Korjattu: tuotuja malleja ei poisteta; Whisper ei katkea

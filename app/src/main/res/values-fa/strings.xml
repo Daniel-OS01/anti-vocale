@@ -102,6 +102,11 @@
     <string name="summary_skipped_failed">تولید خلاصه ناموفق بود؛ متن رونویسی سالم است.</string>
     <string name="summary_skipped_timeout">خلاصه از زمان مجاز فراتر رفت؛ متن رونویسی سالم است.</string>
     <string name="summary_skipped_guard">خلاصه انجام نشد: خلاصه تولیدشده خارج از محدوده طول مجاز بود (برای خلاصه زیادی کوتاه یا زیادی بلند).</string>
+        <string name="speaker_skipped_pass_failed">برچسب‌های گوینده رد شد: مرحله گوینده شکست خورد؛ متن دست‌نخورده است.</string>
+<string name="speaker_skipped_no_timeline">برچسب‌های گوینده رد شد: خط زمانی صدای این ضبط در دسترس نیست.</string>
+    <string name="speaker_skipped_native_labels">برچسب‌های گوینده رد شد: پیاده‌شدن از قبل برچسب گوینده دارد.</string>
+    <string name="speaker_skipped_memory_budget">برچسب‌های گوینده رد شد: این ضبط برای تحلیل روی این دستگاه بیش از حد طولانی است.</string>
+    <string name="speaker_skipped_resumed_stint">برچسب‌های گوینده رد شد: ادامه‌ی اجرا خط زمانی صدا را بازسازی نمی‌کند.</string>
     <string name="summary_partial_note">(برخی بخش‌های متن رونویسی قابل خلاصه‌سازی نبود)</string>
     <string name="copy_summary">کپی خلاصه</string>
     <string name="copy_original">کپی اصل</string>
@@ -198,17 +203,17 @@
     <string name="nemotron_downloaded">%1$s دانلود شد</string>
     <string name="nemotron_deleted">%1$s حذف شد</string>
 
-    <!-- GigaAM v3 -->
-    <string name="gigaam_title">GigaAM v3</string>
-    <string name="gigaam_description">~%1$dMB • سریع • ASR روسی با نشانه‌گذاری</string>
-    <string name="gigaam_name">GigaAM v3</string>
+    <!-- GigaAM v4 -->
+    <string name="gigaam_description">~%1$dMB • سریع • ASR روسی و انگلیسی با نشانه‌گذاری</string>
+    <string name="gigaam_name">GigaAM</string>
+    <string name="gigaam_v4_title">GigaAM v4</string>
+    <string name="gigaam_v3_title">GigaAM v3</string>
+    <string name="gigaam_v3_description">~%1$dMB • سریع • ASR روسی با نشانه‌گذاری</string>
     <string name="whistle_name">Whistle (%1$d MB)</string>
     <string name="whistle_description">~%1$dMB • بسیار سریع • %2$d زبان، تشخیص خودکار</string>
     <string name="benchmark_unsupported_engine">محک برای این موتور پشتیبانی نمی‌شود</string>
     <string name="model_info_best_for_whistle">سریع‌ترین شروع روی دستگاه: %1$d مگابایت، %2$d زبان، متن اول فوری</string>
     <string name="model_info_notes_whistle">دقت کمتر از Parakeet در ایتالیایی؛ موسیقی می‌تواند به متن تبدیل شود (بدون فیلتر موسیقی)</string>
-    <string name="gigaam_download_confirm_title">GigaAM v3 دانلود شود؟</string>
-    <string name="gigaam_download_confirm_message">حدود %1$dMB دانلود خواهد شد. GigaAM v3 یک مدل ASR فقط‌روسی از Sber با دقت عالی روی روسی است.</string>
     <string name="gigaam_download">دانلود GigaAM</string>
     <string name="gigaam_downloaded">%1$s دانلود شد</string>
     <string name="gigaam_deleted">%1$s حذف شد</string>
@@ -735,9 +740,9 @@
     <string name="speed_comparison_qwen3_name">Qwen3-ASR</string>
     <string name="speed_comparison_qwen3_speed">~2x</string>
     <string name="speed_comparison_qwen3_quality">%1$d زبان، متغیر</string>
-    <string name="speed_comparison_gigaam_name">GigaAM v3</string>
+    <string name="speed_comparison_gigaam_name">GigaAM v4</string>
     <string name="speed_comparison_gigaam_speed">سریع</string>
-    <string name="speed_comparison_gigaam_quality">فقط روسی</string>
+    <string name="speed_comparison_gigaam_quality">روسی و انگلیسی</string>
     <string name="speed_comparison_nemotron_name">Nemotron 3.5</string>
     <string name="speed_comparison_nemotron_speed">جریانی</string>
     <string name="speed_comparison_nemotron_quality">آزمایشی</string>
@@ -928,7 +933,7 @@
     <string name="model_info_best_for_parakeet">سریع‌ترین رونویسی (WER 4.0%% در ایتالیایی)</string>
     <string name="model_info_notes_parakeet">بدون محدودیت طول صدا. VAD لازم نیست. برای کسانی که سرعت برایشان اولویت است.</string>
     <string name="model_info_best_for_gigaam">بهترین دقت روسی روی دستگاه</string>
-    <string name="model_info_notes_gigaam">فقط روسی. نشانه‌گذاری و بزرگ‌نویسی بومی.</string>
+    <string name="model_info_notes_gigaam">نشانه‌گذاری و حروف بزرگ بومی.</string>
     <string name="model_info_best_for_nemotron">رونویسی جریانی برای صداهای طولانی</string>
     <string name="model_info_notes_nemotron">ترنسدیوسر جریانی با تأخیر کم. تشخیص خودکار چندزبانه با گزینه زبان به ازای هر جریان.</string>
     <string name="model_info_best_for_gemma">LLM چندوجهی برای کارهای متن + صدا</string>
@@ -1201,6 +1206,8 @@
     <string name="voices_chip_label">صداها</string>
     <string name="voices_dialog_title">اجرای مجدد با تعداد صدا</string>
     <string name="voices_dialog_body">صدا دوباره با حفظ حداکثر این تعداد گوینده رونویسی می‌شود. وقتی شماره اشتباه از آب درآمد مفید است.</string>
+    <string name="identify_speakers">شناسایی گویندگان</string>
+    <string name="identify_speakers_started">راه‌اندازی مجدد با شناسایی گوینده…</string>
     <string name="curated_section_title">برای زبان شما</string>
     <string name="curated_browse_all">مشاهده همه زبان‌ها</string>
     <string name="text_size_title">اندازه متن</string>
@@ -1213,6 +1220,7 @@
     <string name="copy_first_pass">کپی گذر اول</string>
     <string name="refining_status">پالایش با %1$s…</string>
     <string name="speaker_labels_status">در حال شناسایی گویندگان…</string>
+    <string name="speaker_labels_window_progress">در حال شناسایی گویندگان، پنجرهٔ %1$s از %2$s…</string>
     <string name="speaker_labels_title">شناسایی گویندگان</string>
     <string name="speaker_labels_description">به هر جمله یک برچسب گوینده اضافه می‌کند. در اولین استفاده حدود ۴۷ مگابایت مدل دانلود می‌شود؛ زمان پردازش بیشتر می‌شود.</string>
     <string name="speaker_id_title">هویت‌های گوینده</string>

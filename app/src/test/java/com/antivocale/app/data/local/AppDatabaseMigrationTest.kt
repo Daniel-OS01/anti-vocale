@@ -54,7 +54,7 @@ private val ALL_MIGRATIONS = arrayOf(
     AppDatabase.MIGRATION_15_16, AppDatabase.MIGRATION_16_17, AppDatabase.MIGRATION_17_18,
     AppDatabase.MIGRATION_18_19, AppDatabase.MIGRATION_19_20,
     AppDatabase.MIGRATION_20_21, AppDatabase.MIGRATION_21_22, AppDatabase.MIGRATION_22_23,
-    AppDatabase.MIGRATION_23_24,
+    AppDatabase.MIGRATION_23_24, AppDatabase.MIGRATION_24_25,
 )
 
 @RunWith(AndroidJUnit4::class)
@@ -200,6 +200,28 @@ class AppDatabaseMigrationTest {
         }
         val updated = runBlocking { db!!.logDao().getByTaskId("task-1") }
         assertEquals("guards", updated!!.summarySkipReason)
+    }
+
+    /** MIGRATION_24_25 (TASK-1058) must run, preserve rows, and default null. */
+    @Test
+    fun migrate_24_to_25_preservesRowAndPassesSchemaValidation() {
+        seedV2Database()
+        db = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
+            .addMigrations(*ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        val row = runBlocking { db!!.logDao().getByTaskId("task-1") }
+        assertNotNull(row)
+        assertNull("speaker skip reason must default null for pre-v25 rows",
+            row!!.speakerSkipReason)
+
+        runBlocking {
+            db!!.logDao().update(row.copy(
+                result = "trascrizione lunga", speakerSkipReason = "no_timeline"))
+        }
+        val updated = runBlocking { db!!.logDao().getByTaskId("task-1") }
+        assertEquals("no_timeline", updated!!.speakerSkipReason)
     }
 
     /** MIGRATION_7_8 (GH #92) must run, preserve rows, and default null. */
@@ -666,7 +688,9 @@ class AppDatabaseMigrationTest {
                 .callback(object : SupportSQLiteOpenHelper.Callback(24) {
                     override fun onCreate(db: SupportSQLiteDatabase) = Unit
                     override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) {
-                        chain.filter { it.startVersion >= oldVersion }.forEach { it.migrate(db) }
+                        // Stop at the helper's version. Room runs later migrations on open.
+                        chain.filter { it.startVersion >= oldVersion && it.endVersion <= newVersion }
+                            .forEach { it.migrate(db) }
                     }
                 })
                 .build())

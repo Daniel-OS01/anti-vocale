@@ -113,6 +113,11 @@
     <string name="summary_skipped_failed">Не вдалося створити резюме; транскрипція не постраждала.</string>
     <string name="summary_skipped_timeout">Створення резюме перевищило ліміт часу; транскрипція не постраждала.</string>
     <string name="summary_skipped_guard">Резюме пропущено: згенероване резюме вийшло за межі обмежень довжини (занадто коротке чи задовге для резюме).</string>
+        <string name="speaker_skipped_pass_failed">Мітки мовців пропущено: прохід розпізнавання мовців не вдався; транскрипція без змін.</string>
+<string name="speaker_skipped_no_timeline">Мітки промовців пропущено: звукова шкала цього запису недоступна.</string>
+    <string name="speaker_skipped_native_labels">Мітки промовців пропущено: транскрипція вже містить мітки промовців.</string>
+    <string name="speaker_skipped_memory_budget">Мітки промовців пропущено: запис завтовщий для аналізу на цьому пристрої.</string>
+    <string name="speaker_skipped_resumed_stint">Мітки промовців пропущено: відновлений запуск не відбудовує звукову шкалу.</string>
     <string name="summary_partial_note">(деякі частини транскрипції не вдалося резюмувати)</string>
     <string name="copy_summary">Копіювати резюме</string>
     <string name="copy_original">Копіювати оригінал</string>
@@ -209,17 +214,17 @@
     <string name="nemotron_downloaded">%1$s успішно завантажено</string>
     <string name="nemotron_deleted">%1$s видалено</string>
 
-    <!-- GigaAM v3 model -->
-    <string name="gigaam_title">GigaAM v3</string>
-    <string name="gigaam_description">~%1$dМБ • Швидка • Розпізнавання російської мови з пунктуацією</string>
-    <string name="gigaam_name">GigaAM v3</string>
+    <!-- GigaAM v4 model -->
+    <string name="gigaam_description">~%1$dМБ • Швидка • ASR російською та англійською з пунктуацією</string>
+    <string name="gigaam_name">GigaAM</string>
+    <string name="gigaam_v4_title">GigaAM v4</string>
+    <string name="gigaam_v3_title">GigaAM v3</string>
+    <string name="gigaam_v3_description">~%1$dМБ • Швидка • ASR російською з пунктуацією</string>
     <string name="whistle_name">Whistle (%1$d MB)</string>
     <string name="whistle_description">~%1$d МБ • Дуже швидко • %2$d мов, автовизначення</string>
     <string name="benchmark_unsupported_engine">Бенчмарк не підтримується для цього рушія</string>
     <string name="model_info_best_for_whistle">Найшвидший старт на пристрої: %1$d МБ, %2$d мов, миттєвий перший текст</string>
     <string name="model_info_notes_whistle">Точність нижча за Parakeet на італійській; музика може розпізнатися як текст (без музичного фільтра)</string>
-    <string name="gigaam_download_confirm_title">Завантажити GigaAM v3?</string>
-    <string name="gigaam_download_confirm_message">Буде завантажено ~%1$dМБ. GigaAM v3 - це російськомовна модель ASR від Sber з високою точністю російської.</string>
     <string name="gigaam_download">Завантажити GigaAM</string>
     <string name="gigaam_downloaded">%1$s успішно завантажено</string>
     <string name="gigaam_deleted">%1$s видалено</string>
@@ -794,9 +799,9 @@
     <string name="speed_comparison_qwen3_name">Qwen3-ASR</string>
     <string name="speed_comparison_qwen3_speed">~2x</string>
     <string name="speed_comparison_qwen3_quality">%1$d мов, мінлива</string>
-    <string name="speed_comparison_gigaam_name">GigaAM v3</string>
+    <string name="speed_comparison_gigaam_name">GigaAM v4</string>
     <string name="speed_comparison_gigaam_speed">Швидка</string>
-    <string name="speed_comparison_gigaam_quality">Лише російська</string>
+    <string name="speed_comparison_gigaam_quality">Російська та англійська</string>
     <string name="speed_comparison_nemotron_name">Nemotron 3.5</string>
     <string name="speed_comparison_nemotron_speed">Потокова</string>
     <string name="speed_comparison_nemotron_quality">Експериментальна</string>
@@ -1007,7 +1012,7 @@
     <string name="model_info_best_for_parakeet">Найшвидша розшифровка (4.0%% WER для італійської)</string>
     <string name="model_info_notes_parakeet">Без обмеження тривалості аудіо. VAD не потрібен. Найкраща для користувачів, які цінують швидкість.</string>
 <string name="model_info_best_for_gigaam">Найкраща точність російської на пристрої</string>
-<string name="model_info_notes_gigaam">Лише російська. Рідна пунктуація та великі літери.</string>
+<string name="model_info_notes_gigaam">Нативна пунктуація та великі літери.</string>
 <string name="model_info_best_for_nemotron">Потокова розшифровка для довгого аудіо</string>
 <string name="model_info_notes_nemotron">Потоковий transducer з низькою затримкою. Багатомовне автовизначення з опцією мови для кожного потоку.</string>
     <string name="model_info_best_for_gemma">Мультимодальна LLM для завдань текст + аудіо</string>
@@ -1228,6 +1233,8 @@
     <string name="voices_chip_label">Голоси</string>
     <string name="voices_dialog_title">Повторно запустити з кількістю голосів</string>
     <string name="voices_dialog_body">Аудіо буде розшифровано знову зі збереженням не більше ніж цієї кількості голосів. Корисно, коли кількість визначено помилково.</string>
+    <string name="identify_speakers">Визначати мовців</string>
+    <string name="identify_speakers_started">Перезапуск з розпізнаванням мовців…</string>
     <string name="curated_section_title">Для вашої мови</string>
     <string name="curated_browse_all">Переглянути всі мови</string>
     <string name="text_size_title">Розмір тексту</string>
@@ -1240,6 +1247,7 @@
     <string name="copy_first_pass">Копіювати перший прохід</string>
     <string name="refining_status">Уточнення з %1$s…</string>
     <string name="speaker_labels_status">Визначення мовців…</string>
+    <string name="speaker_labels_window_progress">Визначення мовців, вікно %1$s з %2$s…</string>
     <string name="speaker_labels_title">Визначати мовців</string>
     <string name="speaker_labels_description">Додає мітку мовця до кожного речення. При першому використанні завантажує близько~47 МБ моделей; збільшує час обробки.</string>
     <string name="speaker_id_title">Голосові профілі</string>

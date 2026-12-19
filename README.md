@@ -44,7 +44,7 @@ Measured by us, not declared by vendors: the per-language error rates of every m
 
 ### Models
 
-- **Multiple ASR engines** - Choose between Gemma (LLM), Whisper, Parakeet TDT, Qwen3-ASR, GigaAM v3, Nemotron 3.5 (streaming), or import your own
+- **Multiple ASR engines** - Choose between Gemma (LLM), Whisper, Parakeet TDT, Qwen3-ASR, GigaAM v4, Nemotron 3.5 (streaming), or import your own
 - **Custom model import** - Bring any sherpa-onnx model (transducer, Whisper, CTC, SenseVoice, Canary, Moonshine, Dolphin) from a folder or HuggingFace URL, no app update needed; one-tap validated entries live in the community catalog, and only models matching a supported family's layout import ([docs](docs/external-models.md#what-import-is-for-and-what-it-does-not-promise))
 - **Full user manual** - Getting started, choosing a model, troubleshooting and FAQ, in 8 languages ([user guide](docs/user-guide/))
 - **Any audio length** - Long inputs are automatically split and stitched; the streaming path has no length limit (battery, free space and patience are the practical bounds), whole-file runs stay bounded by device memory, and runs past 30 minutes become pausable, resumable sessions with a remaining-time estimate (see the [FAQ](FAQ.md))
@@ -176,7 +176,7 @@ Long transcripts are split into pages you can read without leaving the notificat
 |-------|------|-----------|-------|
 | **Parakeet TDT (stock int8)** | ~640MB | 25 European | The default: fastest and lightest full multilingual option, close to Whisper Turbo in most languages we measured (inputs over 1 minute are chunked and stitched, sized to free RAM; see [FAQ](FAQ.md)) |
 | **Parakeet TDT (SmoothQuant)** | ~862MB | 25 European | Alternative to the default (the default through 1.13.x) |
-| **GigaAM v3** | ~326MB | Russian | Best Russian accuracy, native punctuation |
+| **GigaAM v4** | ~248MB | Russian + English | Best Russian accuracy, native punctuation, English-capable |
 | **Qwen3-ASR 0.6B** | ~606MB | 59 | 59 languages incl. Chinese dialects; poor Italian accuracy |
 
 ### Custom Models (ONNX Sherpa)
@@ -233,6 +233,39 @@ Or build from source:
 
 See [docs/BUILD.md](docs/BUILD.md) for detailed build instructions.
 
+### Testing on an emulator (Apple Silicon)
+
+You do not need a physical phone to try a change: on an Apple Silicon Mac the arm64 emulator runs the app natively, with no x86 translation. The debug build installs and transcribes on it exactly as on a device (verified on an M3 Pro, API 36 image; the Whistle model transcribed a 7s clip in under a second).
+
+Create the emulator once (the playstore image ships Google services; the google_apis one is the plain alternative already used by this repo's tests):
+
+```bash
+~/Library/Android/sdk/cmdline-tools/latest/bin/sdkmanager \
+  'system-images;android-36;google_apis_playstore;arm64-v8a'
+~/Library/Android/sdk/cmdline-tools/latest/bin/avdmanager create avd \
+  -n anti-vocale-test -k 'system-images;android-36;google_apis_playstore;arm64-v8a' \
+  -d pixel_9
+```
+
+Boot it headless and wait for the system to come up (about 90 seconds on an M3 Pro; the first boot ignores snapshots and cold-boots, which is expected):
+
+```bash
+nohup ~/Library/Android/sdk/emulator/emulator -avd anti-vocale-test \
+  -no-window -no-boot-anim -gpu swiftshader_indirect -memory 4096 \
+  > /tmp/emu.log 2>&1 &
+until [ "$(~/Library/Android/sdk/platform-tools/adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; do sleep 10; done
+```
+
+Then install the arm64 debug APK and grant the one permission a scripted run needs:
+
+```bash
+adb -s emulator-5554 install -r app/build/outputs/apk/playStore/debug/app-playStore-arm64-v8a-debug.apk
+adb -s emulator-5554 shell pm grant com.antivocale.app.debug android.permission.POST_NOTIFICATIONS
+adb -s emulator-5554 shell am start -n com.antivocale.app.debug/com.antivocale.app.MainActivity
+```
+
+From here the [test SPI](docs/testing-spi.md) drives everything without touching the UI: download a model (`model_download`), pick the backend (`set backend`), stage an audio file into the app sandbox (`adb push` plus a `run-as cp`), transcribe it (`transcribe_file`), and read the result row back (`search`, `log_read`). Useful adjuncts while debugging: `adb exec-out screencap -p > screen.png` for a screenshot, `adb exec-out uiautomator dump /dev/tty` for the view tree, and `adb -s emulator-5554 emu kill` to shut the emulator down cleanly. If you run several emulators at once, the port in the serial changes (5554, 5556, ...); list them with `adb devices`. A windowed variant for visual debugging is the same boot command without `-no-window` and with `-gpu host`.
+
 ### First Use
 
 1. Open Anti-Vocale and go to the **Model** tab
@@ -256,7 +289,7 @@ AudioPreprocessor (16kHz mono WAV; chunk size per model family + free RAM)
     |
     v
 TranscriptionOrchestrator
-    |--- SherpaBackend (one engine; bundled catalog entries: Parakeet TDT, Whisper, Qwen3-ASR, GigaAM v3, Nemotron 3.5 streaming)
+    |--- SherpaBackend (one engine; bundled catalog entries: Parakeet TDT, Whisper, Qwen3-ASR, GigaAM v4, Nemotron 3.5 streaming)
     |--- WhistleBackend (Whistle native engine, tiny English-first)
     |--- ExternalSherpaBackend (user-imported models: Transducer/Whisper/CTC/SenseVoice/Canary/Moonshine/Dolphin)
     |--- LlmTranscriptionBackend (Gemma via LiteRT-LM)
