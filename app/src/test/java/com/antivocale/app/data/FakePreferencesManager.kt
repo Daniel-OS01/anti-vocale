@@ -71,6 +71,11 @@ internal class FakePreferencesManager : PreferencesManager {
     val _defaultPrompt = MutableStateFlow("")
     val _threadCount = MutableStateFlow(PreferencesManager.DEFAULT_THREAD_COUNT)
     val _inferenceProvider = MutableStateFlow("auto")
+    override val preferredLanguages = MutableStateFlow(PreferencesManager.DEFAULT_PREFERRED_LANGUAGES)
+    override suspend fun savePreferredLanguages(codes: List<String>, usePrimary: Boolean) {
+        preferredLanguages.value = codes
+        if (usePrimary) _transcriptionLanguage.value = PreferencesManager.DEFAULT_TRANSCRIPTION_LANGUAGE
+    }
     val _transcriptionLanguage = MutableStateFlow("auto")
     // TASK-685: null mirrors the untouched default (key absent in the impl).
     val _modelFilterLanguage = MutableStateFlow<String?>(null)

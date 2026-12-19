@@ -5,8 +5,11 @@ import com.antivocale.app.R
 import com.antivocale.app.data.ExternalModelRecord
 import com.antivocale.app.data.FakePreferencesManager
 import com.antivocale.app.data.ModelFamily
+import com.antivocale.app.util.LocaleManager
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -137,6 +140,34 @@ class SettingsViewModelActiveModelTest : ViewModelTeardownTest() {
         assertTrue(parakeet.offeredCodes.isEmpty())
 
         collector.cancel()
+    }
+
+    @Test
+    fun `picker keeps Auto and supported Phone first while preferred languages reorder reactively`() = runTest {
+        mockkObject(LocaleManager)
+        try {
+            every { LocaleManager.phoneLanguage(any()) } returns "en"
+            fakePrefs._transcriptionBackend.value = "whisper"
+            fakePrefs._sherpaModelPath("whisper").value = "/models/sherpa-onnx-whisper-turbo"
+            fakePrefs.preferredLanguages.value = listOf("ru", "he", "en")
+            backgroundScope.launch { viewModel.transcriptionLanguagePicker.collect {} }
+            runCurrent()
+
+            val first = viewModel.transcriptionLanguagePicker.value
+            assertEquals(listOf("auto", "phone", "ru", "he", "en"), first.codes.take(5))
+            val remaining = first.codes.drop(5)
+            assertTrue("unlisted supported languages remain selectable", "fr" in remaining)
+            assertEquals(first.offeredCodes - setOf("ru", "he", "en"), remaining.toSet())
+
+            fakePrefs.preferredLanguages.value = listOf("en", "unsupported", "he", "ru")
+            runCurrent()
+            assertEquals(
+                listOf("auto", "phone", "en", "he", "ru") + remaining,
+                viewModel.transcriptionLanguagePicker.value.codes,
+            )
+        } finally {
+            unmockkObject(LocaleManager)
+        }
     }
 
     /**

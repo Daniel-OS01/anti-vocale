@@ -1,0 +1,8 @@
+<resources>
+    <string name="preferred_speech_languages">שפות דיבור מועדפות</string>
+    <string name="preferred_speech_explainer">השפה הראשונה נקבעת כשהמודל תומך בה. אחרת המודל בוחר. שאר השפות מופיעות בראש הרשימה לבחירה ידנית. זיהוי אוטומטי אינו מוגבל. בחירת שפה ראשית או איפוס מחליפים את הבחירה הכללית ושומרים על כללי השולחים והתיקיות.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">בחירה כשפה ראשית</string>
+    <string name="preferred_speech_add">הוספת שפה מועדפת</string>
+    <string name="preferred_speech_reset">איפוס לעברית, רוסית ואנגלית</string>
+</resources>

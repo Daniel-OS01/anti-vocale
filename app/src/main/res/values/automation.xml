@@ -1,0 +1,6 @@
+<resources>
+    <string name="automation_pause">Pause automation · manual jobs stay available</string>
+    <string name="automation_resume">Automation paused · Resume</string>
+    <string name="history_retry_multilingual">Retry with %1$s · Auto-detect language</string>
+    <string name="automation_paused_error">Automation is paused. Resume it in Settings.</string>
+</resources>

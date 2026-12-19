@@ -937,6 +937,7 @@
     <string name="history_group_folder_sync">文件夹同步</string>
     <string name="history_group_imported">导入的文件</string>
     <string name="history_group_shared">分享的文件</string>
+    <string name="history_group_unidentified">未识别的消息</string>
     <string name="history_group_automation">自动化</string>
     <string name="retranscribe">重试</string>
     <string name="retranscribe_title">选择模型重新转写…</string>

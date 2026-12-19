@@ -927,6 +927,7 @@
     <string name="history_group_folder_sync">مزامنة المجلد</string>
     <string name="history_group_imported">الملفات المستوردة</string>
     <string name="history_group_shared">الملفات المشتركة</string>
+    <string name="history_group_unidentified">رسائل غير محددة الهوية</string>
     <string name="history_group_automation">الأتمتة</string>
     <string name="retranscribe">إعادة المحاولة</string>
     <string name="retranscribe_title">إعادة النسخ باستخدام…</string>

@@ -1122,6 +1122,7 @@
     <string name="history_group_folder_sync">סנכרון תיקיות</string>
     <string name="history_group_imported">קבצים מיובאים</string>
     <string name="history_group_shared">קבצים משותפים</string>
+    <string name="history_group_unidentified">הודעות לא מזוהות</string>
     <string name="history_group_automation">אוטומציה</string>
 
     <!-- Re-transcribe -->

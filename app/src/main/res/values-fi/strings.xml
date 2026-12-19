@@ -994,6 +994,7 @@
     <string name="history_group_folder_sync">Kansion synkronointi</string>
     <string name="history_group_imported">Tuodut tiedostot</string>
     <string name="history_group_shared">Jaetut tiedostot</string>
+    <string name="history_group_unidentified">Tunnistamattomat viestit</string>
     <string name="history_group_automation">Automaatio</string>
     <string name="retranscribe">Yritä uudelleen</string>
     <string name="retranscribe_title">Transkriboi uudelleen mallilla…</string>

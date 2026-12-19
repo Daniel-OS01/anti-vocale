@@ -1054,6 +1054,7 @@
     <string name="history_group_folder_sync">همگام‌سازی پوشه</string>
     <string name="history_group_imported">فایل‌های واردشده</string>
     <string name="history_group_shared">فایل‌های هم‌رسانی‌شده</string>
+    <string name="history_group_unidentified">پیام‌های شناسایی‌نشده</string>
     <string name="history_group_automation">خودکارسازی</string>
 
     <!-- Re-transcription -->

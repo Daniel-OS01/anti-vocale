@@ -204,6 +204,8 @@ interface PreferencesManager {
     val threadCount: Flow<Int>
     val inferenceProvider: Flow<String>
     val transcriptionLanguage: Flow<String>
+    val preferredLanguages: Flow<List<String>>
+    suspend fun savePreferredLanguages(codes: List<String>, usePrimary: Boolean)
 
     /**
      * TASK-685 (GH #112): the Models-tab language filter's persisted
@@ -620,13 +622,8 @@ interface PreferencesManager {
         // A wrong modelType causes an uncatchable native exit(255); user can change it in the import UI.
         const val DEFAULT_CUSTOM_TRANSDUCER_MODEL_TYPE = "nemo_transducer"
         const val DEFAULT_LANGUAGE = "system"
-        /**
-         * The untouched default. TASK-457 removed the app-locale pinning it used
-         * to carry: "system" now resolves exactly like "auto" (model-side
-         * detection), and survives only as the stored default so existing
-         * installs keep resolving without a preference migration; see
-         * TranscriptionLanguagePolicy.
-         */
+        /** Untouched legacy sentinel. Apply the preferred primary only on compatible models. */
+        val DEFAULT_PREFERRED_LANGUAGES = listOf("he", "ru", "en")
         const val DEFAULT_TRANSCRIPTION_LANGUAGE = "system"
         const val DEFAULT_SWIPE_ACTION_MODE = "REVEAL"
 

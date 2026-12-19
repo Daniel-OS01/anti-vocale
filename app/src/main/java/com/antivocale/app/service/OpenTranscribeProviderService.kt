@@ -1,5 +1,6 @@
 package com.antivocale.app.service
 
+import com.antivocale.app.work.AutomationPause
 import android.app.Notification
 import android.app.Service
 import android.content.Intent
@@ -96,7 +97,7 @@ class OpenTranscribeProviderService : Service() {
         val enabled = runCatching {
             runBlocking { preferencesManager.openTranscribeEnabled.first() }
         }.getOrDefault(false)
-        if (!enabled) return null
+        if (AutomationPause.paused.value || !enabled) return null
         return binder
     }
 
@@ -133,7 +134,7 @@ class OpenTranscribeProviderService : Service() {
             val enabled = runCatching {
                 runBlocking { preferencesManager.openTranscribeEnabled.first() }
             }.getOrDefault(false)
-            if (!enabled) {
+            if (AutomationPause.paused.value || !enabled) {
                 deliverError(callback, ErrorType.UNEXPECTED, "The provider is disabled")
                 runCatching { audio.close() }
                 return null

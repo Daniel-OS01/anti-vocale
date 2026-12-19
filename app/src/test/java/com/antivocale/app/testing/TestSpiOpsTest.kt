@@ -156,6 +156,7 @@ class TestSpiOpsTest {
         assertEquals(6, json.getInt("threadCount"))
         assertEquals("cpu", json.getString("inferenceProvider"))
         assertEquals("it", json.getString("transcriptionLanguage"))
+        assertEquals(listOf("he", "ru", "en"), json.getJSONArray("preferredLanguages").optStringList())
         assertEquals(BuiltInBackendIds.WHISPER, json.getString("transcriptionBackend"))
         assertEquals("/m/whisper", json.getString("activeModelPath"))
         val paths = json.getJSONObject("paths")

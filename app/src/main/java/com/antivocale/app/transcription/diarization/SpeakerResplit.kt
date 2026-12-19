@@ -5,21 +5,24 @@ import com.antivocale.app.transcription.TimedToken
 import com.antivocale.app.transcription.TimedWord
 import com.antivocale.app.transcription.TimedWords
 import kotlin.math.abs
-import kotlin.math.min
 
 /**
  * TASK-678 (GH #83): a cue that straddles two speakers never ships as one
  * voice. This pass re-splits such cues with a tiered, honesty-first chain:
  *
- * 1. [Tier.WORD_BOUNDARY] the cue carries token timestamps: the split lands
+ * 1. [Tier.WORD_BOUNDARY] the cue carries measured word boundaries: live
+ *    token timestamps, or the persisted measured [TimedSegment.words] of a
+ *    RESUMED cue (tokens are never serialized, TASK-1115); the split lands
  *    at the WORD nearest the speaker boundary (words are timed by
  *    [com.antivocale.app.transcription.TimedWords], the one token-to-word
  *    derivation the cues serializer's plain path shares);
- * 2. [Tier.SILENCE_GAP] no tokens: words are timed proportionally across the
- *    cue and the split lands at the word nearest the boundary;
+ * 2. [Tier.SILENCE_GAP] no measured words (absent, estimated, or
+ *    count-mismatched against the text): words are timed proportionally
+ *    across the cue and the split lands at the word nearest the boundary;
  * 3. [Tier.MIXED_LABEL] no split is possible (a single word, a half too
- *    short, or the token words and the cue text disagree): the cue stays
- *    whole and is marked [TimedSegment.mixedSpeakers] so no surface
+ *    short, the token words and the cue text disagree, or both halves
+ *    re-vote to one voice so the split would separate nothing): the cue
+ *    stays whole and is marked [TimedSegment.mixedSpeakers] so no surface
  *    attributes it to one voice.
  *
  * Word conservation is BY CONSTRUCTION in tiers 1 and 2: both halves are cut
@@ -41,8 +44,11 @@ object SpeakerResplit {
     )
 
     /**
-     * A second voice must hold this much of the cue before the cue counts as
-     * straddling (short overlaps are diarization jitter, one speaker's cue).
+     * A second voice must hold this much of the cue in ONE CONTIGUOUS
+     * overlap before the cue counts as straddling (short overlaps are
+     * diarization jitter, one speaker's cue). The gate measures the same
+     * quantity the boundary is chosen from, the longest single overlap:
+     * fragmented sub-floor blips never stack into a straddle (TASK-1117).
      */
     private const val MIN_SECOND_VOICE_MS = 300L
 
@@ -61,12 +67,12 @@ object SpeakerResplit {
         // equal overlap), so the "second voice" is deterministic.
         val ranked = votes.entries.sortedWith(
             compareByDescending<Map.Entry<Int, Long>> { it.value }.thenBy { it.key })
-        if (ranked.size < 2 || ranked[1].value < MIN_SECOND_VOICE_MS) {
-            return Outcome(
-                listOf(cue.untimedCopy(cueTokens, speaker = fallbackSpeaker)), null)
-        }
-        val boundaryMs = speakerBoundaryMs(cue, segments, ranked[1].key)
-            ?: return mixed(cue, cueTokens)
+        // TASK-1117: the gate tests the longest single interior overlap, the
+        // segment the boundary will be picked from, not the summed total:
+        // two sub-floor blips sum past the floor while each is jitter, and
+        // the split would chase one blip's edge.
+        val boundaryMs = ranked.getOrNull(1)?.let { speakerBoundaryMs(cue, segments, it.key) }
+            ?: return Outcome(listOf(cue.untimedCopy(cueTokens, speaker = fallbackSpeaker)), null)
 
         // Words come from the TEXT (conservation by construction); the token
         // groups only TIME them. A count disagreement degrades the tier.
@@ -74,20 +80,33 @@ object SpeakerResplit {
         if (words.size < 2) return mixed(cue, cueTokens)
 
         val tokenSpans = TimedWords.ofCue(cue.text, cueTokens)
-        if (tokenSpans != null) {
-            val index = nearestWordBoundary(tokenSpans, boundaryMs, cue)
-                ?.takeIf { bothHalvesViable(tokenSpans, it) }
-            return if (index != null) splitAt(cue, words, tokenSpans, index, Tier.WORD_BOUNDARY, segments)
-            else mixed(cue, cueTokens)
+        // TASK-1115: a RESUMED cue carries no tokens (never serialized) but
+        // its persisted measured words are the same boundaries this tier
+        // splits on, so they back the split decision instead of a
+        // fabrication. An estimated prefill (interpolated interiors) never
+        // qualifies, and the size gate keeps the words index-aligned with
+        // THIS text, the same count check the token derivation enforces.
+        val measuredSpans = tokenSpans
+            ?: cue.words.takeIf { !cue.wordsEstimated && it.size == words.size }
+        if (measuredSpans != null) {
+            val index = nearestWordBoundary(measuredSpans, boundaryMs, cue)
+                ?.takeIf { bothHalvesViable(measuredSpans, it) }
+            return if (index != null) {
+                splitAt(cue, words, measuredSpans, index, Tier.WORD_BOUNDARY, segments)
+                    ?: mixed(cue, cueTokens)
+            } else mixed(cue, cueTokens)
         }
 
-        // No usable tokens: proportional word timing, the word nearest the
-        // boundary (tier 2); still not viable lands on the honest mix.
+        // No measured boundaries (no tokens, no usable persisted words):
+        // proportional word timing, the word nearest the boundary (tier 2);
+        // still not viable lands on the honest mix.
         val spans = proportionalSpans(cue, words.size)
         val index = nearestWordBoundary(spans, boundaryMs, cue)
             ?.takeIf { bothHalvesViable(spans, it) }
-        return if (index != null) splitAt(cue, words, spans, index, Tier.SILENCE_GAP, segments)
-        else mixed(cue, cueTokens)
+        return if (index != null) {
+            splitAt(cue, words, spans, index, Tier.SILENCE_GAP, segments)
+                ?: mixed(cue, cueTokens)
+        } else mixed(cue, cueTokens)
     }
 
     /**
@@ -97,7 +116,10 @@ object SpeakerResplit {
      * (a marker-less subword stream, Parakeet's BPE), the cue-envelope
      * estimate rides under [TimedSegment.wordsEstimated]: the estimate is
      * TIMING only, never the split decision, and a positional cue (no
-     * tokens) stays wordless. The splitAt halves keep the stricter rule:
+     * tokens) stays wordless; a RESUMED cue (no tokens because tokens are
+     * never serialized, but persisted words present) keeps its words and
+     * flag intact (TASK-1113: the prefill hands back exactly that shape).
+     * The splitAt halves keep the stricter rule:
      * their SILENCE_GAP timing is double-estimated (proportional plus the
      * split point) and never persists.
      */
@@ -111,7 +133,9 @@ object SpeakerResplit {
             words != null -> words to false
             cueTokens.isNotEmpty() ->
                 (TimedWords.proportionalEstimate(text, startMs, endMs).orEmpty()) to true
-            else -> emptyList<TimedWord>() to false
+            // Empty tokens on a words-carrying cue mean resumed, not untimed
+            // (tokens are never serialized): keep the prefilled cue's words.
+            else -> this.words to wordsEstimated
         }
         return copy(
             speaker = speaker,
@@ -128,6 +152,15 @@ object SpeakerResplit {
         Tier.MIXED_LABEL,
     )
 
+    /**
+     * Null when both halves re-vote to the SAME speaker (TASK-1117: a
+     * strictly-interior minority interjection, or a minority opening and
+     * closing the cue) or when BOTH halves re-vote null (speakerless
+     * halves refuse the split): the split separates nothing either way,
+     * it only fragments the cue (in the same-voice case, attributing the
+     * minority's words to the majority twice), so the caller takes the
+     * honest mix instead.
+     */
     private fun splitAt(
         cue: TimedSegment,
         words: List<String>,
@@ -135,16 +168,18 @@ object SpeakerResplit {
         splitIndex: Int,
         tier: Tier,
         segments: List<DiarizedSegment>,
-    ): Outcome {
+    ): Outcome? {
         val boundary = ((spans[splitIndex - 1].endMs + spans[splitIndex].startMs) / 2)
             .coerceIn(cue.startMs + 1, cue.endMs - 1)
         // Each half is re-voted against the diarized segments for ITS OWN
         // span (the straddle means the halves belong to different voices);
         // naming rides the orchestrator's later id->name pass, so the
-        // halves carry ids only. WORD_BOUNDARY halves slice the exact token
-        // spans; SILENCE_GAP halves are proportional estimates, and a
-        // proportional estimate never persists (TASK-928), so those halves
-        // carry no word timing.
+        // halves carry ids only. WORD_BOUNDARY halves slice the exact
+        // measured spans, token-derived or persisted (TASK-1115): the
+        // slices and the split point are both measured, so they persist.
+        // SILENCE_GAP halves are proportional estimates, and a proportional
+        // estimate never persists (TASK-928), so those halves carry no word
+        // timing.
         fun half(startMs: Long, endMs: Long, text: String, words: List<TimedWord>) =
             TimedSegment(
                 startMs = startMs, endMs = endMs, text = text,
@@ -156,13 +191,10 @@ object SpeakerResplit {
             Tier.WORD_BOUNDARY -> spans.subList(0, splitIndex) to spans.subList(splitIndex, spans.size)
             else -> emptyList<TimedWord>() to emptyList()
         }
-        return Outcome(
-            listOf(
-                half(cue.startMs, boundary, words.subList(0, splitIndex).joinToString(" "), halfWords.first),
-                half(boundary, cue.endMs, words.subList(splitIndex, words.size).joinToString(" "), halfWords.second),
-            ),
-            tier,
-        )
+        val first = half(cue.startMs, boundary, words.subList(0, splitIndex).joinToString(" "), halfWords.first)
+        val second = half(boundary, cue.endMs, words.subList(splitIndex, words.size).joinToString(" "), halfWords.second)
+        if (first.speaker == second.speaker) return null
+        return Outcome(listOf(first, second), tier)
     }
 
     private fun nearestWordBoundary(spans: List<TimedWord>, boundaryMs: Long, cue: TimedSegment): Int? {
@@ -194,35 +226,50 @@ object SpeakerResplit {
     }
 
     /**
-     * The interior time where the second voice takes over: its segment's
-     * clipped start when it begins inside the cue, its clipped end when it
-     * ends inside. Null when neither is interior (the overlap surrounds the
-     * cue: no boundary to split at, the honest mix).
+     * Merge touching same-speaker windows before measuring both the
+     * acceptance threshold and the turnover. An internal seam is not a turn.
      */
     private fun speakerBoundaryMs(
         cue: TimedSegment,
         segments: List<DiarizedSegment>,
-        secondVoice: Int,
+        speaker: Int,
     ): Long? {
-        // Review: the boundary is the START of the second voice's LONGEST
-        // interior overlap (the takeover moment). Returning the first
-        // interior edge in list order let a brief interjection beat the
-        // sustained run and split at the wrong word.
-        var bestStart: Long? = null
+        val merged = mutableListOf<Pair<Long, Long>>()
+        for ((startMs, endMs) in segments.asSequence()
+            .filter { it.speaker == speaker }
+            .map { (it.startSec * 1000).toLong() to (it.endSec * 1000).toLong() }
+            .filter { (startMs, endMs) -> startMs > cue.startMs || endMs < cue.endMs }
+            .sortedBy { it.first }) {
+            val last = merged.lastOrNull()
+            if (last != null && startMs <= last.second) {
+                merged[merged.lastIndex] = last.first to maxOf(last.second, endMs)
+            } else {
+                merged.add(startMs to endMs)
+            }
+        }
+        var best: Long? = null
         var bestDuration = 0L
-        for (segment in segments.filter { it.speaker == secondVoice }) {
-            val startMs = (segment.startSec * 1000).toLong()
-            val endMs = (segment.endSec * 1000).toLong()
+        for ((startMs, endMs) in merged) {
             val interiorStart = maxOf(startMs, cue.startMs)
             val interiorEnd = minOf(endMs, cue.endMs)
             if (interiorEnd <= interiorStart) continue
             val duration = interiorEnd - interiorStart
-            if (duration > bestDuration) {
+            val turnover = when {
+                interiorStart > cue.startMs -> interiorStart
+                interiorEnd < cue.endMs -> interiorEnd
+                else -> null // surrounds the cue: no interior turnover
+            }
+            // Review: equal-duration ties break to the EARLIEST turnover
+            // edge, never list order: the diarizer's segment order is not
+            // a signal (bestDuration only ever grows past a set best, so
+            // the null guard never fires on a real tie).
+            if (turnover != null && (duration > bestDuration ||
+                    (duration == bestDuration && turnover < (best ?: Long.MAX_VALUE)))) {
                 bestDuration = duration
-                bestStart = interiorStart
+                best = turnover
             }
         }
-        return bestStart
+        return best.takeIf { bestDuration >= MIN_SECOND_VOICE_MS }
     }
 
     private val WHITESPACE = Regex("\\s+")

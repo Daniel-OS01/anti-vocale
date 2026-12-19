@@ -219,6 +219,7 @@ internal class TestSpiOps(
             .put("subtitleChoiceTimeoutMinutes", preferences.subtitleChoiceTimeoutMinutes.first())
             .put("inferenceProvider", preferences.inferenceProvider.first())
             .put("transcriptionLanguage", preferences.transcriptionLanguage.first())
+            .put("preferredLanguages", JSONArray(preferences.preferredLanguages.first()))
             .put("transcriptionBackend", backend)
             .put("activeModelPath", activeModelPath(backend) ?: JSONObject.NULL)
             .put("paths", paths)

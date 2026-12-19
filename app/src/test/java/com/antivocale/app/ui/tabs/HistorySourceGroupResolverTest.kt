@@ -52,6 +52,29 @@ class HistorySourceGroupResolverTest {
     }
 
     @Test
+    fun `missing WhatsApp identity groups old rows shares and detections without creating a sender rule`() {
+        for (pkg in listOf("com.whatsapp", "com.whatsapp.w4b")) {
+            val rows = listOf(
+                row("old", pkg).copy(timestamp = 1),
+                row("share", pkg, SourceKind.SHARE, sender = " ").copy(timestamp = 3),
+                row("detected", pkg, SourceKind.VOICE_NOTE).copy(timestamp = 2),
+                row("named", pkg, sender = "Unidentified messages").copy(timestamp = 4),
+            )
+            val group = groupLogsByConversation(rows, emptyList()).single()
+            assertEquals(4, group.logs.size)
+            assertEquals(emptyList<LogEntry>(), group.unlabeledLogs)
+            assertEquals(2, group.subGroups.size)
+            val unknown = group.subGroups.last()
+            assertEquals(listOf("share", "detected", "old"), unknown.logs.map { it.taskId })
+            assertEquals(HistoryGroupScope.None, HistoryGroupScope.parse(pkg, unknown.key))
+            val key = senderGroupKey(pkg, unknown.key)
+            assertEquals(-1, indexOfTaskIdInGroups(listOf(group), "old", isSenderExpanded = { it != key }))
+            assertEquals(5, indexOfTaskIdInGroups(listOf(group), "share"))
+        }
+        assertNull(resolveHistoryGroup(row(pkg = "org.telegram.messenger"), emptyList()).subGroup)
+    }
+
+    @Test
     fun `a folder-watch row is keyed by its folder and titled by its name`() {
         val p = resolveHistoryGroup(
             row(kind = SourceKind.FOLDER_WATCH, folderKey = callsUri, folderName = "Calls"),

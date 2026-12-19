@@ -964,6 +964,7 @@
     <string name="history_group_folder_sync">Sincronização de pasta</string>
     <string name="history_group_imported">Arquivos importados</string>
     <string name="history_group_shared">Arquivos compartilhados</string>
+    <string name="history_group_unidentified">Mensagens não identificadas</string>
     <string name="history_group_automation">Automação</string>
     <string name="retranscribe">Tentar novamente</string>
     <string name="retranscribe_title">Re-transcrever com…</string>

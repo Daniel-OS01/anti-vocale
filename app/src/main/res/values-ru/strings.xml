@@ -1121,6 +1121,7 @@
     <string name="history_group_folder_sync">Синхронизация папки</string>
     <string name="history_group_imported">Импортированные файлы</string>
     <string name="history_group_shared">Полученные файлы</string>
+    <string name="history_group_unidentified">Неопознанные сообщения</string>
     <string name="history_group_automation">Автоматизация</string>
 
     <!-- Re-transcribe -->

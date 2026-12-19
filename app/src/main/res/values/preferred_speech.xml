@@ -1,0 +1,8 @@
+<resources>
+    <string name="preferred_speech_languages">Preferred speech languages</string>
+    <string name="preferred_speech_explainer">The first language is pinned when supported. Otherwise the model decides. The rest appear first in the manual picker. Auto is unrestricted. Using a primary or resetting replaces the global choice and keeps sender and folder rules.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">Use as primary</string>
+    <string name="preferred_speech_add">Add preferred language</string>
+    <string name="preferred_speech_reset">Reset to Hebrew, Russian, English</string>
+</resources>
