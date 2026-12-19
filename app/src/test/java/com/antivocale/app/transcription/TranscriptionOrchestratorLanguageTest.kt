@@ -78,6 +78,7 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
         every { preferencesManager.sherpaModelPath(BuiltInBackendIds.WHISPER) } returns flowOf(dir.absolutePath)
         every { preferencesManager.threadCount } returns flowOf(4)
         every { preferencesManager.transcriptionLanguage } returns flowOf(preference)
+        every { preferencesManager.preferredLanguages } returns flowOf(listOf("he", "ru", "en"))
         every { preferencesManager.keepAliveTimeout } returns flowOf(5)
         every { backendManager.hasActiveBackend() } returns false
         coEvery { backendManager.setActiveBackend(any(), any(), any()) } returns Result.success(Unit)
@@ -110,22 +111,22 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
     }
 
     @Test
-    fun `untouched default keeps model-side detection on the small variant`() {
+    fun `untouched default pins Hebrew on the small variant`() {
         // TASK-457: the "system" default no longer follows the app locale
         // (the silent pin translated wrong-language audio, GH #84).
         assertLoadedLanguage(
             createVariantDir("small"),
             preference = TranscriptionLanguagePolicy.PREF_SYSTEM,
-            expected = "",
+            expected = "he",
         )
     }
 
     @Test
-    fun `untouched default keeps model-side detection on every whisper variant`() {
+    fun `untouched default pins Hebrew on the turbo variant`() {
         assertLoadedLanguage(
             createVariantDir("turbo"),
             preference = TranscriptionLanguagePolicy.PREF_SYSTEM,
-            expected = "",
+            expected = "he",
         )
     }
 

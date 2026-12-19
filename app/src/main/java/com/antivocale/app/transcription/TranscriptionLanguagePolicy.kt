@@ -48,7 +48,14 @@ sealed interface LanguageTarget {
  */
 object TranscriptionLanguagePolicy {
 
-    /** Preference sentinel: the untouched default; behaves exactly like [PREF_AUTO]. */
+    /** Explicit Auto is unrestricted. A model with no primary-language support
+     * must never receive a guessed secondary pin for unknown speech. */
+    fun preferredPin(saved: String, preferred: List<String>, offered: Set<String>): String {
+        if (saved.isNotBlank() && saved != PREF_SYSTEM) return saved
+        return preferred.firstOrNull()?.takeIf { it in offered } ?: PREF_AUTO
+    }
+
+    /** Legacy sentinel for the untouched default, resolved before model setup. */
     const val PREF_SYSTEM = "system"
 
     /** Preference sentinel: explicit model-side auto-detection. */

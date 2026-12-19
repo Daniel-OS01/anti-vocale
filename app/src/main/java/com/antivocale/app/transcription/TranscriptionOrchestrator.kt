@@ -84,6 +84,19 @@ class TranscriptionOrchestrator @Inject constructor(
     private val speakerIdentityStore: SpeakerIdentityStore,
     private val blankDecodeSpeechProbe: BlankDecodeSpeechProbe,
 ) {
+    private suspend fun globalLanguage(backendId: String): String {
+        val saved = preferencesManager.transcriptionLanguage.first()
+        if (saved.isNotBlank() && saved != TranscriptionLanguagePolicy.PREF_SYSTEM) return saved
+        val offered = if (backendId.startsWith(ExternalModelRecord.BACKEND_ID_PREFIX)) {
+            externalModelStore.byId(backendId.removePrefix(ExternalModelRecord.BACKEND_ID_PREFIX))
+                ?.let { TranscriptionLanguagePolicy.offeredLanguagesForExternal(it) }.orEmpty()
+        } else {
+            val path = backendRegistry.byBackendId(backendId)?.modelPathFlow?.invoke(preferencesManager)?.first()
+            TranscriptionLanguagePolicy.offeredLanguages(path, BundledCatalog.byId(backendId))
+        }
+        return TranscriptionLanguagePolicy.preferredPin(saved, preferencesManager.preferredLanguages.first(), offered)
+    }
+
     companion object {
         private const val TAG = "TranscriptionOrchestrator"
         /**
@@ -1787,7 +1800,7 @@ class TranscriptionOrchestrator @Inject constructor(
         // blank answer means "this backend does not track its language"
         // (test doubles, non-sherpa engines) and stays warm.
         val resident = activeBackend?.getConfiguredLanguage()?.takeIf { it.isNotEmpty() } ?: return false
-        val preference = languageOverride ?: preferencesManager.transcriptionLanguage.first()
+        val preference = languageOverride ?: globalLanguage(preferredBackendId)
         val phoneLanguage = com.antivocale.app.util.LocaleManager.phoneLanguage(context)
         val expected = when {
             // TASK-462: externals resolve through the same policy's external
@@ -1857,7 +1870,7 @@ class TranscriptionOrchestrator @Inject constructor(
             backendRegistry.byBackendId(BuiltInBackendIds.WHISTLE)
                 ?.saveModelPath?.invoke(preferencesManager, resolvedDir)
         }
-        val languagePref = languageOverride ?: preferencesManager.transcriptionLanguage.first()
+        val languagePref = languageOverride ?: globalLanguage(BuiltInBackendIds.WHISTLE)
         val language = TranscriptionLanguagePolicy.resolveForEntry(
             phoneLanguage = com.antivocale.app.util.LocaleManager.phoneLanguage(context),
             preference = languagePref,
@@ -1939,7 +1952,7 @@ class TranscriptionOrchestrator @Inject constructor(
         // Single-language variants (Distil-IT) are forced later in SherpaBackend, which
         // keeps winning over this resolution. TASK-546 AC3: a per-request override
         // speaks the same vocabulary and replaces the read, never the stored value.
-        val languagePref = languageOverride ?: preferencesManager.transcriptionLanguage.first()
+        val languagePref = languageOverride ?: globalLanguage(descriptor.backendId)
         val language = TranscriptionLanguagePolicy.resolveForEntry(
             // TASK-547: the phone-locale pin needs the DEVICE locale (the
             // system one, not the app locale); LocaleManager owns that read.
@@ -2736,7 +2749,7 @@ class TranscriptionOrchestrator @Inject constructor(
         // "" mean detection (the family defaults apply unchanged).
         val resolvedLanguage = TranscriptionLanguagePolicy.externalOverride(
             record,
-            preference = languageOverride ?: preferencesManager.transcriptionLanguage.first(),
+            preference = languageOverride ?: globalLanguage(backendId),
             // Review: the SAME phone-language read the residency check uses,
             // so a PREF_PHONE pin resolves identically at load and at the
             // warmth check (a "" here vs "it" there reloaded every request).
@@ -4657,7 +4670,7 @@ class TranscriptionOrchestrator @Inject constructor(
         languageOverride: String?,
     ): String {
         if (backendIgnoresLanguage(backendId)) return TranscriptionLanguagePolicy.PREF_AUTO
-        val pref = languageOverride ?: preferencesManager.transcriptionLanguage.first()
+        val pref = languageOverride ?: globalLanguage(backendId)
         return when {
             pref.isBlank() || pref == TranscriptionLanguagePolicy.PREF_SYSTEM -> TranscriptionLanguagePolicy.PREF_AUTO
             pref == TranscriptionLanguagePolicy.PREF_PHONE ->

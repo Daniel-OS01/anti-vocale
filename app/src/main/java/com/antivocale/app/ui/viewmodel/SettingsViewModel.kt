@@ -217,13 +217,17 @@ class SettingsViewModel @Inject constructor(
      * language at all).
      */
     val transcriptionLanguagePicker: StateFlow<TranscriptionLanguagePicker> =
-        activeModelRepository.offeredLanguageCodes
-            .map { offered ->
-                transcriptionPickerFor(
+        combine(activeModelRepository.offeredLanguageCodes, preferencesManager.preferredLanguages) { offered, preferred ->
+                val picker = transcriptionPickerFor(
                     offered,
                     LocaleManager.effectiveLocale(),
                     phoneLanguage = LocaleManager.phoneLanguage(getApplication()),
                 )
+                // Keep Auto and Phone first. Other supported languages remain available manually.
+                picker.copy(options = picker.options.sortedBy { option ->
+                    if (option.code !in offered) -1
+                    else preferred.indexOf(option.code).takeIf { it >= 0 } ?: preferred.size
+                })
             }
             .stateIn(
                 scope = viewModelScope,
@@ -349,16 +353,18 @@ class SettingsViewModel @Inject constructor(
             initialValue = PreferencesManager.DEFAULT_PROMPT_VALUE
         )
 
-    // Transcription language preference. Normalized at this boundary (TASK-457):
-    // the legacy "system" sentinel and a blank value resolve identically to
-    // "auto", so the dropdown's checkmark lands on Auto instead of matching
-    // no row (the policy maps them equivalently on the decode side).
-    val currentTranscriptionLanguage: StateFlow<String> = preferencesManager.transcriptionLanguage
-        .map { pref ->
-            if (pref.isBlank() || pref == TranscriptionLanguagePolicy.PREF_SYSTEM) {
-                TranscriptionLanguagePolicy.PREF_AUTO
-            } else pref
-        }
+    val preferredLanguages = preferencesManager.preferredLanguages.stateIn(
+        viewModelScope, SharingStarted.WhileSubscribed(5000), PreferencesManager.DEFAULT_PREFERRED_LANGUAGES,
+    )
+
+    fun savePreferredLanguages(codes: List<String>, usePrimary: Boolean = false) {
+        viewModelScope.launch { preferencesManager.savePreferredLanguages(codes, usePrimary) }
+    }
+
+    val currentTranscriptionLanguage: StateFlow<String> = combine(
+        preferencesManager.transcriptionLanguage, preferencesManager.preferredLanguages,
+        activeModelRepository.offeredLanguageCodes,
+    ) { saved, preferred, offered -> TranscriptionLanguagePolicy.preferredPin(saved, preferred, offered) }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),

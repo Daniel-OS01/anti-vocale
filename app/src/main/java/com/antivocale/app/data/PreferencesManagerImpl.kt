@@ -126,6 +126,7 @@ class PreferencesManagerImpl(
         private val SUMMARY_PRESET = stringPreferencesKey("summary_preset")
         private val THREAD_COUNT = intPreferencesKey("thread_count")
         private val INFERENCE_PROVIDER = stringPreferencesKey("inference_provider")
+        private val PREFERRED_LANGUAGES = stringPreferencesKey("preferred_languages")
         private val TRANSCRIPTION_LANGUAGE = stringPreferencesKey("transcription_language")
         private val SWIPE_ACTION_MODE = stringPreferencesKey("swipe_action_mode")
         private val BENCHMARK_RESULTS = stringPreferencesKey("benchmark_results")
@@ -1014,6 +1015,22 @@ class PreferencesManagerImpl(
             preferences[INFERENCE_PROVIDER] = provider
         }
         cache.updateAndGet { it.copy(inferenceProvider = provider) }
+    }
+
+    override val preferredLanguages: Flow<List<String>> = dataStore.data.map { prefs ->
+        prefs[PREFERRED_LANGUAGES]?.split(',')?.filter { it.isNotBlank() }?.distinct()
+            ?.takeIf { it.isNotEmpty() } ?: PreferencesManager.DEFAULT_PREFERRED_LANGUAGES
+    }.distinctUntilChanged()
+
+    override suspend fun savePreferredLanguages(codes: List<String>, usePrimary: Boolean) {
+        require(codes.isNotEmpty() && codes.all { it.isNotBlank() && ',' !in it })
+        dataStore.edit { prefs ->
+            prefs[PREFERRED_LANGUAGES] = codes.distinct().joinToString(",")
+            if (usePrimary) prefs.remove(TRANSCRIPTION_LANGUAGE)
+        }
+        if (usePrimary) cache.updateAndGet {
+            it.copy(transcriptionLanguage = PreferencesManager.DEFAULT_TRANSCRIPTION_LANGUAGE)
+        }
     }
 
     override val transcriptionLanguage: Flow<String> = dataStore.data.map { it[TRANSCRIPTION_LANGUAGE] ?: PreferencesManager.DEFAULT_TRANSCRIPTION_LANGUAGE }
