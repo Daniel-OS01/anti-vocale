@@ -203,6 +203,19 @@ class InferenceService : Service(), TranscriptionListener {
         const val ACTION_NAV_NEXT = "com.antivocale.app.NAV_CHUNK_NEXT"
         const val ACTION_NAV_LIVE = "com.antivocale.app.NAV_CHUNK_LIVE"
 
+        /**
+         * TASK-1030: the ONE delivery-kind predicate, for the failure arm's
+         * preserve decision. It mirrors onStartCommand's control arms
+         * exactly: anything that is not a control action falls through to
+         * the request parse there, so here it is preservable. Keep it in
+         * sync with those arms (the arms own the constants; this owns the
+         * membership question).
+         */
+        fun isControlDelivery(intent: Intent): Boolean = intent.action in setOf(
+            ACTION_CANCEL, ACTION_CANCEL_TASK,
+            ACTION_NAV_PREV, ACTION_NAV_NEXT, ACTION_NAV_LIVE,
+        )
+
         private val _isTranscribing = MutableStateFlow(false)
         val isTranscribing: kotlinx.coroutines.flow.StateFlow<Boolean> = _isTranscribing.asStateFlow()
     }
@@ -256,6 +269,19 @@ class InferenceService : Service(), TranscriptionListener {
     @Volatile private var latestEtaText = ""
     @Volatile private var latestDurationSeconds = 0
     @Volatile private var latestQueuedCount = 0
+
+    /**
+     * TASK-1032 A: the startId of the most recent delivery, consulted by
+     * every teardown stopSelf. The plain stopSelf() is UNCONDITIONAL in
+     * ActiveServices (stopServiceTokenLocked with startId -1), so an IO
+     * teardown could bring the service down while a startForegroundService
+     * delivery that re-armed fgRequired was still in flight: the same
+     * ForegroundServiceDidNotStartInTimeException, window of milliseconds,
+     * no non-fatal alongside. stopSelf(lastStartId) makes the system's own
+     * compare-and-stop close the race atomically: a newer delivery (its own
+     * promotion and its own teardown duties) survives ours.
+     */
+    @Volatile private var lastStartId = -1
     // Signature of the last rendered nav notification; when unchanged we skip the rebuild+notify
     // to avoid re-posting on every 200ms progress tick while the viewed chunk is stable.
     @Volatile private var lastNavSignature: String? = null
@@ -312,10 +338,9 @@ class InferenceService : Service(), TranscriptionListener {
      * ends in that kill class ten seconds later; the report is what makes
      * the next event attributable.
      */
-    private fun promoteToForeground(origin: String) {
+    private fun promoteToForeground(origin: String): Boolean =
         runCatching {
-            startForeground(
-                NOTIFICATION_ID,
+            foregroundPromotion(
                 deriveChunkNavView()?.let { assembleChunkNavNotification(it) }
                     ?: lastForegroundNotification
                     ?: createNotification(getString(R.string.processing_audio)))
@@ -326,7 +351,16 @@ class InferenceService : Service(), TranscriptionListener {
             // here must not convert a promotion failure into a service
             // crash from onCreate.
             runCatching { CrashReporter.report(it, "InferenceService.startForeground/$origin") }
-        }
+        }.isSuccess
+
+    /**
+     * Test seam (the progressNotifyThrottler precedent): production always
+     * calls the real [android.app.Service.startForeground]; tests substitute
+     * a recorder (to observe the promotion's interleaving with the re-arm
+     * drain) or a throwing form (to drive the failed-promotion arm).
+     */
+    internal var foregroundPromotion: (android.app.Notification) -> Unit = {
+        startForeground(NOTIFICATION_ID, it)
     }
 
     override fun onCreate() {
@@ -344,23 +378,19 @@ class InferenceService : Service(), TranscriptionListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         Log.i(TAG, "onStartCommand called, action=${intent?.action}")
-        // TASK-1010 intake serialization: drain a re-arm deferred while no
-        // request existed BEFORE this request joins the queue (main thread =
-        // the intake point; the drain-tail check below can otherwise race a
-        // request enqueued between its batchIdle read and its unload).
-        if (takePendingRearm() && batchIdle()) {
-            backendManager.unloadActiveBackend()
-            Log.i(TAG, "deferred dictionary re-arm drained at intake")
-        }
 
-        // TASK-978: the promotion is still FIRST among the delivery arms,
+        // TASK-978: the promotion is the delivery's FIRST statement,
         // because every startForegroundService delivery re-arms the system's
-        // fgRequired expectation and must be answered before ANY early return
-        // (the 1.16.0 crash: LogsViewModel.continueBrowseIntake's re-entrant
-        // start; map e0234b8f, deobfuscated). onCreate now promotes too
-        // (TASK-1014), but a re-delivery to a LIVE service re-arms without
-        // re-running onCreate, so this call cannot be folded away. The
+        // fgRequired expectation and must be answered before ANY other work
+        // or early return (the 1.16.0 crash:
+        // LogsViewModel.continueBrowseIntake's re-entrant start; map
+        // e0234b8f, deobfuscated). onCreate promotes too (TASK-1014), but a
+        // re-delivery to a LIVE service re-arms without re-running onCreate,
+        // so this call cannot be folded away. TASK-1030 restored the
+        // absolute first position: TASK-1010 had parked the re-arm drain
+        // ahead of it (the 1.17.0 recurrence, mechanism C). The
         // control actions below arrive from TWO sources (review round):
         // notification buttons through getService PendingIntents (no
         // expectation), and in-app callers through direct startService
@@ -373,7 +403,34 @@ class InferenceService : Service(), TranscriptionListener {
         // (altitude round): the bare form would overwrite the pinned chunk
         // view, and no-op nav taps plus the signature dedup could never
         // restore it.
-        promoteToForeground("onStartCommand")
+        if (!promoteToForeground("onStartCommand") && batchIdle()) {
+            // TASK-1030 mechanism A, EMPTY instance only (fable review
+            // round): AOSP sendServiceArgsLocked arms the per-delivery
+            // fgRequired timeout only when the service is not already
+            // foreground, so a failed promotion on a LIVE batch (an earlier
+            // promotion answered the service-level expectation) is not a
+            // doomed delivery; 1.17.0's report-and-carry-on stands there.
+            // An idle instance has nothing that will ever answer the
+            // expectation: see [preserveFailedDelivery].
+            preserveFailedDelivery(intent, startId)
+            return START_NOT_STICKY
+        }
+
+        // TASK-1010 intake serialization, BELOW the promotion since TASK-1030
+        // (mechanism C: the unload is native model teardown on the intake
+        // thread and can take seconds on a loaded device, so the fgRequired
+        // answer must never sit behind it). The drain still runs BEFORE this
+        // request joins the queue (main thread = the intake point; the
+        // drain-tail check below can otherwise race a request enqueued
+        // between its batchIdle read and its unload). Operand order is
+        // load-bearing (fable review round): batchIdle() FIRST, exactly as
+        // the drain tail orders it, because takePendingRearm() CONSUMES the
+        // flag - the old order ate a pending re-arm whenever a delivery
+        // arrived mid-batch and the stale vocabulary stayed loaded.
+        if (batchIdle() && takePendingRearm()) {
+            backendManager.unloadActiveBackend()
+            Log.i(TAG, "deferred dictionary re-arm drained at intake")
+        }
 
         if (intent?.action == ACTION_CANCEL) {
             handleCancelRequest()
@@ -475,6 +532,56 @@ class InferenceService : Service(), TranscriptionListener {
 
         processQueue()
         return START_NOT_STICKY
+    }
+
+    /**
+     * TASK-1030 mechanism A, reached only with the batch idle: the
+     * delivery-time promotion failed (the OEM/OS restriction class TASK-1014
+     * records) and nothing else will ever answer this delivery's fgRequired
+     * expectation. The exception itself cannot be prevented (fable review,
+     * from AOSP bringDownServiceLocked: a teardown with fgRequired set
+     * raises it immediately, and the window expiry raises it otherwise; the
+     * AOSP default window is 30s, our 1.16.1 field events measured about
+     * 10s), so what is saved is the REQUEST: an identity-carrying delivery
+     * rides the SAME fallback notification the enqueue path posts for
+     * restricted starts ([InferenceEnqueue.postFallbackNotification]); its
+     * tap is user-initiated, which satisfies the FGS restriction, and the
+     * trampoline forwards the full extras set unchanged. Control deliveries
+     * are dropped, as before. The failure itself was already reported by
+     * [promoteToForeground]'s failure arm, with the origin key.
+     *
+     * The stop keeps the retireIfIdle discipline with the idleness re-check:
+     * a tap on the just-posted fallback can legally re-promote and start a
+     * batch during the join window, which the re-check then spares exactly
+     * as retireIfIdle spares the burst-share race. The
+     * nothing-tracked-and-idle case stops synchronously, so the common empty
+     * case stays deterministic (both checks run on the delivery thread,
+     * which serializes against any later delivery).
+     */
+    private fun preserveFailedDelivery(intent: Intent?, bailStartId: Int) {
+        if (intent != null && !isControlDelivery(intent)) {
+            when (val outcome = InferenceEnqueue.postFallbackNotification(this, intent)) {
+                is InferenceEnqueue.Outcome.FallbackNotificationPosted ->
+                    Log.w(TAG, "Promotion failed; delivery preserved via the fallback notification")
+                else ->
+                    Log.e(TAG, "Promotion failed and preservation failed too ($outcome); delivery lost")
+            }
+        }
+        if (pendingResultNotifications.isEmpty()) {
+            stopSelf(bailStartId)
+        } else {
+            // TASK-1032 A (simplify round): capture THIS delivery's startId,
+            // not the live field. A delivery landing in the join window owns
+            // the service; a stale stopSelf is ignored by the system, so the
+            // captured form can never stop a newer delivery's work. (The
+            // drain tail reads the field instead: its re-kick loop processes
+            // any delivery that arrived mid-drain, so at true completion the
+            // field equals the last processed id.)
+            serviceScope.launch {
+                joinPendingResultJobs()
+                if (batchIdle()) stopSelf(bailStartId)
+            }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -693,7 +800,9 @@ class InferenceService : Service(), TranscriptionListener {
             // would kill it via onDestroy's scope cancel.
             if (batchIdle()) {
                 stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                // TASK-1032 A: conditional stop; a delivery that landed in
+                // the join window owns the service now.
+                stopSelf(lastStartId)
             }
 
             // Re-kick: a request landing in the window between the while
@@ -796,7 +905,8 @@ class InferenceService : Service(), TranscriptionListener {
             if (batchIdle()) {
                 silentKeepalive.stop()
                 stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                // TASK-1032 A: conditional stop, same as the drain tail.
+                stopSelf(lastStartId)
             }
         }
     }
