@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">Suspendre l’automatisation · Les tâches manuelles restent disponibles</string>
+    <string name="automation_resume">Automatisation en pause · Reprendre</string>
+    <string name="history_retry_multilingual">Réessayer avec %1$s · Détection automatique de la langue</string>
+    <string name="automation_paused_error">L’automatisation est en pause. Réactivez-la dans les paramètres.</string>
+    <string name="history_hebrew_only">Ce modèle ne prend en charge que l’hébreu.</string>
+    <string name="history_duration_limit">Cette méthode de traitement accepte jusqu’à %1$d minutes. Essayez un modèle qui traite l’audio par segments ou découpez l’enregistrement.</string>
+    <string name="history_no_text">Aucun texte obtenu. Vérifiez que les voix sont audibles et réessayez avec un modèle qui prend en charge la langue parlée.</string>
+    <string name="preferred_speech_languages">Langues parlées préférées</string>
+    <string name="preferred_speech_explainer">La première langue est imposée si le modèle la prend en charge. Sinon, le modèle choisit. Les autres langues figurent en tête de la liste de sélection manuelle. Le mode automatique est sans restriction. Définir une langue principale ou réinitialiser la liste remplace le choix global et conserve les règles par expéditeur et par dossier.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">Définir comme langue principale</string>
+    <string name="preferred_speech_add">Ajouter une langue préférée</string>
+    <string name="preferred_speech_reset">Réinitialiser la liste à hébreu, russe et anglais</string>
+</resources>

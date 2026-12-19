@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">暂停自动处理 · 仍可手动启动任务</string>
+    <string name="automation_resume">自动处理已暂停 · 恢复</string>
+    <string name="history_retry_multilingual">使用 %1$s 重试 · 自动检测语言</string>
+    <string name="automation_paused_error">自动处理已暂停。请在设置中恢复。</string>
+    <string name="history_hebrew_only">此模型仅支持希伯来语。</string>
+    <string name="history_duration_limit">此处理方式最多支持 %1$d 分钟的录音。请尝试使用可分段处理音频的模型，或将录音拆分成多段。</string>
+    <string name="history_no_text">未生成文字。请确认能听清说话声，然后使用支持所说语言的模型重试。</string>
+    <string name="preferred_speech_languages">首选语音语言</string>
+    <string name="preferred_speech_explainer">如果模型支持列表中的第一种语言，就会固定使用该语言。否则由模型自行判断。手动选择时，其他首选语言会排在前面。自动检测不受限制。设置主要语言或重置会替换全局选择，并保留发件人和文件夹规则。</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">设为主要语言</string>
+    <string name="preferred_speech_add">添加首选语言</string>
+    <string name="preferred_speech_reset">重置为希伯来语、俄语和英语</string>
+</resources>

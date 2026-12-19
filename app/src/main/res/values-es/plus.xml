@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">Pausar la automatización · Las tareas manuales siguen disponibles</string>
+    <string name="automation_resume">Automatización en pausa · Reanudar</string>
+    <string name="history_retry_multilingual">Reintentar con %1$s · Detección automática del idioma</string>
+    <string name="automation_paused_error">La automatización está en pausa. Reanúdala en Ajustes.</string>
+    <string name="history_hebrew_only">Este modelo solo admite hebreo.</string>
+    <string name="history_duration_limit">Este método de procesamiento admite hasta %1$d minutos. Prueba un modelo que procese el audio por segmentos o divide la grabación.</string>
+    <string name="history_no_text">No se obtuvo texto. Comprueba que se oigan las voces y vuelve a intentarlo con un modelo compatible con el idioma hablado.</string>
+    <string name="preferred_speech_languages">Idiomas hablados preferidos</string>
+    <string name="preferred_speech_explainer">Se fija el primer idioma si el modelo lo admite. En caso contrario, el modelo decide. Los demás idiomas aparecen al principio de la lista de selección manual. El modo automático no tiene restricciones. Al elegir un idioma principal o restablecer la lista, se sustituye la selección global y se conservan las reglas por remitente y carpeta.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">Usar como idioma principal</string>
+    <string name="preferred_speech_add">Añadir idioma preferido</string>
+    <string name="preferred_speech_reset">Restablecer hebreo, ruso e inglés</string>
+</resources>

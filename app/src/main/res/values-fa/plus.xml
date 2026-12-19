@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">توقف موقت پردازش خودکار · کارهای دستی همچنان در دسترس‌اند</string>
+    <string name="automation_resume">پردازش خودکار موقتاً متوقف شده است · ادامه</string>
+    <string name="history_retry_multilingual">تلاش دوباره با %1$s · تشخیص خودکار زبان</string>
+    <string name="automation_paused_error">پردازش خودکار موقتاً متوقف شده است. آن را از تنظیمات از سر بگیرید.</string>
+    <string name="history_hebrew_only">این مدل فقط از زبان عبری پشتیبانی می‌کند.</string>
+    <string name="history_duration_limit">این روش پردازش از ضبط‌های حداکثر %1$d دقیقه‌ای پشتیبانی می‌کند. مدلی را امتحان کنید که صدا را بخش‌بخش پردازش می‌کند یا فایل ضبط‌شده را تقسیم کنید.</string>
+    <string name="history_no_text">متنی تولید نشد. مطمئن شوید که گفتار شنیده می‌شود و با مدلی که از زبان گفتار پشتیبانی می‌کند دوباره امتحان کنید.</string>
+    <string name="preferred_speech_languages">زبان‌های ترجیحی گفتار</string>
+    <string name="preferred_speech_explainer">اگر زبان اول پشتیبانی شود، ثابت می‌ماند. در غیر این صورت مدل زبان را تعیین می‌کند. سایر زبان‌های ترجیحی در ابتدای فهرست انتخاب دستی قرار می‌گیرند. تشخیص خودکار محدودیتی ندارد. تعیین زبان اصلی یا بازنشانی، انتخاب سراسری را جایگزین می‌کند و قوانین فرستنده و پوشه را نگه می‌دارد.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">استفاده به‌عنوان زبان اصلی</string>
+    <string name="preferred_speech_add">افزودن زبان ترجیحی</string>
+    <string name="preferred_speech_reset">بازنشانی به عبری، روسی و انگلیسی</string>
+</resources>
