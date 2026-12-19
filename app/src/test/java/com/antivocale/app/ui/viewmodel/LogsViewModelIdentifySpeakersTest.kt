@@ -83,6 +83,11 @@ class LogsViewModelIdentifySpeakersTest : ViewModelTeardownTest() {
             mockk(relaxed = true),
             orchestrator = mockk(relaxed = true),
             duplicateGuard = mockk(relaxed = true),
+            scheduledFolderStore = mockk(relaxed = true),
+            profileOutcomeSource = mockk(relaxed = true),
+            scopeProfileStore = mockk(relaxed = true),
+            historyBulkRedo = mockk(relaxed = true),
+            scopeProfileSource = mockk(relaxed = true),
             appScope = appScope,
             transcriptTextStore = viewModelPartsStore(),
         ))
