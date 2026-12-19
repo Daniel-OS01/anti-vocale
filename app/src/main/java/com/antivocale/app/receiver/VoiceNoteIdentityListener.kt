@@ -82,7 +82,7 @@ class VoiceNoteIdentityListener : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (!enabled) return
+        if (!enabled || com.antivocale.app.work.AutomationPause.paused.value) return
         sbn ?: return
         val n = sbn.notification ?: return
         // Group summaries carry the GROUP name in the title, never a sender.

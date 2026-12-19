@@ -1,5 +1,6 @@
 package com.antivocale.app.receiver
 
+import com.antivocale.app.work.AutomationPause
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -140,7 +141,7 @@ class TaskerRequestReceiver : BroadcastReceiver() {
         // async, first() would silently return the constructor default and
         // every enabled user would get fail-closed rejections: revisit this
         // gate with that refactor.
-        if (!runBlocking { preferencesManager.externalAutomationEnabled.first() }) {
+        if (AutomationPause.paused.value || !runBlocking { preferencesManager.externalAutomationEnabled.first() }) {
             Log.w(TAG, "Rejected automation request: external automation is disabled")
             sendTaskerReply(
                 context, taskId, STATUS_ERROR,

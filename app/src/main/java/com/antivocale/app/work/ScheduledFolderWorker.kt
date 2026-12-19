@@ -76,6 +76,7 @@ class ScheduledFolderWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        if (AutomationPause.paused.value) return Result.success()
         val treeUri = inputData.getString(KEY_TREE_URI)
             ?: return Result.failure()
         val scanNow = inputData.getBoolean(KEY_SCAN_NOW, false)
@@ -221,6 +222,7 @@ class ScheduledFolderWorker @AssistedInject constructor(
             val ordered = orderByBackend(plan.toEnqueue) { profileOf(it)?.backendOverride }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 for (child in ordered) {
+                    if (AutomationPause.paused.value || isStopped) break
                     val uri = childrenWithUris.firstOrNull { it.first.name == child.name }?.second
                     val stamped: FileSnapshot
                     if (uri == null) {
@@ -528,8 +530,14 @@ object ScheduledFolderScheduler {
      * review F6; enumeration rides the TAG, the tree uri comes from the
      * work's own input data).
      */
+    @Synchronized
     fun sync(context: Context, folders: List<com.antivocale.app.data.WatchedFolder>) {
         val wm = WorkManager.getInstance(context)
+        if (AutomationPause.paused.value) {
+            disarmMediaTrigger(context)
+            for (folder in folders) cancel(context, folder.treeUri)
+            return
+        }
         val wanted = folders.associateBy { it.treeUri }
         for (folder in wanted.values) {
             enqueuePeriodic(wm, folder)
@@ -574,6 +582,7 @@ object ScheduledFolderScheduler {
      * self-heal.
      */
     fun enqueueFolder(context: Context, folder: com.antivocale.app.data.WatchedFolder) {
+        if (AutomationPause.paused.value) return
         enqueuePeriodic(WorkManager.getInstance(context), folder)
         armMediaTrigger(context)
     }
@@ -593,6 +602,7 @@ object ScheduledFolderScheduler {
      * the running work itself still holds the name).
      */
     fun armMediaTrigger(context: Context, policy: ExistingWorkPolicy = ExistingWorkPolicy.KEEP) {
+        if (AutomationPause.paused.value) return
         WorkManager.getInstance(context).enqueueUniqueWork(MEDIA_TRIGGER_NAME, policy, mediaTriggerRequest())
     }
 
@@ -626,6 +636,7 @@ object ScheduledFolderScheduler {
      * still runs; the per-folder mutex serializes the rest).
      */
     fun triggeredScan(context: Context, treeUri: String) {
+        if (AutomationPause.paused.value) return
         WorkManager.getInstance(context).enqueueUniqueWork(
             oneShotName(treeUri, "trigger"),
             ExistingWorkPolicy.APPEND_OR_REPLACE,
@@ -639,6 +650,7 @@ object ScheduledFolderScheduler {
      * long backoff step never delays a fresh trigger scan.
      */
     fun recheck(context: Context, treeUri: String, attempt: Int) {
+        if (AutomationPause.paused.value) return
         val delay = FolderScanPlanner.recheckDelaySeconds(attempt) ?: return
         WorkManager.getInstance(context).enqueueUniqueWork(
             oneShotName(treeUri, "recheck"),
@@ -695,6 +707,7 @@ object ScheduledFolderScheduler {
      * without replacing the schedule).
      */
     fun scanNow(context: Context, treeUri: String) {
+        if (AutomationPause.paused.value) return
         WorkManager.getInstance(context).enqueueUniqueWork(
             oneShotName(treeUri, "now"),
             ExistingWorkPolicy.KEEP,
@@ -727,6 +740,7 @@ class FolderMediaTriggerWorker @AssistedInject constructor(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
+        if (AutomationPause.paused.value) return Result.success()
         val folders = store.folders()
         if (folders.isEmpty()) return Result.success()
         for (folder in folders) {

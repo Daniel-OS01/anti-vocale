@@ -1,5 +1,6 @@
 package com.antivocale.app.receiver
 
+import com.antivocale.app.work.AutomationPause
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -66,7 +67,7 @@ class ModelPreloadReceiver : BroadcastReceiver() {
                 // TASK-274: consent gate, same as TaskerRequestReceiver. This
                 // receiver has a reply channel too, so a rejected caller
                 // learns which setting to enable instead of seeing silence.
-                if (!preferencesManager.externalAutomationEnabled.first()) {
+                if (AutomationPause.paused.value || !preferencesManager.externalAutomationEnabled.first()) {
                     Log.w(TAG, "Rejected preload request: external automation is disabled")
                     if (!isSilent) {
                         sendReply(context, "AUTOMATION_DISABLED",

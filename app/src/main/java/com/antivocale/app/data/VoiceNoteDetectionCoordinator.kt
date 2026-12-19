@@ -1,5 +1,6 @@
 package com.antivocale.app.data
 
+import com.antivocale.app.work.AutomationPause
 import android.util.Log
 import com.antivocale.app.di.ApplicationScope
 import com.antivocale.app.service.ResultNotificationFactory
@@ -194,7 +195,8 @@ class VoiceNoteDetectionCoordinator(
                 preferencesManager.voiceNoteDetectionEnabled(source),
                 permissionPokes.onStart { emit(Unit) },
                 preferencesManager.voiceNoteTreeUri(source),
-            ) { enabled, _, uri -> enabled to uri }.collect { (enabled, uri) ->
+                AutomationPause.paused,
+            ) { enabled, _, uri, paused -> (enabled && !paused) to uri }.collect { (enabled, uri) ->
                 // Contained per emission: a failed (un)subscribe must
                 // not kill the collector, or a later toggle would
                 // silently stop reaching the detector.
@@ -335,6 +337,7 @@ class VoiceNoteDetectionCoordinator(
      */
     private suspend fun transcribe(entry: VoiceNoteEntry) {
         val path = entry.path ?: return
+        if (AutomationPause.paused.value) return
         autoTranscriber.enqueue(path, entry.detectedAtMs, liveTreeUri, source, entry.catchup)
     }
 

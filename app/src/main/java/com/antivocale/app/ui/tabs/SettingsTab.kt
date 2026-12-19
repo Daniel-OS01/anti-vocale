@@ -1,5 +1,6 @@
 package com.antivocale.app.ui.tabs
 
+import com.antivocale.app.work.AutomationPause
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipboardManager
@@ -611,6 +612,13 @@ fun SettingsTab(
             .fillMaxSize()
             .navigationBarsPadding()
     ) {
+        val paused by AutomationPause.paused.collectAsState()
+        TextButton(
+            onClick = { AutomationPause.set(context.applicationContext as com.antivocale.app.BridgeApplication, !paused) },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text(stringResource(if (paused) R.string.automation_resume else R.string.automation_pause))
+        }
         // The collapse reads the offset in the LAYOUT phase only (a
         // composition-scope height read would recompose the whole tab every
         // scroll frame): measure the bar once at full size, place it shifted
