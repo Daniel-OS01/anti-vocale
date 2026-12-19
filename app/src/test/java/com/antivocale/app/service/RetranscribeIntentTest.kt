@@ -38,10 +38,11 @@ class RetranscribeIntentTest {
     @Test
     fun `build sets every extra of the single-row redo`() {
         val intent = RetranscribeIntent.build(
-            context, row, origin, "/local/a.m4a", "t1",
+            context, row.copy(originTimestampMs = 12345L), origin, "/local/a.m4a", "t1",
             TranscriptionProfile(backendId = "whisper", language = "it"),
         )
         assertEquals(InferenceService::class.java.name, intent.component?.className)
+        assertEquals(12345L, intent.getLongExtra(InferenceService.EXTRA_ORIGIN_TIMESTAMP_MS, 0L))
         assertEquals("t1", intent.getStringExtra(TaskerRequestReceiver.EXTRA_TASK_ID))
         assertEquals(TaskerRequestReceiver.REQUEST_TYPE_AUDIO,
             intent.getStringExtra(TaskerRequestReceiver.EXTRA_REQUEST_TYPE))

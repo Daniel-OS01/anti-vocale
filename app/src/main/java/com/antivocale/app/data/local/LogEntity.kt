@@ -96,6 +96,16 @@ data class LogEntity(
     /** R3: the file's relative subfolder path under the watched root
      *  (filled by the recursive folder scan, R4; R3 only carries it). */
     val sourceSubPath: String? = null,
+    /**
+     * TASK-1040 (Bruno Musiu's feedback): when the ORIGINAL voice message
+     * was sent/recorded, captured at intake from the source before any
+     * staging copy exists (the provider's last-modified for shares, the
+     * detection stamp for auto-detected voice notes). Null when the source
+     * exposes no honest moment (freshly staged Tasker/API files, legacy
+     * rows): never fabricated, never the transcription time, and never
+     * the staging copy's mtime (that is the copy time, not the message's).
+     */
+    val originTimestampMs: Long? = null,
 )
 
 fun LogEntity.toLogEntry(): LogEntry = LogEntry(
@@ -136,6 +146,7 @@ fun LogEntity.toLogEntry(): LogEntry = LogEntry(
     sourceFolderKey = sourceFolderKey,
     sourceFolderName = sourceFolderName,
     sourceSubPath = sourceSubPath,
+    originTimestampMs = originTimestampMs,
 )
 
 fun LogEntry.toEntity(): LogEntity = LogEntity(
@@ -173,4 +184,5 @@ fun LogEntry.toEntity(): LogEntity = LogEntity(
     sourceFolderKey = sourceFolderKey,
     sourceFolderName = sourceFolderName,
     sourceSubPath = sourceSubPath,
+    originTimestampMs = originTimestampMs,
 )

@@ -10,7 +10,7 @@ import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 
 @Database(
     entities = [LogEntity::class, TranscriptionSessionEntity::class, SessionChunkEntity::class],
-    version = 18,
+    version = 20,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -191,6 +191,28 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * TASK-1040: the original-message timestamp column. Nullable, no
+         * default: legacy rows and every source without an honest moment
+         * stay null (the column is never fabricated downstream).
+         */
+        internal val MIGRATION_18_19 = object : Migration(18, 19) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `logs` ADD COLUMN `originTimestampMs` INTEGER")
+            }
+        }
+
+        /**
+         * TASK-1046: the zero-progress park counter. NOT NULL DEFAULT 0:
+         * pre-v20 sessions have never seen a no-progress park.
+         */
+        internal val MIGRATION_19_20 = object : Migration(19, 20) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE `transcription_sessions` ADD COLUMN `noProgressParkCount` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 Room.databaseBuilder(
@@ -206,7 +228,7 @@ abstract class AppDatabase : RoomDatabase() {
                             FrameworkSQLiteOpenHelperFactory(),
                         )
                     )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19, MIGRATION_19_20)
                     .build().also { INSTANCE = it }
             }
         }

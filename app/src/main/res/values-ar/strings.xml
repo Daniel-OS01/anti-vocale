@@ -104,12 +104,13 @@
     <string name="voice_message_duration">رسالة صوتية</string>
     <string name="source_was_video">المصدر: ملف فيديو</string>
     <string name="processed_in">تمت المعالجة خلال %1$s</string>
-    <string name="transcript_render_capped">يتم عرض أول %1$d حرفًا، وهناك %2$d حرفًا إضافيًا. استخدم زر النسخ للحصول على النص الكامل.</string>
+    <string name="transcript_render_scrolls">نسخ طويل: مرّر داخل اللوحة لقراءته بالكامل.</string>
     <string name="transcript_capped_autosave_hint">النص الكامل متاح عبر الحفظ التلقائي: الإعدادات ← الحفظ التلقائي في مجلد</string>
     <string name="transcript_capped_autosave_saved">تم حفظ النص الكامل تلقائيًا في مجلدك</string>
     <string name="export_settings_title">الحفظ التلقائي والتصدير</string>
     <string name="export_settings_description">اختياري: يتم أيضًا حفظ كل نص في مجلد تختاره وبالصيغة التي تحددها. ويبقى كل شيء دائمًا في تبويب السجل كذلك.</string>
     <string name="error_folder_not_writable">لا يمكن لهذا المجلد استقبال الملفات. اختر مجلدًا من وحدة تخزين الجهاز (وليس اختصار التنزيلات).</string>
+    <string name="error_no_document_picker">لا يتوفر على هذا الجهاز أداة لاختيار الملفات، لذا لا يمكن اختيار الملفات أو المجلدات.</string>
     <string name="language_phone_option">لغة الهاتف (%1$s)</string>
     <string name="today">اليوم</string>
     <string name="yesterday">أمس، %1$s</string>
@@ -338,7 +339,7 @@
     <string name="generating_text">جارٍ إنشاء الرد النصي…</string>
     <string name="download_models">نماذج Gemma</string>
     <string name="gemma_advanced_features_description">نماذج لغوية كبيرة متعددة الوسائط بالكامل مع ميزات متقدمة: النسخ، وتحويل النص، وإثرائه.</string>
-    <string name="model_limit_chunked">أي مدة: يتم تقسيم الصوت الأطول تلقائيًا</string>
+    <string name="model_limit_chunked">يُقسَّم الصوت الطويل تلقائيًا؛ حتى %1$d ساعات لكل تشغيل</string>
     <string name="requires_huggingface_token">يتطلب رمز HuggingFace.</string>
     <string name="add_in_settings">أضفه في الإعدادات</string>
     <string name="recommended">موصى به</string>
@@ -785,7 +786,7 @@
     <string name="model_info_arch_llm">نموذج لغوي كبير</string>
     <string name="model_info_model_size">حجم النموذج</string>
     <string name="model_info_max_audio">أقصى مدة للصوت</string>
-    <string name="model_info_max_audio_unlimited">غير محدود</string>
+    <string name="model_info_max_audio_unlimited">بلا حد للمقطع؛ حتى %1$d ساعات في البث، وإلا فذاكرة الجهاز</string>
     <string name="model_info_quantization">التكميم</string>
     <string name="model_info_recommended_threads">عدد الخيوط الموصى به</string>
     <string name="model_info_threads_range">%1$d – %2$d</string>
@@ -1174,6 +1175,7 @@
     <string name="session_resume_action">استئناف</string>
     <string name="session_pause_action">إيقاف مؤقت</string>
     <string name="session_paused_label">متوقف مؤقتًا</string>
+    <string name="history_origin_timestamp">الرسالة الأصلية: %1$s</string>
     <string name="session_park_cause_native_crash">تمت المقاطعة بسبب انهيار أصلي</string>
     <string name="session_park_cause_app_restart">تمت المقاطعة بسبب إعادة تشغيل التطبيق</string>
     <string name="session_expired_reason">منتهية الصلاحية</string>

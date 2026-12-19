@@ -353,6 +353,7 @@ class ShareReceiverActivity : ComponentActivity() {
             val backendOverride: String?,
             val contentHash: String,
             val sender: ShareSenderDecision,
+            val originTimestampMs: Long? = null,
         ) : PendingDialog
 
         /** ShareExternal family chooser: pick one imported model. */
@@ -361,6 +362,7 @@ class ShareReceiverActivity : ComponentActivity() {
             val localPath: String,
             val records: List<ExternalModelRecord>,
             val contentHash: String?,
+            val originTimestampMs: Long? = null,
         ) : PendingDialog
     }
 
@@ -557,10 +559,23 @@ class ShareReceiverActivity : ComponentActivity() {
     /**
      * Opens the system SAF audio picker for the shortcut flow. The transparent
      * Activity stays alive (no finish) so the picker result can return to this
-     * instance through [audioPicker].
+     * instance through [audioPicker]. TASK-1052: on a device with no
+     * documents UI the launch throws ActivityNotFoundException and no result
+     * would EVER come back, so this flow-owner site (unlike the UI-tab
+     * sites) catches locally and accounts its [endFlow] slot: toast, end
+     * the flow, finish. The generic helper is deliberately NOT used here;
+     * its toast-and-return contract would leave the transparent window
+     * hanging over whatever the user was doing (altitude review).
      */
     private fun launchAudioPicker() {
-        audioPicker.launch(arrayOf("audio/*"))
+        try {
+            audioPicker.launch(arrayOf("audio/*"))
+        } catch (e: android.content.ActivityNotFoundException) {
+            Log.w(TAG, "No documents UI; the audio picker cannot open", e)
+            com.antivocale.app.util.ToastCompat.show(
+                this, com.antivocale.app.R.string.error_no_document_picker, android.widget.Toast.LENGTH_LONG)
+            endFlow()
+        }
     }
 
     /**
@@ -655,22 +670,30 @@ class ShareReceiverActivity : ComponentActivity() {
             // so the row carries it for FUTURE intakes).
             val contentHash = duplicateGuard.hashOnIo(localPath)
 
+            // TASK-1040: the ORIGINAL message moment from the provider,
+            // read while the URI grant is held (before anything could
+            // mistake the staged copy's time for it; null when the
+            // provider exposes no last-modified).
+            val originTimestampMs = withContext(Dispatchers.IO) {
+                com.antivocale.app.util.SourceTimestamps.lastModifiedOrNull(applicationContext, uri)
+            }
+
             // External-family share target: the sentinel must become a concrete external:<id>
             // BEFORE any consumer (subtitle branch, timeout worker, service intent) sees it.
             if (backendOverride == EXTERNAL_FAMILY_BACKEND_ID) {
                 showExternalModelChooser(
-                    taskId, localPath, externalModelStore, contentHash)
+                    taskId, localPath, externalModelStore, contentHash, originTimestampMs)
                 return@launchShareFlow
             }
 
             val sender = resolveShareSender(localPath, backendOverride)
             if (contentHash != null &&
-                offerDuplicateDialogIfNeeded(taskId, localPath, backendOverride, contentHash, sender)
+                offerDuplicateDialogIfNeeded(taskId, localPath, backendOverride, contentHash, sender, originTimestampMs)
             ) {
                 return@launchShareFlow  // the dialog owns the request from here
             }
 
-            dispatch(taskId, localPath, backendOverride, contentHash, sender)
+            dispatch(taskId, localPath, backendOverride, contentHash, sender, originTimestampMs)
         }
     }
 
@@ -687,6 +710,7 @@ class ShareReceiverActivity : ComponentActivity() {
         localPath: String,
         store: com.antivocale.app.data.ExternalModelStore,
         contentHash: String? = null,
+        originTimestampMs: Long? = null,
     ) {
         // The copy runs on the app scope and can outlive this Activity: a
         // recreation (or the recreation guard's finish()) between copy and
@@ -716,7 +740,7 @@ class ShareReceiverActivity : ComponentActivity() {
         }
 
         ensureDialogSurface()
-        pendingDialogs.add(PendingDialog.ExternalChooser(taskId, localPath, records, contentHash))
+        pendingDialogs.add(PendingDialog.ExternalChooser(taskId, localPath, records, contentHash, originTimestampMs))
     }
 
     /**
@@ -750,6 +774,7 @@ class ShareReceiverActivity : ComponentActivity() {
         backendOverride: String?,
         contentHash: String?,
         sender: ShareSenderDecision,
+        originTimestampMs: Long? = null,
     ) {
         // TASK-517: the subtitle probe (MediaExtractor on potentially
         // GB-scale videos) and the preference reads inside offerIfTracks
@@ -767,6 +792,7 @@ class ShareReceiverActivity : ComponentActivity() {
                 backendOverride = sender.backendOverride,
                 contentHash = contentHash,
                 sourceKind = SourceKind.SHARE,
+                originTimestampMs = originTimestampMs,
             )
         }
 
@@ -808,6 +834,7 @@ class ShareReceiverActivity : ComponentActivity() {
             senderName = sender.senderName,
             contentHash = contentHash,
             sourceKind = SourceKind.SHARE,
+            originTimestampMs = originTimestampMs,
             languageOverride = sender.languageOverride,
         )
 
@@ -837,6 +864,7 @@ class ShareReceiverActivity : ComponentActivity() {
         backendOverride: String?,
         contentHash: String,
         sender: ShareSenderDecision,
+        originTimestampMs: Long? = null,
     ): Boolean {
         if (isFinishing || isDestroyed) return false
         // The sender's effective backend, never the alias's alone: a
@@ -861,6 +889,7 @@ class ShareReceiverActivity : ComponentActivity() {
                 backendOverride = backendOverride,
                 contentHash = contentHash,
                 sender = sender,
+                originTimestampMs = originTimestampMs,
             )
         )
         return true
@@ -897,7 +926,7 @@ class ShareReceiverActivity : ComponentActivity() {
     private fun onDuplicateReprocess(entry: PendingDialog.Duplicate) {
         removePendingDialog(entry)
         launchShareFlow {
-            dispatch(entry.taskId, entry.localPath, entry.backendOverride, entry.contentHash, entry.sender)
+            dispatch(entry.taskId, entry.localPath, entry.backendOverride, entry.contentHash, entry.sender, entry.originTimestampMs)
         }
     }
 
@@ -910,11 +939,11 @@ class ShareReceiverActivity : ComponentActivity() {
             // as the explicit profile, as the alias does on a direct share.
             val sender = resolveShareSender(entry.localPath, chosen.backendId)
             if (entry.contentHash != null &&
-                offerDuplicateDialogIfNeeded(entry.taskId, entry.localPath, chosen.backendId, entry.contentHash, sender)
+                offerDuplicateDialogIfNeeded(entry.taskId, entry.localPath, chosen.backendId, entry.contentHash, sender, entry.originTimestampMs)
             ) {
                 return@launchShareFlow  // the dialog owns the request from here
             }
-            dispatch(entry.taskId, entry.localPath, chosen.backendId, entry.contentHash, sender)
+            dispatch(entry.taskId, entry.localPath, chosen.backendId, entry.contentHash, sender, entry.originTimestampMs)
         }
     }
 

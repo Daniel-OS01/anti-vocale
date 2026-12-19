@@ -101,12 +101,13 @@
     <string name="voice_message_duration">Sprachnachricht</string>
     <string name="source_was_video">Quelle: Videodatei</string>
     <string name="processed_in">Verarbeitet in %1$s</string>
-    <string name="transcript_render_capped">Die ersten %1$d Zeichen angezeigt, %2$d weitere. Zum vollständigen Text „Kopieren“ verwenden.</string>
+    <string name="transcript_render_scrolls">Langes Transkript: scrolle im Feld, um alles zu lesen.</string>
     <string name="transcript_capped_autosave_hint">Vollständiges Transkript per Auto-Speichern: Einstellungen → Automatisch speichern</string>
     <string name="transcript_capped_autosave_saved">Vollständiges Transkript automatisch in Ihrem Ordner gespeichert</string>
     <string name="export_settings_title">Auto-Speichern &amp; Export</string>
     <string name="export_settings_description">Optional: jede Transkription wird zusätzlich in den gewählten Ordner im gewählten Format gespeichert. Alles bleibt immer auch im Verlauf-Tab.</string>
     <string name="error_folder_not_writable">Dieser Ordner kann keine Dateien empfangen. Wählen Sie einen Ordner vom Gerätespeicher (nicht den Downloads-Kurzlink).</string>
+    <string name="error_no_document_picker">Auf diesem Gerät gibt es keine Dateiauswahl, daher können keine Dateien oder Ordner gewählt werden.</string>
     <string name="language_phone_option">Telefonsprache (%1$s)</string>
     <string name="today">Heute</string>
     <string name="yesterday">Gestern, %1$s</string>
@@ -879,6 +880,7 @@
     <string name="session_resume_action">Fortsetzen</string>
     <string name="session_pause_action">Pausieren</string>
     <string name="session_paused_label">Pausiert</string>
+    <string name="history_origin_timestamp">Originalnachricht: %1$s</string>
     <string name="session_park_cause_native_crash">Durch einen nativen Absturz unterbrochen</string>
     <string name="session_park_cause_app_restart">Durch App-Neustart unterbrochen</string>
     <string name="session_expired_reason">Abgelaufen</string>
@@ -904,7 +906,7 @@
     <string name="model_info_arch_llm">Large Language Model</string>
     <string name="model_info_model_size">Modellgröße</string>
     <string name="model_info_max_audio">Maximale Audiolänge</string>
-    <string name="model_info_max_audio_unlimited">Unbegrenzt</string>
+    <string name="model_info_max_audio_unlimited">Kein Segmentlimit; bis zu %1$d Stunden im Streaming-Modus, sonst Gerätespeicher</string>
     <string name="model_info_quantization">Quantisierung</string>
     <string name="model_info_recommended_threads">Empfohlene Threads</string>
     <string name="model_info_threads_range">%1$d – %2$d</string>
@@ -1138,7 +1140,7 @@
     <string name="copy_summary">Zusammenfassung kopieren</string>
     <string name="copy_original">Original kopieren</string>
     <string name="logs_model_label">Modell: %1$s</string>
-    <string name="model_limit_chunked">Beliebige Länge: längere Audios werden automatisch aufgeteilt</string>
+    <string name="model_limit_chunked">Lange Audios werden automatisch aufgeteilt; bis zu %1$d Stunden pro Durchlauf</string>
 
     <!-- TASK-336: background-kill remediation card -->
     <string name="battery_exemption_title">Hintergrundbetrieb erlauben</string>

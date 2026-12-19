@@ -100,12 +100,13 @@
     <string name="voice_message_duration">वॉइस मैसेज</string>
     <string name="source_was_video">स्रोत: वीडियो फ़ाइल</string>
     <string name="processed_in">%1$s में प्रोसेस हुआ</string>
-    <string name="transcript_render_capped">पहले %1$d अक्षर दिखाए गए हैं, %2$d और। पूरा टेक्स्ट देखने के लिए कॉपी करें।</string>
+    <string name="transcript_render_scrolls">लंबा ट्रांसक्रिप्ट: पूरा पढ़ने के लिए पैनल के अंदर स्क्रॉल करें।</string>
     <string name="transcript_capped_autosave_hint">पूरा ट्रांसक्रिप्ट ऑटो-सेव में: सेटिंग्स → फ़ोल्डर में सहेजें</string>
     <string name="transcript_capped_autosave_saved">पूरा ट्रांसक्रिप्ट आपके फ़ोल्डर में स्वतः सहेजा गया</string>
     <string name="export_settings_title">ऑटो-सेव और एक्सपोर्ट</string>
     <string name="export_settings_description">वैकल्पिक: हर ट्रांसक्रिप्शन आपकी चुनी फ़ोल्डर में, आपके चुने फ़ॉर्मैट में भी लिखता है। सब कुछ हमेशा इतिहास टैब में भी रहता है।</string>
     <string name="error_folder_not_writable">यह फ़ोल्डर फ़ाइलें प्राप्त नहीं कर सकता। डिवाइस स्टोरेज से फ़ोल्डर चुनें (Downloads शॉर्टकट नहीं)।</string>
+    <string name="error_no_document_picker">इस डिवाइस पर कोई फ़ाइल पिकर नहीं है, इसलिए फ़ाइलें या फ़ोल्डर नहीं चुने जा सकते.</string>
     <string name="language_phone_option">फ़ोन भाषा (%1$s)</string>
     <string name="today">आज</string>
     <string name="yesterday">कल, %1$s</string>
@@ -878,6 +879,7 @@
     <string name="session_resume_action">फिर से शुरू करें</string>
     <string name="session_pause_action">रोकें</string>
     <string name="session_paused_label">रुका हुआ</string>
+    <string name="history_origin_timestamp">मूल संदेश: %1$s</string>
     <string name="session_park_cause_native_crash">नेटिव क्रैश के कारण बाधित</string>
     <string name="session_park_cause_app_restart">ऐप पुनः आरंभ होने से बाधित</string>
     <string name="session_expired_reason">समाप्त</string>
@@ -903,7 +905,7 @@
     <string name="model_info_arch_llm">लार्ज लैंग्वेज मॉडल</string>
     <string name="model_info_model_size">मॉडल का साइज़</string>
     <string name="model_info_max_audio">अधिकतम ऑडियो लंबाई</string>
-    <string name="model_info_max_audio_unlimited">असीमित</string>
+    <string name="model_info_max_audio_unlimited">सेगमेंट सीमा नहीं; स्ट्रीमिंग पर %1$d घंटे तक, अन्यथा डिवाइस मेमोरी</string>
     <string name="model_info_quantization">क्वांटाइज़ेशन</string>
     <string name="model_info_recommended_threads">अनुशंसित थ्रेड</string>
     <string name="model_info_threads_range">%1$d – %2$d</string>
@@ -1137,7 +1139,7 @@
     <string name="copy_summary">सारांश कॉपी करें</string>
     <string name="copy_original">मूल कॉपी करें</string>
     <string name="logs_model_label">मॉडल: %1$s</string>
-    <string name="model_limit_chunked">कोई सीमा नहीं: लंबी ऑडियो स्वतः विभाजित होती है</string>
+    <string name="model_limit_chunked">लंबी ऑडियो स्वतः विभाजित होती है; प्रति रन %1$d घंटे तक</string>
 
     <!-- TASK-336: background-kill remediation card -->
     <string name="battery_exemption_title">बैकग्राउंड में चलने की अनुमति दें</string>

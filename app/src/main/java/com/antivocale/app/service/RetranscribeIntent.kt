@@ -67,6 +67,7 @@ object RetranscribeIntent {
         row.sourcePackageName?.let { putExtra(InferenceService.EXTRA_SOURCE_PACKAGE, it) }
         // TASK-736: the sender label must survive a re-run (the fresh row is
         // a new task; without this the label is one-shot).
+        row.originTimestampMs?.let { putExtra(InferenceService.EXTRA_ORIGIN_TIMESTAMP_MS, it) }
         row.senderName?.let { putExtra(InferenceService.EXTRA_SENDER_NAME, it) }
         origin.kind?.let { putExtra(InferenceService.EXTRA_SOURCE_KIND, it) }
         origin.folderKey?.let { putExtra(InferenceService.EXTRA_SOURCE_FOLDER_KEY, it) }

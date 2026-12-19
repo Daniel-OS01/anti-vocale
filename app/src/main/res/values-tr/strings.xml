@@ -130,12 +130,13 @@
     <string name="voice_message_duration">sesli mesaj</string>
     <string name="source_was_video">Kaynak: video dosyası</string>
     <string name="processed_in">%1$s içinde işlendi</string>
-    <string name="transcript_render_capped">İlk %1$d karakter gösteriliyor, %2$d karakter daha. Tam metin için Kopyala\'yı kullanın.</string>
+    <string name="transcript_render_scrolls">Uzun transkript: tamamını okumak için panelin içinde kaydırın.</string>
     <string name="transcript_capped_autosave_hint">Tam transkript otomatik kayıtta: Ayarlar → Klasöre kaydet</string>
     <string name="transcript_capped_autosave_saved">Tam transkript otomatik olarak klasörünüze kaydedildi</string>
     <string name="export_settings_title">Otomatik kaydet ve dışa aktar</string>
     <string name="export_settings_description">İsteğe bağlı: her transkripsiyonu seçtiğiniz klasöre, seçtiğiniz biçimde yazar. Her şey her zaman Geçmiş sekmesinde de kalır.</string>
     <string name="error_folder_not_writable">Bu klasör dosya alamaz. Cihaz depolama alanından bir klasör seçin (Downloads kısayolu değil).</string>
+    <string name="error_no_document_picker">Bu cihazda dosya seçici yok, bu yüzden dosya veya klasör seçilemiyor.</string>
     <string name="language_phone_option">Telefon dili (%1$s)</string>
     <string name="today">Bugün</string>
     <string name="yesterday">Dün, %1$s</string>
@@ -398,7 +399,7 @@
     <string name="download_models">Gemma Modelleri</string>
     <string name="gemma_advanced_features_description">Gelişmiş özelliklere sahip tam çok kipli LLM\'ler: metin çıkarma, metin dönüştürme ve zenginleştirme.</string>
     <!-- GH #49: audio-length capability, shown in the model list BEFORE download -->
-    <string name="model_limit_chunked">Her uzunluk: daha uzun sesler otomatik olarak bölünür</string>
+    <string name="model_limit_chunked">Uzun sesler otomatik olarak bölünür; çalışma başına %1$d saate kadar</string>
     <string name="requires_huggingface_token">HuggingFace jetonu gerektirir.</string>
     <string name="add_in_settings">Ayarlar\'da ekle</string>
     <string name="recommended">Önerilen</string>
@@ -922,6 +923,7 @@
     <string name="session_resume_action">Devam et</string>
     <string name="session_pause_action">Duraklat</string>
     <string name="session_paused_label">Duraklatıldı</string>
+    <string name="history_origin_timestamp">Orijinal mesaj: %1$s</string>
     <string name="session_park_cause_native_crash">Yerel bir çökme nedeniyle kesildi</string>
     <string name="session_park_cause_app_restart">Uygulama yeniden başlatıldığı için kesildi</string>
     <string name="session_expired_reason">Süresi doldu</string>
@@ -951,7 +953,7 @@
     <string name="model_info_arch_llm">Büyük Dil Modeli</string>
     <string name="model_info_model_size">Model boyutu</string>
     <string name="model_info_max_audio">En fazla ses uzunluğu</string>
-    <string name="model_info_max_audio_unlimited">Sınırsız</string>
+    <string name="model_info_max_audio_unlimited">Segment sınırı yok; akışta %1$d saate kadar, aksi halde cihaz belleği</string>
     <plurals name="model_info_max_audio_seconds">
             <item quantity="one">%d saniye</item>
             <item quantity="other">%d saniye</item>

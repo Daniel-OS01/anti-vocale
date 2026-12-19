@@ -134,12 +134,13 @@
     <string name="voice_message_duration">voice message</string>
     <string name="source_was_video">Source: video file</string>
     <string name="processed_in">Processed in %1$s</string>
-    <string name="transcript_render_capped">First %1$d characters shown, %2$d more. Use Copy for the full text.</string>
+    <string name="transcript_render_scrolls">Long transcript: scroll inside the panel to read it all.</string>
     <string name="transcript_capped_autosave_hint">Full transcript available via auto-save: Settings → Auto-Save to Folder</string>
     <string name="transcript_capped_autosave_saved">Full transcript auto-saved to your folder</string>
     <string name="export_settings_title">Auto-Save &amp; Export</string>
     <string name="export_settings_description">Optional: also write each transcript to a folder you choose, in the format you pick. Everything always stays in the History tab too.</string>
     <string name="error_folder_not_writable">This folder cannot receive files. Pick a folder from the device storage (not the Downloads shortcut).</string>
+    <string name="error_no_document_picker">This device has no file picker, so files and folders cannot be chosen.</string>
     <string name="language_phone_option">Phone language (%1$s)</string>
     <string name="today">Today</string>
     <string name="yesterday">Yesterday, %1$s</string>
@@ -411,7 +412,7 @@
     <string name="download_models">Gemma Models</string>
     <string name="gemma_advanced_features_description">Full multimodal LLMs with advanced features: transcription, text transformation, and enrichment.</string>
     <!-- GH #49: audio-length capability, shown in the model list BEFORE download -->
-    <string name="model_limit_chunked">Any length: longer audio is split automatically</string>
+    <string name="model_limit_chunked">Long audio is split automatically; up to %1$d hours per run</string>
     <string name="requires_huggingface_token">Requires HuggingFace token.</string>
     <string name="add_in_settings">Add in Settings</string>
     <string name="recommended">Recommended</string>
@@ -965,6 +966,7 @@
     <string name="session_resume_action">Resume</string>
     <string name="session_pause_action">Pause</string>
     <string name="session_paused_label">Paused</string>
+    <string name="history_origin_timestamp">Original message: %1$s</string>
     <string name="session_park_cause_native_crash">Interrupted by a native crash</string>
     <string name="session_park_cause_app_restart">Interrupted by app restart</string>
     <string name="session_expired_reason">Expired</string>
@@ -994,7 +996,7 @@
     <string name="model_info_arch_llm">Large Language Model</string>
     <string name="model_info_model_size">Model size</string>
     <string name="model_info_max_audio">Max audio length</string>
-    <string name="model_info_max_audio_unlimited">Unlimited</string>
+    <string name="model_info_max_audio_unlimited">No per-segment limit; up to %1$d hours when streamed, device memory otherwise</string>
     <plurals name="model_info_max_audio_seconds">
         <item quantity="one">%d second</item>
         <item quantity="other">%d seconds</item>
