@@ -1119,6 +1119,7 @@
     <string name="history_group_folder_sync">Synchronizacja folderu</string>
     <string name="history_group_imported">Zaimportowane pliki</string>
     <string name="history_group_shared">Udostępnione pliki</string>
+    <string name="history_group_unidentified">Niezidentyfikowane wiadomości</string>
     <string name="history_group_automation">Automatyzacja</string>
 
     <!-- Re-transcribe -->

@@ -1,5 +1,6 @@
 package com.antivocale.app
 
+import com.antivocale.app.work.AutomationPause
 import android.app.Application
 import android.util.Log
 import kotlinx.coroutines.flow.first
@@ -64,6 +65,7 @@ class BridgeApplication : Application(), Configuration.Provider {
 
     override fun onCreate() {
         super.onCreate()
+        AutomationPause.initialize(this)
         com.antivocale.app.data.catalog.BundledCatalog.attach(this)
         // TASK-684 review: ORDERING. The suspension sweep (further down)
         // posts a Retry notification pointing at files/shared_audio; this
@@ -172,7 +174,9 @@ class BridgeApplication : Application(), Configuration.Provider {
         // collector is cancelled by the disable itself, so this owner must
         // do it (the RAM-only contract: off leaves nothing readable).
         applicationScope.launch(kotlinx.coroutines.Dispatchers.Default) {
-            preferencesManager.voiceNoteIdentityEnabled.distinctUntilChanged().collect { enabled ->
+            kotlinx.coroutines.flow.combine(preferencesManager.voiceNoteIdentityEnabled, AutomationPause.paused) { enabled, paused ->
+                enabled && !paused
+            }.distinctUntilChanged().collect { enabled ->
                 voiceNoteIdentityCache.accepting = enabled
                 com.antivocale.app.receiver.VoiceNoteIdentityComponent.setEnabled(
                     this@BridgeApplication, enabled)

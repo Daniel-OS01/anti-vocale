@@ -52,6 +52,62 @@ class SpeakerResplitTest {
     }
 
     @Test
+    fun `a minority voice starting before the cue splits at its turnover, not the cue start`() {
+        // TASK-1116: speaker 0 opens the cue (0..600, minority) and speaker 1
+        // takes over at 600. The broken geometry returned the cue's own start
+        // edge (interiorStart == cue.startMs), so the split chased the word
+        // gap nearest 0 (425, after "alpha") instead of the 600ms turnover.
+        val turnover = listOf(
+            DiarizedSegment(0f, 0.6f, 0, 0.9f),
+            DiarizedSegment(0.6f, 4.0f, 1, 0.9f),
+        )
+        val tokens = listOf(
+            TimedToken("▁alpha", 0, 400),
+            TimedToken("▁beta", 450, 500),
+            TimedToken("▁gamma", 550, 1500),
+            TimedToken("▁delta", 1600, 4000),
+        )
+        val outcome = SpeakerResplit.resplit(cue, tokens, turnover)
+        assertEquals(SpeakerResplit.Tier.WORD_BOUNDARY, outcome.tier)
+        // Word-gap midpoints 425, 525, 1550: nearest the 600ms turnover is
+        // 525 (after "beta"), not 425.
+        assertEquals(listOf("alpha beta", "gamma delta"), outcome.cues.map { it.text })
+        assertEquals(0, outcome.cues[0].speaker)
+        assertEquals(1, outcome.cues[1].speaker)
+    }
+
+    @Test
+    fun `a minority interjection the halves cannot separate stays whole and mixed`() {
+        // TASK-1117: speaker 1 interjects strictly inside the cue (500ms,
+        // above the floor) but every split half re-votes to speaker 0, so a
+        // split would attribute the interjection to the majority twice and
+        // fragment the cue for nothing. The honest outcome is the tier-three
+        // mix: one whole cue, no voice claimed, timing kept.
+        val interjection = listOf(
+            DiarizedSegment(0f, 3.5f, 0, 0.9f),
+            DiarizedSegment(0.5f, 1.0f, 1, 0.9f),
+        )
+        val outcome = SpeakerResplit.resplit(cue, fourWordTokens(), interjection)
+        assertEquals(SpeakerResplit.Tier.MIXED_LABEL, outcome.tier)
+        val whole = outcome.cues.single()
+        assertEquals("alpha beta gamma delta", whole.text)
+        assertTrue(whole.mixedSpeakers)
+        assertNull(whole.speaker)
+        assertNull(whole.speakerName)
+        // Only the fragmentation is refused: the measured token timing the
+        // split would have sliced is still shipped on the whole cue.
+        assertEquals(
+            listOf(
+                com.antivocale.app.transcription.TimedWord(0, 800),
+                com.antivocale.app.transcription.TimedWord(1000, 1800),
+                com.antivocale.app.transcription.TimedWord(2000, 2800),
+                com.antivocale.app.transcription.TimedWord(3000, 4000),
+            ),
+            whole.words,
+        )
+    }
+
+    @Test
     fun `word conservation holds across the split`() {
         val outcome = SpeakerResplit.resplit(cue, fourWordTokens(), straddle)
         val original = cue.text.split(Regex("\\s+")).filter { it.isNotEmpty() }
@@ -122,6 +178,28 @@ class SpeakerResplitTest {
             )),
             outcome.cues,
         )
+    }
+
+    @Test
+    fun `two sub-floor second-voice blips are jitter even when they sum past the floor`() {
+        // TASK-1117: the straddle gate must test the overlap the boundary is
+        // chosen from, the longest single one. Two 200ms blips sum to 400ms
+        // but each sits under the 300ms jitter floor, so the cue is one
+        // speaker's and ships whole, exactly like a single sub-floor blip.
+        val blips = listOf(
+            DiarizedSegment(0f, 0.5f, 0, 0.9f),
+            DiarizedSegment(0.5f, 0.7f, 1, 0.9f), // 200ms blip
+            DiarizedSegment(0.7f, 2.0f, 0, 0.9f),
+            DiarizedSegment(2.0f, 2.2f, 1, 0.9f), // 200ms blip
+            DiarizedSegment(2.2f, 4.0f, 0, 0.9f),
+        )
+        val outcome = SpeakerResplit.resplit(cue, fourWordTokens(), blips)
+        assertNull(outcome.tier)
+        val whole = outcome.cues.single()
+        assertEquals("alpha beta gamma delta", whole.text)
+        assertFalse(whole.mixedSpeakers)
+        // No fallbackSpeaker passed: the id waits for the caller's label.
+        assertNull(whole.speaker)
     }
 
     @Test
@@ -208,5 +286,166 @@ class SpeakerResplitTest {
         assertEquals(SpeakerResplit.Tier.MIXED_LABEL, outcome.tier)
         assertTrue(outcome.cues.single().mixedSpeakers)
         assertFalse(outcome.cues.single().speakerName != null)
+    }
+
+    @Test
+    fun `a resumed cue with persisted measured words splits on them`() {
+        // TASK-1115: resume prefill restores words but never the transient
+        // tokens, so a straddling cue must split on its persisted measured
+        // spans instead of discarding them for a proportional fabrication.
+        val prefilled = cue.copy(
+            words = listOf(
+                com.antivocale.app.transcription.TimedWord(0, 800),
+                com.antivocale.app.transcription.TimedWord(1000, 1800),
+                com.antivocale.app.transcription.TimedWord(2000, 2800),
+                com.antivocale.app.transcription.TimedWord(3000, 4000),
+            ),
+        )
+        val outcome = SpeakerResplit.resplit(prefilled, emptyList(), straddle)
+        assertEquals(SpeakerResplit.Tier.WORD_BOUNDARY, outcome.tier)
+        val (first, second) = outcome.cues
+        // The halves slice the exact persisted spans; the split point is
+        // the midpoint of a measured inter-word gap, so the timing is not
+        // an estimate and may persist.
+        assertEquals(listOf(com.antivocale.app.transcription.TimedWord(0, 800)), first.words)
+        assertEquals(
+            listOf(
+                com.antivocale.app.transcription.TimedWord(1000, 1800),
+                com.antivocale.app.transcription.TimedWord(2000, 2800),
+                com.antivocale.app.transcription.TimedWord(3000, 4000),
+            ),
+            second.words,
+        )
+    }
+
+    @Test
+    fun `an estimated-word prefill never feeds the measured tier`() {
+        // The estimate flag marks interpolated interiors: those words must
+        // not back a measured split nor persist on the halves (the
+        // TASK-928 estimate-never-persists rule), so the straddle stays on
+        // the proportional tier.
+        val estimated = cue.copy(
+            words = listOf(
+                com.antivocale.app.transcription.TimedWord(0, 1000),
+                com.antivocale.app.transcription.TimedWord(1000, 2000),
+                com.antivocale.app.transcription.TimedWord(2000, 3000),
+                com.antivocale.app.transcription.TimedWord(3000, 4000),
+            ),
+            wordsEstimated = true,
+        )
+        val outcome = SpeakerResplit.resplit(estimated, emptyList(), straddle)
+        assertEquals(SpeakerResplit.Tier.SILENCE_GAP, outcome.tier)
+        assertTrue(outcome.cues.all { it.words.isEmpty() })
+    }
+
+    @Test
+    fun `a count-mismatched measured prefill falls to the proportional tier`() {
+        // The collapse-drift shape: the cue text lost a word after the words
+        // were persisted, so the counts no longer index-align and the size
+        // gate refuses the measured tier (the same count check the token
+        // derivation enforces). The straddle degrades to proportional
+        // timing: wordless halves, never a split on misaligned words.
+        val drifted = cue.copy(
+            text = "alpha beta gamma",
+            words = listOf(
+                com.antivocale.app.transcription.TimedWord(0, 800),
+                com.antivocale.app.transcription.TimedWord(1000, 1800),
+                com.antivocale.app.transcription.TimedWord(2000, 2800),
+                com.antivocale.app.transcription.TimedWord(3000, 4000),
+            ),
+        )
+        val outcome = SpeakerResplit.resplit(drifted, emptyList(), straddle)
+        assertEquals(SpeakerResplit.Tier.SILENCE_GAP, outcome.tier)
+        assertEquals(2, outcome.cues.size)
+        assertTrue(outcome.cues.all { it.words.isEmpty() })
+    }
+
+    @Test
+    fun `sparse measured words degrade to the mixed label without trying proportional`() {
+        // All four words sit in the first 600ms: every measured split leaves
+        // a half under the 400ms floor, so the measured tier fails its
+        // viability gate and the chain must stop at the honest mix, NOT
+        // retry with proportional timing: an even spread over 0..2000ms
+        // WOULD split at the 1000ms boundary (the word-2 gap), so MIXED
+        // here proves the measured spans were tried and rejected, the same
+        // no-fallthrough the token path pins.
+        val sparse = TimedSegment(
+            startMs = 0, endMs = 2000,
+            text = "alpha beta gamma delta",
+            words = listOf(
+                com.antivocale.app.transcription.TimedWord(0, 150),
+                com.antivocale.app.transcription.TimedWord(150, 300),
+                com.antivocale.app.transcription.TimedWord(300, 450),
+                com.antivocale.app.transcription.TimedWord(450, 600),
+            ),
+        )
+        val lateStraddle = listOf(
+            DiarizedSegment(0f, 1.0f, 0, 0.9f),
+            DiarizedSegment(1.0f, 2.0f, 1, 0.9f),
+        )
+        val outcome = SpeakerResplit.resplit(sparse, emptyList(), lateStraddle)
+        assertEquals(SpeakerResplit.Tier.MIXED_LABEL, outcome.tier)
+        assertTrue(outcome.cues.single().mixedSpeakers)
+    }
+
+    @Test
+    fun `touching second-voice pieces across a window seam pass the straddle gate`() {
+        // Review (TASK-1117): one 400ms interjection can arrive as two
+        // touching 200ms pieces when a diarizer window boundary cuts it.
+        // Merged first, the gate measures the interjection (above the
+        // floor), not the seam (each piece under it): the straddle splits
+        // instead of reading as jitter.
+        val seam = listOf(
+            DiarizedSegment(0f, 0.5f, 0, 0.9f),
+            DiarizedSegment(0.5f, 0.7f, 1, 0.9f),
+            DiarizedSegment(0.7f, 0.9f, 1, 0.9f),
+            DiarizedSegment(0.9f, 1.0f, 0, 0.9f),
+        )
+        val short = TimedSegment(0, 1000, "alpha beta", speaker = 0)
+        val tokens = listOf(
+            TimedToken("▁alpha", 0, 400),
+            TimedToken("▁beta", 450, 1000),
+        )
+        val outcome = SpeakerResplit.resplit(short, tokens, seam)
+        assertEquals(SpeakerResplit.Tier.WORD_BOUNDARY, outcome.tier)
+        assertEquals(listOf("alpha", "beta"), outcome.cues.map { it.text })
+        assertEquals(0, outcome.cues[0].speaker)
+        assertEquals(1, outcome.cues[1].speaker)
+    }
+
+    @Test
+    fun `a minority opening and closing the cue stays whole and mixed`() {
+        // Review (TASK-1117): the second voice brackets the cue (opens and
+        // closes it) while the majority holds the middle; every split half
+        // re-votes to the majority, so the split separates nothing and the
+        // honest mix ships the whole text under the flag.
+        val bracket = listOf(
+            DiarizedSegment(0f, 0.35f, 1, 0.9f),
+            DiarizedSegment(0.35f, 3.65f, 0, 0.9f),
+            DiarizedSegment(3.65f, 4.0f, 1, 0.9f),
+        )
+        val outcome = SpeakerResplit.resplit(cue, fourWordTokens(), bracket)
+        assertEquals(SpeakerResplit.Tier.MIXED_LABEL, outcome.tier)
+        val whole = outcome.cues.single()
+        assertEquals("alpha beta gamma delta", whole.text)
+        assertTrue(whole.mixedSpeakers)
+        assertNull(whole.speaker)
+    }
+
+    @Test
+    fun `an opening voice split by a window seam ends at the real turnover`() {
+        val measured = cue.copy(words = listOf(
+            com.antivocale.app.transcription.TimedWord(0, 600),
+            com.antivocale.app.transcription.TimedWord(900, 1400),
+            com.antivocale.app.transcription.TimedWord(1700, 2400),
+            com.antivocale.app.transcription.TimedWord(2600, 4000),
+        ))
+        val result = SpeakerResplit.resplit(measured, emptyList(), listOf(
+            DiarizedSegment(0f, 0.8f, 0, null),
+            DiarizedSegment(0.8f, 1.6f, 0, null),
+            DiarizedSegment(1.6f, 4f, 1, null),
+        ))
+        assertEquals(2, result.cues.size)
+        assertEquals(1550L, result.cues.first().endMs)
     }
 }

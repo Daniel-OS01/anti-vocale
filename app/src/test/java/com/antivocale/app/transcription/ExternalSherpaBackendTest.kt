@@ -1,5 +1,6 @@
 package com.antivocale.app.transcription
 
+import com.antivocale.app.audio.AudioDurationPolicy
 import com.antivocale.app.data.ExternalModelRecord
 import com.antivocale.app.data.ExternalModelSource
 import com.antivocale.app.data.ModelFamily
@@ -105,12 +106,10 @@ class ExternalSherpaBackendTest {
 
 
     @Test
-    fun `whisper family reports 29s chunking others report single-pass (TASK-402, TASK-718)`() {
+    fun `external families provide bounded chunks and Canary still requires aligned cuts`() {
         // sherpa's whisper DecodeStream caps a single decode at 30s; the backend
         // must chunk external whisper imports exactly like the built-in one. The
-        // getter derives from the family stored at initialize time; this test
-        // pins the family matrix through the seam, the initialize wiring is
-        // device-verified (both set sites sit next to configuredId).
+        // getter derives from the record used by both initialization paths.
         val dir = tmp.newFolder("fam")
         dir.resolve(SherpaBackend.CANONICAL_ENCODER).writeText("x")
         dir.resolve(SherpaBackend.CANONICAL_TOKENS).writeText("x")
@@ -119,19 +118,16 @@ class ExternalSherpaBackendTest {
         // pre-configure state: single-pass (no family yet)
         assertNull(backend.maxChunkDurationSeconds)
 
-        // whisper record configures the family -> 30
         backend.configureForTest(record(dir, ModelFamily.WHISPER, ""))
         assertEquals(29, backend.maxChunkDurationSeconds) // TASK-718: under the 29.5s decode cap
 
-        // transducer -> null (any length in one pass)
         backend.configureForTest(record(dir, ModelFamily.TRANSDUCER, "nemo_transducer"))
-        assertNull(backend.maxChunkDurationSeconds)
+        assertEquals(60, backend.maxChunkDurationSeconds)
 
-        // ctc and sensevoice -> null
         backend.configureForTest(record(dir, ModelFamily.CTC, "nemo_ctc"))
-        assertNull(backend.maxChunkDurationSeconds)
+        assertEquals(30, backend.maxChunkDurationSeconds)
         backend.configureForTest(record(dir, ModelFamily.SENSE_VOICE, ""))
-        assertNull(backend.maxChunkDurationSeconds)
+        assertEquals(30, backend.maxChunkDurationSeconds)
 
         // canary (TASK-408) -> 10: past ~10s the decode is superlinear and
         // degenerate, and it alone also demands VAD-aligned cuts.
@@ -143,6 +139,17 @@ class ExternalSherpaBackendTest {
         assertFalse(backend.requiresVadAlignedChunking)
     }
 
+
+    @Test
+    fun `streaming Zipformer can bypass the whole-file heap ceiling for 13m40 audio`() {
+        backend.configureForTest(record(tmp.newFolder(), ModelFamily.TRANSDUCER, "").copy(streaming = true))
+        val ceiling = AudioDurationPolicy.ceilingSeconds(
+            AudioDurationPolicy.DecodePath.WHOLE_FILE_PCM, 2L shl 30, 256L shl 20)
+        assertEquals(11L, ceiling / 60)
+        assertFalse(backend.requiresVadAlignedChunking)
+        assertTrue(AudioDurationPolicy.shouldFallBackToStreaming(820.0, ceiling))
+        assertEquals(30, AudioDurationPolicy.streamingChunkSeconds(false, backend.maxChunkDurationSeconds))
+    }
 
     @Test
     fun `text lowercase option transforms the result boundary only when enabled (TASK-719)`() {

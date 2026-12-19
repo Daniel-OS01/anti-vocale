@@ -38,6 +38,7 @@ import com.antivocale.app.data.VoiceNoteDuplicateGuard
 import com.antivocale.app.data.TranscriptionCalibrator
 import com.antivocale.app.data.TranscriptionProfile
 import com.antivocale.app.data.catalog.BundledCatalog
+import com.antivocale.app.data.download.CatalogModelValidator
 import com.antivocale.app.service.AudioRequestIntent
 import com.antivocale.app.service.BulkRedoReport
 import com.antivocale.app.service.HistoryBulkRedo
@@ -1569,6 +1570,38 @@ class LogsViewModel @Inject constructor(
         backendRegistry.resolveDisplayName(context, preferencesManager, backendId)
             .ifBlank { backendId }
 
+    /** Only the local, configured Whisper variant. Never select a remote backend or fetch a model. */
+    suspend fun multilingualRetryLabel(row: LogEntry, context: Context): String? = withContext(Dispatchers.IO) {
+        val id = BuiltInBackendIds.WHISPER
+        if (transcriptionBackendManager.getAvailableBackends().none { it.id == id && it.supportsAudio }) {
+            return@withContext null
+        }
+        val path = preferencesManager.sherpaModelPath(id).first()?.takeIf { it.isNotBlank() }
+            ?: return@withContext null
+        val dir = File(path)
+        val entry = BundledCatalog.byId(id) ?: return@withContext null
+        val variant = entry.variants.firstOrNull { it.dirName == dir.name } ?: return@withContext null
+        if (!entry.languagesFor(variant).containsAll(listOf("he", "ru", "en")) ||
+            !CatalogModelValidator.isValidModelDir(dir, variant.files.map { it.name }) ||
+            row.filePath?.let { File(it).isFile } != true
+        ) return@withContext null
+        // Use the same saved path that passed validation even if preferences change mid-read.
+        variantAwareDisplayName(context, backendRegistry.byBackendId(id), path).takeIf { it.isNotBlank() }
+    }
+
+    fun retryMultilingual(row: LogEntry, expectedModel: String, context: Context) {
+        viewModelScope.launch {
+            if (multilingualRetryLabel(row, context) != expectedModel) {
+                reportHistoryError(context.getString(R.string.error_model_unavailable))
+                return@launch
+            }
+            reTranscribe(
+                row, BuiltInBackendIds.WHISPER, context, TranscriptionLanguagePolicy.PREF_AUTO,
+                expectedRetryModel = expectedModel,
+            )
+        }
+    }
+
     fun reTranscribeWithBackend(
         originalEntry: LogEntry,
         backendId: String,
@@ -1606,7 +1639,8 @@ class LogsViewModel @Inject constructor(
         backendId: String,
         context: android.content.Context,
         /** TASK-546 AC3: request-scoped language; absent on the backend retranscribe. */
-        languageOverride: String? = null
+        languageOverride: String? = null,
+        expectedRetryModel: String? = null,
     ) {
         val filePath = originalEntry.filePath ?: return
         if (!File(filePath).exists()) {
@@ -1627,7 +1661,19 @@ class LogsViewModel @Inject constructor(
             watchedFolders.value ?: scheduledFolderStore.folders(),
         )
         longAudioGate(backendId, filePath, appContext, proceed = {
-            dispatchTranscription(originalEntry, origin, backendId, filePath, appContext, languageOverride)
+            fun dispatch() = dispatchTranscription(originalEntry, origin, backendId, filePath, appContext, languageOverride)
+            if (expectedRetryModel == null) {
+                dispatch()
+            } else {
+                // Confirmation can be delayed while the user changes the saved Whisper variant.
+                viewModelScope.launch {
+                    if (multilingualRetryLabel(originalEntry, appContext) == expectedRetryModel) {
+                        dispatch()
+                    } else {
+                        reportHistoryError(context.getString(R.string.error_model_unavailable))
+                    }
+                }
+            }
         })
     }
 

@@ -1,0 +1,6 @@
+<resources>
+    <string name="automation_pause">Приостановить автоматизацию · вручную можно продолжать</string>
+    <string name="automation_resume">Автоматизация приостановлена · Возобновить</string>
+    <string name="history_retry_multilingual">Повторить с %1$s · Автоопределение языка</string>
+    <string name="automation_paused_error">Автоматизация приостановлена. Возобновите её в настройках.</string>
+</resources>

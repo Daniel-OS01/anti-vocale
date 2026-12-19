@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.antivocale.app.R
+import com.antivocale.app.data.PreferencesManager
 import com.antivocale.app.data.TranscriptionProfile
 import com.antivocale.app.ui.AppNavigation
 import com.antivocale.app.ui.components.SectionCard
@@ -45,6 +46,7 @@ fun LanguageModelsSettingsScreen(
     onOpenModels: () -> Unit,
     onBack: () -> Unit,
 ) {
+    val preferred by viewModel.preferredLanguages.collectAsStateWithLifecycle()
     val rows by viewModel.languageModelRows.collectAsStateWithLifecycle()
     val codes by viewModel.ruleLanguageCodes.collectAsStateWithLifecycle()
 
@@ -55,6 +57,44 @@ fun LanguageModelsSettingsScreen(
         onScrollConsumed = onScrollConsumed,
         bodySpacing = Arrangement.spacedBy(12.dp),
     ) { _ ->
+        SectionCard(
+            icon = Icons.Default.Translate,
+            title = stringResource(R.string.preferred_speech_languages),
+            description = stringResource(R.string.preferred_speech_explainer),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                preferred.forEachIndexed { index, code ->
+                    Text(
+                        text = stringResource(R.string.preferred_speech_rank, index + 1, LanguageNames.nativeLanguageName(code)),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    TextButton(onClick = {
+                        viewModel.savePreferredLanguages(listOf(code) + (preferred - code), usePrimary = true)
+                    }) { Text(stringResource(R.string.preferred_speech_use)) }
+                    if (preferred.size > 1) {
+                        TextButton(onClick = { viewModel.savePreferredLanguages(preferred - code) }) {
+                            Text(stringResource(R.string.language_models_remove))
+                        }
+                    }
+                }
+                val addable = codes.filterNot { it in preferred || it == TranscriptionProfile.LANGUAGE_AUTO }
+                if (addable.isNotEmpty()) {
+                    val addLabel = stringResource(R.string.preferred_speech_add)
+                    SettingsDropdown(
+                        currentValue = "",
+                        options = addable,
+                        currentValueDisplay = addLabel,
+                        optionDisplay = { LanguageNames.nativeLanguageName(it) },
+                        onOptionSelected = { viewModel.savePreferredLanguages(preferred + it) },
+                        label = addLabel,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                TextButton(onClick = {
+                    viewModel.savePreferredLanguages(PreferencesManager.DEFAULT_PREFERRED_LANGUAGES, usePrimary = true)
+                }) { Text(stringResource(R.string.preferred_speech_reset)) }
+            }
+        }
         Text(
             text = stringResource(R.string.language_models_explainer),
             style = MaterialTheme.typography.bodyMedium,

@@ -1145,6 +1145,7 @@
     <string name="history_group_folder_sync">Folder sync</string>
     <string name="history_group_imported">Imported files</string>
     <string name="history_group_shared">Shared files</string>
+    <string name="history_group_unidentified">Unidentified messages</string>
     <string name="history_group_automation">Automation</string>
 
     <!-- Re-transcribe -->

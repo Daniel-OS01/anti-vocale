@@ -85,6 +85,7 @@ object BackupSettingsKeys {
         "transcript_export_format",
         "transcription_backend",
         "transcription_language",
+        "preferred_languages",
         // The per-source voice-note model pins (blank = active model). A
         // pin naming a model the restoring install lacks is not loadable
         // there and degrades to the active model.

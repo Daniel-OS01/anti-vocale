@@ -19,6 +19,7 @@ import com.antivocale.app.transcription.diarization.DiarizationModels
 import com.antivocale.app.transcription.diarization.SpeakerDiarizer
 import com.antivocale.app.transcription.diarization.SpeakerEmbeddings
 import com.antivocale.app.transcription.diarization.SpeakerResplit
+import com.antivocale.app.transcription.diarization.VadSpeakerTimeline
 import com.antivocale.app.transcription.diarization.SpeakerIdentityStore
 import com.antivocale.app.transcription.diarization.SpeakerLabeler
 import com.antivocale.app.transcription.diarization.SpeakerNamer
@@ -84,6 +85,17 @@ class TranscriptionOrchestrator @Inject constructor(
     private val speakerIdentityStore: SpeakerIdentityStore,
     private val blankDecodeSpeechProbe: BlankDecodeSpeechProbe,
 ) {
+    private suspend fun globalLanguage(backendId: String): String =
+        preferencesManager.preferredLanguageFor {
+            if (backendId.startsWith(ExternalModelRecord.BACKEND_ID_PREFIX)) {
+                externalModelStore.byId(backendId.removePrefix(ExternalModelRecord.BACKEND_ID_PREFIX))
+                    ?.let { TranscriptionLanguagePolicy.offeredLanguagesForExternal(it) }.orEmpty()
+            } else {
+                val path = backendRegistry.byBackendId(backendId)?.modelPathFlow?.invoke(preferencesManager)?.first()
+                TranscriptionLanguagePolicy.offeredLanguages(path, BundledCatalog.byId(backendId))
+            }
+        }
+
     companion object {
         private const val TAG = "TranscriptionOrchestrator"
         /**
@@ -488,9 +500,13 @@ class TranscriptionOrchestrator @Inject constructor(
             // mid-run semantics after a Settings flip during phase 1).
             // TASK-909/904: a successful sibling switch is stamped on the
             // request's row (the History note renders from this flag).
+            var siblingPin: String? = null
             val loadResult = ensureBackendLoaded(
                 context, refineBackendOverride ?: backendOverride, languageOverride,
-                onSiblingSwitch = { runCatching { logDao.setSwitchedToSibling(taskId) } })
+                onSiblingSwitch = { configured ->
+                    siblingPin = configured.ifBlank { TranscriptionLanguagePolicy.PREF_AUTO }
+                    runCatching { logDao.setSwitchedToSibling(taskId) }
+                })
             // GH #45 / TASK-734/TASK-463: the credit writes AFTER the load's
             // path resolution (which persists the corrected variant path) and
             // BEFORE the decode: the failure row and the F4 arm keep the
@@ -508,7 +524,7 @@ class TranscriptionOrchestrator @Inject constructor(
             // time (a minute later on a long run) would pin the row with a
             // Settings change made mid-run that the decode never used (the
             // TASK-545 misattribution class).
-            val runLanguagePin = resolvedLanguagePin(context, phase2BackendId, languageOverride)
+            val runLanguagePin = siblingPin ?: resolvedLanguagePin(context, phase2BackendId, languageOverride)
             // Design F4: the accurate model failed to load but a complete
             // first pass exists. recoverFirstPass below routes it through the
             // SAME funnel as F5 (punctuation and summary included), so both
@@ -546,6 +562,7 @@ class TranscriptionOrchestrator @Inject constructor(
             // working set). The fast first pass passes no collector.
             var diarizationChunks: List<FloatArray>? = null
             var diarizationSampleRate = 16000
+            var vadTimeline: VadSpeakerTimeline? = null
             val collectSpeakers = runCatching {
                 preferencesManager.speakerLabelsEnabled.first()
             }.getOrDefault(false)
@@ -572,7 +589,8 @@ class TranscriptionOrchestrator @Inject constructor(
                         // arm too (its language is a request field).
                         languageOverride = languageOverride,
                         collectSamples = if (collectSpeakers) {
-                            { chunks, rate ->
+                            { chunks, rate, timeline ->
+                                vadTimeline = timeline
                                 diarizationChunks = chunks
                                 diarizationSampleRate = rate
                             }
@@ -695,7 +713,7 @@ class TranscriptionOrchestrator @Inject constructor(
                     // model download) is a silent stretch. TASK-699 stage 2:
                     // the run-level span covers it.
                     applySpeakerLabels(
-                        context, delivered, diarizationChunks!!, diarizationSampleRate, listener)
+                        context, delivered, diarizationChunks!!, diarizationSampleRate, listener, vadTimeline)
                         // The concatenated copy must not outlive the pass.
                         .also { diarizationChunks = null }
                 } else {
@@ -1655,7 +1673,7 @@ class TranscriptionOrchestrator @Inject constructor(
         /** TASK-909/904: invoked when the load healed onto a sibling
          *  variant and the retry SUCCEEDED (the switch is then stamped on
          *  the request's row). */
-        onSiblingSwitch: (suspend () -> Unit)? = null,
+        onSiblingSwitch: (suspend (String) -> Unit)? = null,
     ): Result<Unit> {
         val hasBackend = backendManager.hasActiveBackend()
         val activeBackend = backendManager.getActiveBackend()
@@ -1787,7 +1805,7 @@ class TranscriptionOrchestrator @Inject constructor(
         // blank answer means "this backend does not track its language"
         // (test doubles, non-sherpa engines) and stays warm.
         val resident = activeBackend?.getConfiguredLanguage()?.takeIf { it.isNotEmpty() } ?: return false
-        val preference = languageOverride ?: preferencesManager.transcriptionLanguage.first()
+        val preference = languageOverride ?: globalLanguage(preferredBackendId)
         val phoneLanguage = com.antivocale.app.util.LocaleManager.phoneLanguage(context)
         val expected = when {
             // TASK-462: externals resolve through the same policy's external
@@ -1857,7 +1875,7 @@ class TranscriptionOrchestrator @Inject constructor(
             backendRegistry.byBackendId(BuiltInBackendIds.WHISTLE)
                 ?.saveModelPath?.invoke(preferencesManager, resolvedDir)
         }
-        val languagePref = languageOverride ?: preferencesManager.transcriptionLanguage.first()
+        val languagePref = languageOverride ?: globalLanguage(BuiltInBackendIds.WHISTLE)
         val language = TranscriptionLanguagePolicy.resolveForEntry(
             phoneLanguage = com.antivocale.app.util.LocaleManager.phoneLanguage(context),
             preference = languagePref,
@@ -1917,7 +1935,7 @@ class TranscriptionOrchestrator @Inject constructor(
         /** TASK-546 AC3: request-scoped language override; null reads the preference. */
         languageOverride: String?,
         /** TASK-909/904: sibling-switch stamp (see ensureBackendLoaded). */
-        onSiblingSwitch: (suspend () -> Unit)? = null,
+        onSiblingSwitch: (suspend (String) -> Unit)? = null,
     ): Result<Unit> {
         val entry = BundledCatalog.byId(descriptor.backendId)
             ?: return Result.failure(TranscriptionException.NotInitialized())
@@ -1939,18 +1957,17 @@ class TranscriptionOrchestrator @Inject constructor(
         // Single-language variants (Distil-IT) are forced later in SherpaBackend, which
         // keeps winning over this resolution. TASK-546 AC3: a per-request override
         // speaks the same vocabulary and replaces the read, never the stored value.
-        val languagePref = languageOverride ?: preferencesManager.transcriptionLanguage.first()
-        val language = TranscriptionLanguagePolicy.resolveForEntry(
-            // TASK-547: the phone-locale pin needs the DEVICE locale (the
-            // system one, not the app locale); LocaleManager owns that read.
+        suspend fun languageFor(path: String) = TranscriptionLanguagePolicy.resolveForEntry(
             phoneLanguage = com.antivocale.app.util.LocaleManager.phoneLanguage(context),
             entry = entry,
-            preference = languagePref,
+            preference = languageOverride ?: preferencesManager.preferredLanguageFor {
+                TranscriptionLanguagePolicy.offeredLanguages(path, entry)
+            },
         )
         val label = entry.resourceTitlePair()
             ?.let { (resId, args) -> context.placeholderAwareString(resId, args) }
             ?: (entry.display as? CatalogDisplay.Literal)?.text.orEmpty()
-        suspend fun loadOn(path: String): Result<Unit> = configureSherpaBackend(
+        suspend fun loadOn(path: String, language: String): Result<Unit> = configureSherpaBackend(
             backendId = descriptor.backendId,
             modelPath = path,
             label = label,
@@ -1958,7 +1975,7 @@ class TranscriptionOrchestrator @Inject constructor(
             context = context,
             modelType = entry.modelType,
         )
-        val load = loadOn(resolvedPath)
+        val load = loadOn(resolvedPath, languageFor(resolvedPath))
         // TASK-660 layer 2: the self-heal. Only the typed corruption verdict
         // deletes anything; a generic load failure (OOM, NNAPI, wedge, missing
         // metadata) must leave the model dir on disk. TASK-885: a typed
@@ -1981,7 +1998,8 @@ class TranscriptionOrchestrator @Inject constructor(
                 // model now exists. On retry success the request completes
                 // with no error row at all (the switch was transparent).
                 is HealOutcome.Sibling -> {
-                    val retry = loadOn(heal.path)
+                    val retryLanguage = languageFor(heal.path)
+                    val retry = loadOn(heal.path, retryLanguage)
                     val retryFailure = retry.exceptionOrNull()
                     if (retryFailure != null) {
                         // Bounded: NO nested heal here. The saved path (the
@@ -2004,7 +2022,7 @@ class TranscriptionOrchestrator @Inject constructor(
                     }
                     // TASK-909/904: stamp the switch on the row (the note
                     // renders on the success History entry).
-                    onSiblingSwitch?.invoke()
+                    onSiblingSwitch?.invoke(retryLanguage)
                     return retry
                 }
                 HealOutcome.NoSibling -> return load
@@ -2223,6 +2241,7 @@ class TranscriptionOrchestrator @Inject constructor(
         chunks: List<FloatArray>,
         sampleRate: Int,
         listener: TranscriptionListener,
+        vadTimeline: VadSpeakerTimeline?,
     ): Result<TranscriptionResult> {
         val transcription = result.getOrNull() ?: return result
         if (transcription.segments.isEmpty()) return result
@@ -2240,8 +2259,8 @@ class TranscriptionOrchestrator @Inject constructor(
             // The preprocessor's own merge keeps this copy's memory-peak
             // contract pinned with its tests (code review F8); the list is
             // dead after the merge, so its destructive clear is fine.
-            val samples = audioPreprocessor.mergeAndResample(
-                chunks.toMutableList(), sampleRate).first
+            val (samples, decodedRate) = audioPreprocessor.mergeAndResample(
+                chunks.toMutableList(), sampleRate)
             val diarizer = SpeakerDiarizer.create(
                 segmentationModel = DiarizationModels.segmentationFile(context),
                 embeddingModel = DiarizationModels.embeddingFile(context),
@@ -2253,7 +2272,10 @@ class TranscriptionOrchestrator @Inject constructor(
             var resplitSummaryOut: String? = null
             var outcomes: List<SpeakerResplit.Outcome> = emptyList()
             try {
-                val segments = diarizer.diarize(samples, sampleRate)
+                // Only cue voting uses original-file time. Voice matching indexes
+                // the retained speech buffer and must keep its local offsets.
+                val speech = diarizer.diarize(samples, decodedRate)
+                val segments = vadTimeline?.restore(speech) ?: speech
                 val labels = SpeakerLabeler.label(transcription.segments, segments)
                 // TASK-678 (GH #83): a cue straddling two voices is re-split
                 // at the word nearest the speaker boundary (tier chain:
@@ -2270,7 +2292,7 @@ class TranscriptionOrchestrator @Inject constructor(
                     tierCounts.entries.joinToString(",") { (tier, count) ->
                         "${tier.name.lowercase()}=$count"
                     }
-                segmentsOut = segments
+                segmentsOut = speech
                 // Labels only here: naming waits until the diarizer session
                 // is RELEASED (review R2: the extractor loads its own titanet;
                 // running both native sessions at once doubled the ~40MB
@@ -2282,7 +2304,7 @@ class TranscriptionOrchestrator @Inject constructor(
             // AFTER the diarizer's release; every failure inside degrades to
             // the generic SPEAKER N labels, never a dropped or misnamed result.
             val segments = segmentsOut ?: return@runCatching result
-            val names = speakerClusterNames(context, segments, samples, sampleRate, threads)
+            val names = speakerClusterNames(context, segments, samples, decodedRate, threads)
             // TASK-678 review: map the RESPLIT segments (outcomes carry the
             // labeled/re-split cues; mapping the original result discarded
             // them and every label with them).
@@ -2736,7 +2758,7 @@ class TranscriptionOrchestrator @Inject constructor(
         // "" mean detection (the family defaults apply unchanged).
         val resolvedLanguage = TranscriptionLanguagePolicy.externalOverride(
             record,
-            preference = languageOverride ?: preferencesManager.transcriptionLanguage.first(),
+            preference = languageOverride ?: globalLanguage(backendId),
             // Review: the SAME phone-language read the residency check uses,
             // so a PREF_PHONE pin resolves identically at load and at the
             // warmth check (a "" here vs "it" there reloaded every request).
@@ -2797,10 +2819,8 @@ class TranscriptionOrchestrator @Inject constructor(
          *  text already on the row (design D6: the text never regresses). */
         emitInterim: Boolean = true,
         /** GH #83: when non-null, invoked once with the preprocessed chunks
-         *  and their sample rate (contiguous-timeline runs only) for the
-         *  speaker-labeling pass. Streaming and VAD-segmented runs never
-         *  invoke it and the pass is skipped for them. */
-        collectSamples: ((List<FloatArray>, Int) -> Unit)? = null,
+         *  and their sample rate. VAD runs also carry the time mapping. */
+        collectSamples: ((List<FloatArray>, Int, VadSpeakerTimeline?) -> Unit)? = null,
         /** TASK-681: request-scoped language override, forwarded to the
          *  LAN-offload arm (its language is a request field, not engine
          *  config; local backends keep resolving it at load time). */
@@ -2816,9 +2836,10 @@ class TranscriptionOrchestrator @Inject constructor(
         // wiring bug was the recurrence proof).
         var sampleTimeline: List<FloatArray>? = null
         var sampleTimelineRate = 16000
+        var vadMapping: VadSpeakerTimeline? = null
 
         fun fireCollector() {
-            sampleTimeline?.let { collectSamples?.invoke(it, sampleTimelineRate) }
+            sampleTimeline?.let { collectSamples?.invoke(it, sampleTimelineRate, vadMapping) }
         }
 
 
@@ -3050,15 +3071,21 @@ class TranscriptionOrchestrator @Inject constructor(
             return Result.failure(IllegalStateException("Audio preprocessing failed: ${e.message}"))
         }
 
-        // GH #83: hand the caller the preprocessed chunks while they are all
-        // in hand, only when NO VAD preprocessing ran: VAD-segmented runs
-        // carry gap-stripped cues on the original timeline, and even the
-        // single-speech-span arm offsets cues by originMs while the
-        // concatenation starts at the speech onset (code review F3); the
-        // offset mapping is a tracked follow-up, not a v1 guess.
-        if (!vadEnabled) {
-            sampleTimeline = preprocessingResult.chunks
-            sampleTimelineRate = preprocessingResult.sampleRate
+        // The whole-file path already passed the PCM budget. Reuse its
+        // samples and VAD anchors, without decoding or buffering silence again.
+        if (collectSamples != null) {
+            if (effectiveVad) {
+                vadMapping = VadSpeakerTimeline.create(
+                    preprocessingResult.chunks, preprocessingResult.sampleRate,
+                    preprocessingResult.chunkRangesMs, preprocessingResult.chunkAnchorsMs,
+                )
+            }
+            if (!effectiveVad || vadMapping != null) {
+                sampleTimeline = preprocessingResult.chunks
+                sampleTimelineRate = preprocessingResult.sampleRate
+            } else {
+                Log.i(TAG, "Speaker labels skipped: missing or inconsistent VAD ranges")
+            }
         }
 
         val chunkCount = preprocessingResult.chunkCount
@@ -4657,7 +4684,7 @@ class TranscriptionOrchestrator @Inject constructor(
         languageOverride: String?,
     ): String {
         if (backendIgnoresLanguage(backendId)) return TranscriptionLanguagePolicy.PREF_AUTO
-        val pref = languageOverride ?: preferencesManager.transcriptionLanguage.first()
+        val pref = languageOverride ?: globalLanguage(backendId)
         return when {
             pref.isBlank() || pref == TranscriptionLanguagePolicy.PREF_SYSTEM -> TranscriptionLanguagePolicy.PREF_AUTO
             pref == TranscriptionLanguagePolicy.PREF_PHONE ->

@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">Automatisierung pausieren · Manuelle Aufträge bleiben verfügbar</string>
+    <string name="automation_resume">Automatisierung pausiert · Fortsetzen</string>
+    <string name="history_retry_multilingual">Mit %1$s erneut versuchen · Sprache automatisch erkennen</string>
+    <string name="automation_paused_error">Die Automatisierung ist pausiert. Setzen Sie sie in den Einstellungen fort.</string>
+    <string name="history_hebrew_only">Dieses Modell unterstützt nur Hebräisch.</string>
+    <string name="history_duration_limit">Mit dieser Methode lassen sich bis zu %1$d Minuten verarbeiten. Wählen Sie ein Modell, das Audio abschnittsweise verarbeitet, oder teilen Sie die Aufnahme auf.</string>
+    <string name="history_no_text">Es wurde kein Text erzeugt. Prüfen Sie, ob die Sprache hörbar ist, und versuchen Sie es erneut mit einem Modell, das die gesprochene Sprache unterstützt.</string>
+    <string name="preferred_speech_languages">Bevorzugte Sprachen für die Spracherkennung</string>
+    <string name="preferred_speech_explainer">Die erste Sprache wird fest eingestellt, wenn das Modell sie unterstützt. Andernfalls entscheidet das Modell. Die übrigen Sprachen stehen bei der manuellen Auswahl ganz oben. Die automatische Erkennung ist uneingeschränkt. Wenn Sie eine Hauptsprache festlegen oder die Liste zurücksetzen, wird die globale Auswahl ersetzt. Regeln für Absender und Ordner bleiben erhalten.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">Als Hauptsprache verwenden</string>
+    <string name="preferred_speech_add">Bevorzugte Sprache hinzufügen</string>
+    <string name="preferred_speech_reset">Auf Hebräisch, Russisch und Englisch zurücksetzen</string>
+</resources>

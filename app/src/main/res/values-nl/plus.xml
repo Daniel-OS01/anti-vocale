@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">Automatisering pauzeren · Handmatige taken blijven beschikbaar</string>
+    <string name="automation_resume">Automatisering gepauzeerd · Hervatten</string>
+    <string name="history_retry_multilingual">Opnieuw proberen met %1$s · Taal automatisch detecteren</string>
+    <string name="automation_paused_error">De automatisering is gepauzeerd. Hervat deze in Instellingen.</string>
+    <string name="history_hebrew_only">Dit model ondersteunt alleen Hebreeuws.</string>
+    <string name="history_duration_limit">Deze methode kan maximaal %1$d minuten audio verwerken. Probeer een model dat audio in delen verwerkt of splits de opname op.</string>
+    <string name="history_no_text">Er is geen tekst gegenereerd. Controleer of de spraak hoorbaar is en probeer het opnieuw met een model dat de gesproken taal ondersteunt.</string>
+    <string name="preferred_speech_languages">Voorkeurstalen voor spraakherkenning</string>
+    <string name="preferred_speech_explainer">De eerste taal wordt vast ingesteld als het model die ondersteunt. Anders kiest het model de taal. De overige talen staan bovenaan bij handmatige selectie. Automatische detectie is onbeperkt. Als je een hoofdtaal kiest of de lijst terugzet, vervang je de algemene taalkeuze. Regels voor afzenders en mappen blijven behouden.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">Als hoofdtaal gebruiken</string>
+    <string name="preferred_speech_add">Voorkeurstaal toevoegen</string>
+    <string name="preferred_speech_reset">Terugzetten naar Hebreeuws, Russisch en Engels</string>
+</resources>

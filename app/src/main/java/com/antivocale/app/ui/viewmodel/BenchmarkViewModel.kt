@@ -12,6 +12,7 @@ import com.antivocale.app.transcription.BackendConfig
 import com.antivocale.app.transcription.InferenceProvider
 import com.antivocale.app.transcription.TranscriptionBackendManager
 import com.antivocale.app.transcription.TranscriptionLanguagePolicy
+import com.antivocale.app.transcription.preferredLanguageFor
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -82,7 +83,6 @@ class BenchmarkViewModel @Inject constructor(
             val providerPref = preferencesManager.inferenceProvider.first()
             val resolvedProvider = InferenceProvider.resolve(providerPref)
 
-            val lang = preferencesManager.transcriptionLanguage.first()
             // Same language resolution as the orchestrator's load path: the
             // benchmark must measure what transcription would actually run
             // with, and the "system" default must never reach the recognizer
@@ -107,7 +107,9 @@ class BenchmarkViewModel @Inject constructor(
                     numThreads = threadCount,
                     languageOverride = TranscriptionLanguagePolicy.externalOverride(
                         record,
-                        preference = lang,
+                        preference = preferencesManager.preferredLanguageFor {
+                            TranscriptionLanguagePolicy.offeredLanguagesForExternal(record)
+                        },
                         phoneLanguage = com.antivocale.app.util.LocaleManager.phoneLanguage(appContext),
                     ),
                     provider = resolvedProvider,
@@ -124,7 +126,9 @@ class BenchmarkViewModel @Inject constructor(
                     language = TranscriptionLanguagePolicy.resolveForEntry(
                         phoneLanguage = com.antivocale.app.util.LocaleManager.phoneLanguage(appContext),
                         entry = entry,
-                        preference = lang,
+                        preference = preferencesManager.preferredLanguageFor {
+                            TranscriptionLanguagePolicy.offeredLanguages(modelPath, entry)
+                        },
                     ),
                     provider = resolvedProvider
                 )

@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import com.antivocale.app.R
 import com.antivocale.app.data.PreferencesManager
+import com.antivocale.app.work.AutomationPause
 import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -56,11 +57,12 @@ class ModelPreloadReceiverGateTest {
     }
 
     /** Waits for the receiver's IO coroutine to emit its (at most one) reply. */
-    private fun awaitPreloadReply(timeoutMs: Long = 5000): Intent? {
+    private fun awaitPreloadReply(timeoutMs: Long = 5000, skipReplies: Int = 0): Intent? {
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
         while (System.nanoTime() < deadline) {
             val reply = shadowOf(context.applicationContext as Application).broadcastIntents
-                .lastOrNull { it.action == "com.antivocale.app.PRELOAD_RESULT" }
+                .filter { it.action == "com.antivocale.app.PRELOAD_RESULT" }
+                .getOrNull(skipReplies)
             if (reply != null) return reply
             Thread.sleep(20)
         }
@@ -73,6 +75,28 @@ class ModelPreloadReceiverGateTest {
             Intent(ModelPreloadReceiver.ACTION_PRELOAD_MODEL).apply {
                 if (silent) putExtra(ModelPreloadReceiver.EXTRA_SILENT, true)
             })
+    }
+
+    @Test
+    fun `restored pause blocks an enabled preload and resume reaches the model check`() {
+        val control = context.getSharedPreferences("automation_control", Context.MODE_PRIVATE)
+        runBlocking { appPreferences().saveExternalAutomationEnabled(true) }
+        try {
+            control.edit().putBoolean("paused", true).commit()
+            AutomationPause.initialize(context)
+            fire(silent = false)
+            val rejection = requireNotNull(awaitPreloadReply())
+            assertEquals("AUTOMATION_DISABLED", rejection.getStringExtra("status"))
+            assertEquals(context.getString(R.string.automation_paused_error), rejection.getStringExtra("message"))
+
+            control.edit().putBoolean("paused", false).commit()
+            AutomationPause.initialize(context)
+            fire(silent = false)
+            assertEquals("NO_MODEL_CONFIGURED", awaitPreloadReply(skipReplies = 1)?.getStringExtra("status"))
+        } finally {
+            control.edit().remove("paused").commit()
+            AutomationPause.initialize(context)
+        }
     }
 
     @Test

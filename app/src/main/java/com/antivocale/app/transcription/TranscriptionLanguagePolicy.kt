@@ -1,7 +1,17 @@
 package com.antivocale.app.transcription
 
 import com.antivocale.app.data.ExternalModelRecord
+import com.antivocale.app.data.PreferencesManager
 import com.antivocale.app.data.catalog.CatalogEntry
+import kotlinx.coroutines.flow.first
+
+/** Resolve the default against the model actually being configured, including
+ * benchmark targets and sibling retries. Explicit selections need no model lookup. */
+internal suspend fun PreferencesManager.preferredLanguageFor(offered: suspend () -> Set<String>): String {
+    val saved = transcriptionLanguage.first()
+    if (saved.isNotBlank() && saved != TranscriptionLanguagePolicy.PREF_SYSTEM) return saved
+    return TranscriptionLanguagePolicy.preferredPin(saved, preferredLanguages.first(), offered())
+}
 
 /**
  * R6: what [TranscriptionLanguagePolicy.support] judges a language against.
@@ -32,12 +42,9 @@ sealed interface LanguageTarget {
  * backend receives, and derives the language codes the Settings picker offers
  * for the active backend.
  *
- * The preference has two sentinels: "system" (the untouched default) and
- * "auto" (an explicit choice). TASK-457 removed the app-locale pinning the
- * "system" default used to carry (a silent pin is a translation trap on
- * wrong-language audio, GH #84), so both sentinels now mean the same:
- * model-side detection. "system" survives only as the stored default so
- * existing installs keep resolving without a preference migration.
+ * [preferredLanguageFor] resolves untouched "system" and blank defaults to
+ * the primary language when supported. Explicit "auto" stays unrestricted.
+ * The backend adapters below treat any unresolved sentinel as detection.
  * A concrete code is pinned and passes through. Single-language variants are
  * NOT resolved here: [SherpaBackend.forcedLanguage] forces them (Whisper
  * Distil-IT → "it") AFTER this mapping, so it keeps winning over anything
@@ -48,7 +55,14 @@ sealed interface LanguageTarget {
  */
 object TranscriptionLanguagePolicy {
 
-    /** Preference sentinel: the untouched default; behaves exactly like [PREF_AUTO]. */
+    /** Explicit Auto is unrestricted. A model with no primary-language support
+     * must never receive a guessed secondary pin for unknown speech. */
+    fun preferredPin(saved: String, preferred: List<String>, offered: Set<String>): String {
+        if (saved.isNotBlank() && saved != PREF_SYSTEM) return saved
+        return preferred.firstOrNull()?.takeIf { it in offered } ?: PREF_AUTO
+    }
+
+    /** Legacy sentinel for the untouched default, resolved before model setup. */
     const val PREF_SYSTEM = "system"
 
     /** Preference sentinel: explicit model-side auto-detection. */

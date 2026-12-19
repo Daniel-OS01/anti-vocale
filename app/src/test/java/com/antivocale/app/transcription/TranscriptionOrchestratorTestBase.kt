@@ -119,10 +119,10 @@ abstract class TranscriptionOrchestratorTestBase {
         // TASK-546: the success fold resolves the language pin for EVERY request
         // (text paths included), so this read is as unavoidable as modelPath above;
         // unstubbed it is a relaxed-mock Flow and first() explodes (NoSuchElementException),
-        // which the generic catch turns into Result.failure. "" = the untouched
-        // preference, which resolvedLanguagePin reports as "auto". Tests that pin
-        // a language re-stub this after baseSetUp and win.
-        every { preferencesManager.transcriptionLanguage } returns flowOf("")
+        // which the generic catch turns into Result.failure. Use explicit Auto
+        // here. The language suite exercises the untouched Hebrew-first default.
+        every { preferencesManager.transcriptionLanguage } returns flowOf(TranscriptionLanguagePolicy.PREF_AUTO)
+        every { preferencesManager.preferredLanguages } returns flowOf(PreferencesManager.DEFAULT_PREFERRED_LANGUAGES)
         // TASK-186: the early-preview read sits on the audio path next to
         // progressiveTranscription; default OFF keeps every existing test on
         // the identity behavior (an unstubbed relaxed-mock Flow explodes on

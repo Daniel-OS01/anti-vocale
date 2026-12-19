@@ -24,6 +24,22 @@ import org.junit.Test
  * support (GH #78).
  */
 class TranscriptionLanguagePolicyTest {
+    @Test
+    fun preferredPrimaryRespectsExplicitChoicesAndModelSupport() {
+        val defaults = com.antivocale.app.data.PreferencesManager.DEFAULT_PREFERRED_LANGUAGES
+        assertEquals(listOf("he", "ru", "en"), defaults)
+        val offered = setOf("ar", "en", "he", "ru")
+        val policy = TranscriptionLanguagePolicy
+        assertEquals("he", policy.preferredPin("system", defaults, offered))
+        assertEquals("he", policy.preferredPin("", defaults, offered))
+        assertEquals("ru", policy.preferredPin("system", listOf("ru", "he"), offered))
+        assertEquals("auto", policy.preferredPin("system", defaults, setOf("en", "ru")))
+        assertEquals("auto", policy.preferredPin("system", defaults, emptySet()))
+        listOf("auto", "phone", "ar", "it").forEach {
+            assertEquals(it, policy.preferredPin(it, defaults, offered))
+        }
+    }
+
 
     // ---- Offline mapping (Whisper): sentinels detect, pins pass through ----
 
@@ -133,6 +149,28 @@ class TranscriptionLanguagePolicyTest {
             languages = entryLanguages,
             variants = variants.toList(),
         )
+
+    @Test
+    fun `benchmark and sibling retry resolve the target variant independently`() = kotlinx.coroutines.test.runTest {
+        val prefs = com.antivocale.app.data.FakePreferencesManager()
+        val entry = whisperEntry(
+            variant("multilingual", listOf("he", "en", "ru")),
+            variant("limited", listOf("en", "ru")),
+        )
+        suspend fun language(path: String): String {
+            val pin = prefs.preferredLanguageFor { TranscriptionLanguagePolicy.offeredLanguages(path, entry) }
+            return TranscriptionLanguagePolicy.resolveForEntry(entry, pin)
+        }
+
+        prefs.saveTranscriptionLanguage("system")
+        assertEquals("he", language("/models/multilingual"))
+        assertEquals("", language("/models/limited"))
+        assertEquals("he", language("/models/multilingual"))
+        prefs.saveTranscriptionLanguage("ru")
+        assertEquals("ru", language("/models/limited"))
+        prefs.saveTranscriptionLanguage("auto")
+        assertEquals("", language("/models/multilingual"))
+    }
 
     @Test
     fun `whisper offers the installed variant's languages`() {

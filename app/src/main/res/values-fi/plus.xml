@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">Keskeytä automaatio · Tehtäviä voi yhä käynnistää käsin</string>
+    <string name="automation_resume">Automaatio keskeytetty · Jatka</string>
+    <string name="history_retry_multilingual">Yritä uudelleen mallilla %1$s · Tunnista kieli automaattisesti</string>
+    <string name="automation_paused_error">Automaatio on keskeytetty. Voit jatkaa sitä asetuksissa.</string>
+    <string name="history_hebrew_only">Tämä malli tukee vain hepreaa.</string>
+    <string name="history_duration_limit">Tällä menetelmällä voi käsitellä enintään %1$d minuuttia ääntä. Kokeile mallia, joka käsittelee äänen osissa, tai jaa tallenne osiin.</string>
+    <string name="history_no_text">Tekstiä ei syntynyt. Tarkista, että puhe kuuluu, ja yritä uudelleen mallilla, joka tukee puhuttua kieltä.</string>
+    <string name="preferred_speech_languages">Puheentunnistuksen ensisijaiset kielet</string>
+    <string name="preferred_speech_explainer">Ensimmäistä kieltä käytetään aina, jos malli tukee sitä. Muussa tapauksessa malli valitsee kielen. Muut kielet näkyvät luettelon alussa, kun valitset kielen käsin. Automaattista tunnistusta ei ole rajoitettu. Ensisijaisen kielen valinta tai oletusten palautus korvaa yleisen kielivalinnan. Lähettäjä- ja kansiokohtaiset säännöt säilyvät.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">Aseta ensisijaiseksi</string>
+    <string name="preferred_speech_add">Lisää ensisijainen kieli</string>
+    <string name="preferred_speech_reset">Palauta kieliksi heprea, venäjä ja englanti</string>
+</resources>

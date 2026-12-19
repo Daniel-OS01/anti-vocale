@@ -52,6 +52,7 @@ logs_clear_confirmation,Clear all history? This cannot be undone.,plain,
 logs_select_all,Select all,plain,
 logs_deselect_all,Deselect all,plain,
 logs_entries_selected,%d selected,formatted,keep verbatim: ['%d']
+logs_selection_hidden_by_search,· %d hidden by search,formatted,keep verbatim: ['%d']
 logs_no_entries_selected,No entries selected,plain,
 logs_cleared,History cleared,plain,
 logs_entry_deleted,Log entry deleted,plain,
@@ -217,6 +218,8 @@ audio_received_for_transcription,Audio received for transcription,plain,
 transcription_complete,Transcription complete,plain,
 transcription_partial_chip,Incomplete,plain,
 transcription_failed,Transcription failed,plain,
+no_speech_detected_title,No speech detected,plain,
+no_speech_detected_message,The recording seems to contain no speech,plain,
 error_model_load,The model file may be corrupt or the wrong format. Try re-downloading it from the Model tab.,plain,
 error_model_external_corrupt,The files of the imported model are corrupt. Delete it from the Models tab and import it again.,plain,
 error_model_corrupt_healed,"Some model files were corrupt, so the app removed them. Open the Models tab and download the model again.",plain,
@@ -376,36 +379,10 @@ chunk_nav_empty,No text for this chunk,plain,
 settings_section_transcription,Transcription,plain,
 settings_section_appearance,Appearance,plain,
 settings_section_advanced,System & Integrations,plain,
-settings_section_feedback,Feedback & About,plain,
-settings_feedback_send_title,Send feedback / Report a problem,plain,
-settings_feedback_send_description,Opens your mail app with the details pre-filled,plain,
-settings_feedback_translation_title,Report a wrong translation,plain,
-settings_feedback_translation_description,Tells us the app language you are using,plain,
 settings_feedback_source_title,Source code,plain,
 settings_feedback_license_title,License,plain,
 settings_feedback_license_value,Apache 2.0,plain,
 settings_feedback_version_title,Version,plain,
-settings_feedback_privacy_note,Nothing is sent without your action; your mail app sends this email.,plain,
-faq_section_title,Frequently asked questions,plain,
-faq_full_link,Read the full FAQ on GitHub,plain,
-faq_card_calls_title,Can it transcribe calls or meetings?,plain,
-faq_card_calls_body,"No. Android blocks recording the call audio of other apps, and anti-vocale only receives what you share to it. For meetings, record the audio with any recorder, then share the file.",plain,
-faq_card_models_title,Which model should I use?,plain,
-faq_card_models_body,Parakeet is the default: fast and accurate on clean voice messages. For other languages pick a model that covers yours from the Models tab; bigger models are slower on older phones.,plain,
-faq_card_queue_title,How does the queue work?,plain,
-faq_card_queue_body,Requests run one at a time in order of arrival. Share another voice note while one is processing and it waits its turn; the notification shows the queue position.,plain,
-faq_card_results_title,What do the result details mean?,plain,
-faq_card_results_body,"Each entry keeps the model used, duration, and processing time. Long-press an entry to retry, copy, delete, or report a bad result by email.",plain,
-faq_card_trouble_title,Something went wrong,plain,
-faq_card_trouble_body,"If a result never arrives, the phone maker may have frozen the app in the background: check the battery-settings advice in the error notification. A failed result keeps a report entry with everything needed to diagnose it.",plain,
-settings_feedback_address_copied,No mail app found. Address copied to clipboard: %1$s,formatted,keep verbatim: ['%1$s']
-settings_feedback_body_version,App version,plain,
-settings_feedback_body_android,Android,plain,
-settings_feedback_body_device,Device,plain,
-settings_feedback_body_locale,Language,plain,
-settings_feedback_body_model,Active model,plain,
-settings_feedback_body_your_message,Your message:,plain,
-settings_feedback_body_note,You can remove the technical details above if you prefer.,plain,
 oauth_connected,OAuth Connected,plain,
 model_loaded,Model Loaded,plain,
 model_not_loaded,Model Unloaded (Auto-loads on demand),plain,
@@ -950,6 +927,7 @@ history_group_folder,📁 %1$s,formatted,keep verbatim: ['%1$s']
 history_group_folder_sync,Folder sync,plain,
 history_group_imported,Imported files,plain,
 history_group_shared,Shared files,plain,
+history_group_unidentified,Unidentified messages,plain,
 history_group_automation,Automation,plain,
 retranscribe,Retry,plain,
 retranscribe_title,Re-transcribe with…,plain,
@@ -982,14 +960,6 @@ litertlm_import_from_url,Import from Hugging Face URL,plain,
 litertlm_url_hint,https://huggingface.co/owner/repo,plain,
 litertlm_pick_file,Choose model file,plain,
 litertlm_no_models,No .litertlm file found in this repository,plain,
-feedback_report_transcription,Report transcription,plain,
-feedback_label_task,Task,plain,
-feedback_label_model,Model,plain,
-feedback_label_duration,Audio length,plain,
-feedback_label_time,Processing time,plain,
-feedback_label_status,Status,plain,
-feedback_label_excerpt,Transcript excerpt,plain,
-feedback_label_truncated,truncated,plain,
 a11y_expand,Expand,plain,
 a11y_collapse,Collapse,plain,
 litertlm_importing,Importing…,plain,
@@ -1021,7 +991,6 @@ language_chip_open_setting,Open language setting,plain,
 language_chip_re_run,Re-run with a language,plain,
 curated_section_title,For your language,plain,
 curated_browse_all,Browse all languages,plain,
-curated_suggest_model,Suggest a model for your language,plain,
 curated_why_distil_it,Fine-tuned for Italian: the most accurate choice,plain,
 curated_why_parakeet,Very fast (about 17x) and still very accurate,plain,
 curated_why_german_whisper,Fine-tuned for German: the most accurate option,plain,
@@ -1066,9 +1035,13 @@ refinement_model_inherit,Inherit active model,plain,
 refinement_description,"Stream an instant preview with the fast model, then refine it with the selected model in the background",plain,
 refinement_description_dynamic,"Stream an instant preview with %1$s, then refine it with %2$s in the background",formatted,"keep verbatim: ['%1$s', '%2$s']"
 refinement_locked_reason,Download a second model to enable two-pass transcription,plain,
+preview_model_title,Preview Model,plain,
+preview_model_description,The fast model the first pass uses for the instant preview. Leave on automatic to let the app choose.,plain,
+preview_model_automatic,Automatic,plain,
+refinement_locked_choose_preview,Choose a preview model,plain,
 language_chip_setting_note,Only the Whisper and SenseVoice models can detect the language.,plain,
 technical_details_title,Show technical details,plain,
-technical_details_description,"Show the technical processing line (decode path, chunks, VAD, memory) under each transcript entry. Off by default; the details are always included in feedback reports.",plain,
+technical_details_description,"Show the technical processing line (decode path, chunks, VAD, memory) under each transcript entry. Off by default.",plain,
 external_family_moonshine,Moonshine,plain,
 external_family_moonshine_help,Expects preprocess + encode + uncached/cached decode + tokens (v1) or encoder_model.ort + decoder_model_merged.ort + tokens (v2); English and a few 2026 exports,plain,
 external_family_dolphin,Dolphin,plain,
@@ -1100,8 +1073,11 @@ model_switched_title,Model switched,plain,
 model_switched_message,Active model: %1$s,formatted,keep verbatim: ['%1$s']
 model_switch_failed,Could not switch: the model is not on the device,plain,
 model_shortcut_switch_label,Switch to %1$s,formatted,keep verbatim: ['%1$s']
-folder_watch_title,Scheduled folder watch,plain,
-folder_watch_description,"Watches folders you choose and transcribes new audio files automatically. Scans run on a schedule the system allows; aggressive battery savers may delay them, and the manual scan always works.",plain,
+folder_watch_title,Folder watch,plain,
+folder_watch_description,"Watches folders you choose, including their subfolders. A new audio file is usually transcribed within seconds of being saved, when it is saved where Android\'s media index sees it; otherwise the scheduled scan picks it up. When a folder already holds audio, you choose whether to transcribe those files too. The manual scan always works.",plain,
+folder_watch_existing_title,Existing audio files,plain,
+folder_watch_existing_description,Choose which audio files to transcribe in %1$s.,formatted,keep verbatim: ['%1$s']
+folder_watch_only_new,Only new files,plain,
 folder_watch_add,Watch a folder,plain,
 folder_watch_empty,No folders watched yet.,plain,
 folder_watch_scan_now,Scan now,plain,
@@ -1178,8 +1154,71 @@ models_fit_summary_on,"Models that fit your phone: %1$d · the rest sit behind "
 models_fit_summary_off,Models that fit your phone: %1$d of %2$d,formatted,"keep verbatim: ['%1$d', '%2$d']"
 models_fit_badge_heavy,Heavy,plain,
 models_header_toggle_title,Filters and device fit,plain,
+voice_note_model_title,Model,plain,
+voice_note_model_default,Active model (default),plain,
+voice_note_model_single_pass_hint,Two-pass is off for this source,plain,
+scope_rule_language_label,Language,plain,
+scope_rule_language_inherit,No rule (inherit),plain,
+scope_rule_language_auto,Auto-detect (don\'t pin),plain,
+scope_rule_advanced_pin,Advanced: pin a model,plain,
+scope_rule_model_default,Use language/default,plain,
+scope_rule_outcome,These files: %1$s,formatted,keep verbatim: ['%1$s']
+scope_rule_outcome_two_pass_off,These files: %1$s · two-pass off,formatted,keep verbatim: ['%1$s']
+scope_rule_unsupported,This model can\'t transcribe %1$s,formatted,keep verbatim: ['%1$s']
+scope_rule_set_language_model,Set a model for this language,plain,
+scope_rule_remove,Remove rule,plain,
+scope_rule_model_unknown,Default model,plain,
+language_models_title,Model per language,plain,
+language_models_summary,Choose which model transcribes each language,plain,
+language_models_explainer,Rules that set a language without pinning a model use the model chosen here.,plain,
+language_models_empty,No languages yet.,plain,
+language_models_add,Add language,plain,
+language_models_choose_model,Choose a model,plain,
+language_models_model_label,Model,plain,
+language_models_no_model,No installed model can transcribe %1$s.,formatted,keep verbatim: ['%1$s']
+language_models_open_models,Open Models,plain,
+language_models_remove,Remove,plain,
+scope_rule_page_title,Transcription rules,plain,
+scope_rule_row_summary,Language and model for this folder and its subfolders,plain,
+scope_rule_folder_default_title,Whole folder,plain,
+scope_rule_no_rule,No rule,plain,
+scope_rule_subfolders_title,Subfolder rules,plain,
+scope_rule_subfolders_empty,No subfolder rules yet.,plain,
+scope_rule_add_subfolder,Add subfolder rule,plain,
+scope_rule_choose_subfolder,Subfolders from the last scan,plain,
+scope_rule_type_path,Or type a path,plain,
+scope_rule_path_hint,e.g. Russian or Calls/Russian,plain,
+scope_rule_not_found,Not found in the last scan,plain,
+scope_rule_note,Renaming a subfolder on the phone stops its rule from matching. Removing the folder removes its rules.,plain,
+scope_rule_summary_language,Language: %1$s,formatted,keep verbatim: ['%1$s']
+scope_rule_summary_model,Model: %1$s,formatted,keep verbatim: ['%1$s']
+scope_rule_summary_both,Language: %1$s · Model: %2$s,formatted,"keep verbatim: ['%1$s', '%2$s']"
+scope_rule_next,Next,plain,
+history_scope_rule_folder_title,Transcribe this folder as…,plain,
+history_scope_rule_subfolder_title,Transcribe this subfolder as…,plain,
+history_scope_rule_sender_title,Always transcribe %1$s with…,formatted,keep verbatim: ['%1$s']
+history_scope_rule_long_press_label,Set transcription rule,plain,
+history_row_sender_rule,Transcription rule for this sender…,plain,
+sender_rules_title,Sender rules,plain,
+sender_rules_summary,Transcribe chosen people with their own model or language,plain,
+sender_rules_note,"Rules match the name WhatsApp shows, or the caller in a recording\'s file name. Renaming a contact stops its rule. Rules are included in backups.",plain,
+sender_rules_empty,No sender rules yet. Long-press a sender in History to add one.,plain,
+sender_rules_section_calls,Call recordings,plain,
+backup_export_includes_sender_rules,The archive includes your sender rules (contact names and phone numbers).,plain,
+bulk_redo_single_pass_hint,Two-pass is off for this redo: one pass with the chosen model.,plain,
+bulk_redo_preparing,Preparing %1$d of %2$d,formatted,"keep verbatim: ['%1$d', '%2$d']"
+bulk_redo_all,Redo all,plain,
+bulk_redo_skip_long,Skip long ones,plain,
+history_select_with_subfolders,Select with subfolders,plain,
+scope_redo_offer_redo,Redo,plain,
+scope_redo_offer_not_now,Not now,plain,
+scope_redo_busy,Another batch is already running,plain,
 logs_entries_deleted [one],%d entry deleted,plural,supply only the quantities the locale table lists
 logs_entries_deleted [other],%d entries deleted,plural,supply only the quantities the locale table lists
+logs_delete_selected_confirm [one],Delete %d entry?,plural,supply only the quantities the locale table lists
+logs_delete_selected_confirm [other],Delete %d entries?,plural,supply only the quantities the locale table lists
+logs_entries_skipped_processing [one],%d skipped (still processing),plural,supply only the quantities the locale table lists
+logs_entries_skipped_processing [other],%d skipped (still processing),plural,supply only the quantities the locale table lists
 settings_search_matches [one],%1$d match,plural,supply only the quantities the locale table lists
 settings_search_matches [other],%1$d matches,plural,supply only the quantities the locale table lists
 transcription_partial [one],Transcription incomplete (%1$d chunk failed),plural,supply only the quantities the locale table lists
@@ -1202,7 +1241,39 @@ conversation_group_count [one],%1$d message,plural,supply only the quantities th
 conversation_group_count [other],%1$d messages,plural,supply only the quantities the locale table lists
 subtitle_import_skipped_cues [one],%1$d cue skipped,plural,supply only the quantities the locale table lists
 subtitle_import_skipped_cues [other],%1$d cues skipped,plural,supply only the quantities the locale table lists
+folder_watch_transcribe_existing [one],Also transcribe %1$d existing file,plural,supply only the quantities the locale table lists
+folder_watch_transcribe_existing [other],Also transcribe %1$d existing files,plural,supply only the quantities the locale table lists
 folder_watch_period_value [one],Every hour,plural,supply only the quantities the locale table lists
 folder_watch_period_value [other],Every %1$d h,plural,supply only the quantities the locale table lists
 catchup_digest_text [one],Transcribing %1$d voice note that arrived while the app was away. Results will appear in History.,plural,supply only the quantities the locale table lists
 catchup_digest_text [other],Transcribing %1$d voice notes that arrived while the app was away. Results will appear in History.,plural,supply only the quantities the locale table lists
+bulk_redo_title [one],Redo %d recording,plural,supply only the quantities the locale table lists
+bulk_redo_title [other],Redo %d recordings,plural,supply only the quantities the locale table lists
+bulk_redo_summary_ready [one],%1$d recording will be redone with %2$s,plural,supply only the quantities the locale table lists
+bulk_redo_summary_ready [other],%1$d recordings will be redone with %2$s,plural,supply only the quantities the locale table lists
+bulk_redo_skip_not_audio [one],%d skipped: not audio,plural,supply only the quantities the locale table lists
+bulk_redo_skip_not_audio [other],%d skipped: not audio,plural,supply only the quantities the locale table lists
+bulk_redo_skip_in_flight [one],%d skipped: still processing,plural,supply only the quantities the locale table lists
+bulk_redo_skip_in_flight [other],%d skipped: still processing,plural,supply only the quantities the locale table lists
+bulk_redo_skip_file_gone [one],%d skipped: file no longer available,plural,supply only the quantities the locale table lists
+bulk_redo_skip_file_gone [other],%d skipped: file no longer available,plural,supply only the quantities the locale table lists
+bulk_redo_skip_folder_unavailable [one],%d skipped: watched folder unavailable,plural,supply only the quantities the locale table lists
+bulk_redo_skip_folder_unavailable [other],%d skipped: watched folder unavailable,plural,supply only the quantities the locale table lists
+bulk_redo_skip_not_found_in_folder [one],%d skipped: not found in the watched folder,plural,supply only the quantities the locale table lists
+bulk_redo_skip_not_found_in_folder [other],%d skipped: not found in the watched folder,plural,supply only the quantities the locale table lists
+bulk_redo_skip_ambiguous [one],%d skipped: more than one matching file in the folder,plural,supply only the quantities the locale table lists
+bulk_redo_skip_ambiguous [other],%d skipped: more than one matching file in the folder,plural,supply only the quantities the locale table lists
+bulk_redo_long [one],%1$d is long (longest %2$s),plural,supply only the quantities the locale table lists
+bulk_redo_long [other],%1$d are long (longest %2$s),plural,supply only the quantities the locale table lists
+bulk_redo_queued [one],%d queued,plural,supply only the quantities the locale table lists
+bulk_redo_queued [other],%d queued,plural,supply only the quantities the locale table lists
+bulk_redo_failed_to_start [one],%d could not start,plural,supply only the quantities the locale table lists
+bulk_redo_failed_to_start [other],%d could not start,plural,supply only the quantities the locale table lists
+bulk_redo_deferred [one],%d needs a tap to start,plural,supply only the quantities the locale table lists
+bulk_redo_deferred [other],%d need a tap to start,plural,supply only the quantities the locale table lists
+bulk_redo_not_started [one],%d was not started (app went to the background),plural,supply only the quantities the locale table lists
+bulk_redo_not_started [other],%d were not started (app went to the background),plural,supply only the quantities the locale table lists
+scope_redo_offer_rule [one],Redo %d existing file with this rule?,plural,supply only the quantities the locale table lists
+scope_redo_offer_rule [other],Redo %d existing files with this rule?,plural,supply only the quantities the locale table lists
+scope_redo_offer_new_setting [one],Redo %d existing file with the new setting?,plural,supply only the quantities the locale table lists
+scope_redo_offer_new_setting [other],Redo %d existing files with the new setting?,plural,supply only the quantities the locale table lists

@@ -228,39 +228,39 @@ class IndexOfTaskIdTest {
     @Test
     fun `folder-watch and browse rows get their own sections when expanded`() {
         val groups = groupLogsByConversation(originRows(), listOf(calls))
-        // [1] WhatsApp, [2] w1, [3] Calls folder, [4] f1,
-        // [5] Imported, [6] Download sub-header, [7] b1
-        assertEquals(4, indexOfTaskIdInGroups(groups, "f1"))
-        assertEquals(7, indexOfTaskIdInGroups(groups, "b1"))
+        // [1] WhatsApp, [2] Unidentified, [3] w1, [4] Calls folder,
+        // [5] f1, [6] Imported, [7] Download sub-header, [8] b1
+        assertEquals(5, indexOfTaskIdInGroups(groups, "f1"))
+        assertEquals(8, indexOfTaskIdInGroups(groups, "b1"))
     }
 
     @Test
     fun `a collapsed folder section hides only its own rows`() {
         val groups = groupLogsByConversation(originRows(), listOf(calls))
         val folderKey = resolveHistoryGroup(originRows()[1], listOf(calls)).groupKey
-        // Calls collapsed: [1] WA, [2] w1, [3] Calls header, [4] Imported,
-        // [5] Download sub-header, [6] b1
-        assertEquals(6, indexOfTaskIdInGroups(groups, "b1", isSectionExpanded = { it != folderKey }))
-        // Imported collapsed: its rows vanish, the folder row stays at [4]
+        // Calls collapsed: [1] WA, [2] Unidentified, [3] w1, [4] Calls header,
+        // [5] Imported, [6] Download sub-header, [7] b1
+        assertEquals(7, indexOfTaskIdInGroups(groups, "b1", isSectionExpanded = { it != folderKey }))
+        // Imported collapsed: its rows vanish, the folder row stays at [5]
         val importedKey = resolveHistoryGroup(originRows()[2], listOf(calls)).groupKey
-        assertEquals(4, indexOfTaskIdInGroups(groups, "f1", isSectionExpanded = { it != importedKey }))
+        assertEquals(5, indexOfTaskIdInGroups(groups, "f1", isSectionExpanded = { it != importedKey }))
     }
 
     @Test
     fun `a legacy fwatch row joins its uniquely matched folder section`() {
         val legacy = stamped("fwatch_${callsUri.hashCode().toUInt()}_1700000000000_42", at = 150)
         val groups = groupLogsByConversation(originRows() + legacy, listOf(calls))
-        // [3] Calls header, [4] f1, [5] legacy row (same section), [6] Imported
-        assertEquals(5, indexOfTaskIdInGroups(groups, legacy.taskId))
-        assertEquals(8, indexOfTaskIdInGroups(groups, "b1"))
+        // [4] Calls header, [5] f1, [6] legacy row (same section), [7] Imported
+        assertEquals(6, indexOfTaskIdInGroups(groups, legacy.taskId))
+        assertEquals(9, indexOfTaskIdInGroups(groups, "b1"))
     }
 
     @Test
     fun `a legacy fwatch row with no folder match lands in Folder sync`() {
         val legacy = stamped("fwatch_12345_1700000000000_42", at = 50)
         val groups = groupLogsByConversation(originRows() + legacy, listOf(calls))
-        // [5] Imported, [6] Download, [7] b1, [8] Folder sync header, [9] row
-        assertEquals(9, indexOfTaskIdInGroups(groups, legacy.taskId))
+        // [6] Imported, [7] Download, [8] b1, [9] Folder sync header, [10] row
+        assertEquals(10, indexOfTaskIdInGroups(groups, legacy.taskId))
         val syncKey = resolveHistoryGroup(legacy, listOf(calls)).groupKey
         // Folder sync collapsed: the row is not rendered, so the walk finds nothing
         assertEquals(-1, indexOfTaskIdInGroups(groups, legacy.taskId, isSectionExpanded = { it != syncKey }))

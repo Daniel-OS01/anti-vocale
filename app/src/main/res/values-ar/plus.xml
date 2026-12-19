@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">إيقاف التشغيل التلقائي مؤقتًا · تظل المهام اليدوية متاحة</string>
+    <string name="automation_resume">التشغيل التلقائي متوقف مؤقتًا · استئناف</string>
+    <string name="history_retry_multilingual">إعادة المحاولة باستخدام %1$s · اكتشاف اللغة تلقائيًا</string>
+    <string name="automation_paused_error">التشغيل التلقائي متوقف مؤقتًا. يمكنك استئنافه من الإعدادات.</string>
+    <string name="history_hebrew_only">يدعم هذا النموذج العبرية فقط.</string>
+    <string name="history_duration_limit">تدعم طريقة المعالجة هذه تسجيلات تصل مدتها إلى %1$d دقيقة. جرّب نموذجًا يعالج الصوت على أجزاء أو قسّم التسجيل.</string>
+    <string name="history_no_text">لم يتم إنشاء نص. تأكد من وضوح الكلام وأعد المحاولة باستخدام نموذج يدعم اللغة المنطوقة.</string>
+    <string name="preferred_speech_languages">لغات الكلام المفضّلة</string>
+    <string name="preferred_speech_explainer">تُثبّت اللغة الأولى إذا كانت مدعومة، وإلا يختار النموذج اللغة. تظهر بقية اللغات المفضّلة أولًا عند الاختيار اليدوي. لا قيود على الاكتشاف التلقائي. يؤدي تعيين لغة أساسية أو إعادة الضبط إلى استبدال الاختيار العام مع الاحتفاظ بقواعد المرسلين والمجلدات.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">تعيين كلغة أساسية</string>
+    <string name="preferred_speech_add">إضافة لغة مفضّلة</string>
+    <string name="preferred_speech_reset">إعادة الضبط إلى العبرية والروسية والإنجليزية</string>
+</resources>

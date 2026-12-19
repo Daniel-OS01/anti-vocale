@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">Otomasyonu duraklat · Elle işlem başlatabilirsiniz</string>
+    <string name="automation_resume">Otomasyon duraklatıldı · Sürdür</string>
+    <string name="history_retry_multilingual">%1$s ile yeniden dene · Dili otomatik algıla</string>
+    <string name="automation_paused_error">Otomasyon duraklatıldı. Ayarlardan sürdürebilirsiniz.</string>
+    <string name="history_hebrew_only">Bu model yalnızca İbraniceyi destekler.</string>
+    <string name="history_duration_limit">Bu yöntemle en fazla %1$d dakikalık kayıtlar işlenebilir. Sesi parçalar hâlinde işleyen bir model deneyin veya kaydı bölün.</string>
+    <string name="history_no_text">Metin oluşturulamadı. Konuşmanın duyulduğundan emin olun ve konuşulan dili destekleyen bir modelle yeniden deneyin.</string>
+    <string name="preferred_speech_languages">Tercih edilen konuşma dilleri</string>
+    <string name="preferred_speech_explainer">İlk dil destekleniyorsa sabitlenir. Aksi hâlde dili model seçer. Diğer tercih edilen diller elle seçim listesinin başında görünür. Otomatik algılamada kısıtlama yoktur. Birincil dili seçmek veya sıfırlamak genel seçimi değiştirir, gönderen ve klasör kurallarını korur.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">Birincil dil olarak kullan</string>
+    <string name="preferred_speech_add">Tercih edilen dil ekle</string>
+    <string name="preferred_speech_reset">İbranice, Rusça ve İngilizceye sıfırla</string>
+</resources>

@@ -61,7 +61,6 @@ import com.antivocale.app.MainActivity
 import com.antivocale.app.R
 import com.antivocale.app.ui.onboarding.tourRevealable
 import com.antivocale.app.transcription.SummaryPolicy
-import com.antivocale.app.transcription.TranscriptionLanguagePolicy
 import com.antivocale.app.data.local.FailureContextJson
 import com.antivocale.app.data.local.ProcessingContextConverter
 import com.antivocale.app.util.AppInfoUtils
@@ -70,7 +69,6 @@ import com.antivocale.app.ui.dialogs.BulkRedoDialogs
 import com.antivocale.app.util.ClipboardWriter
 import com.antivocale.app.util.DecodedOfTotalFormat
 import com.antivocale.app.util.SharedAudioHandler
-import com.antivocale.app.util.TranscriptLanguageHeuristic
 import com.antivocale.app.util.formatProcessingTime
 import com.antivocale.app.data.DeviceCountry
 import com.antivocale.app.data.PreferencesManager
@@ -623,6 +621,19 @@ private fun RowScope.ResultActionButton(
         }
     }
 }
+
+data class MultilingualRetry(val model: String, val run: () -> Unit)
+
+// History stores only the model display name. A Hebrew pin or a Hebrew
+// transcript alone is not evidence that a Hebrew-only model ran.
+internal fun isHebrewRetryCandidate(log: LogEntry): Boolean =
+    !log.filePath.isNullOrBlank() &&
+        (log.status == LogEntry.Status.SUCCESS || log.status == LogEntry.Status.ERROR) &&
+        isHebrewOnlyResult(log)
+
+internal fun isHebrewOnlyResult(log: LogEntry): Boolean =
+    log.type == LogEntry.Type.AUDIO && log.modelName == "Hebrew Zipformer2 66M Streaming" &&
+        !ProcessingContextConverter.isSubtitleSourced(log.processingContext)
 
 /**
  * Long-press context menu actions for a log entry (GH #52). Kept as a pure
@@ -1181,23 +1192,20 @@ fun HistoryTab(
         onDispose { job.cancel() }
     }
 
+    // Keep the file picker outside the scrolling content and its playback controls.
+    val browseButton: @Composable () -> Unit = {
+        FilledIconButton(
+            onClick = { browseLauncher.launch(arrayOf("audio/*", "video/*")) },
+            modifier = Modifier.tourRevealable(TourStep.BrowseFab.key, tourRevealState),
+        ) {
+            Icon(Icons.Default.Add, contentDescription = stringResource(R.string.browse_audio_content_description))
+        }
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { browseLauncher.launch(arrayOf("audio/*", "video/*")) },
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .tourRevealable(TourStep.BrowseFab.key, tourRevealState),
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = stringResource(R.string.browse_audio_content_description),
-                )
-            }
-        },
     ) { padding ->
         // Scaffold insets are zeroed above (edge-to-edge list); consume the param
         // explicitly so lint does not flag it as an ignored safety contract.
@@ -1278,6 +1286,7 @@ fun HistoryTab(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        browseButton()
                     }
                 }
             } else {
@@ -1297,42 +1306,47 @@ fun HistoryTab(
                         },
                     )
                 } else {
-                    OutlinedTextField(
-                        value = searchQuery,
-                        onValueChange = { viewModel.onSearchQueryChanged(it) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        placeholder = { Text(stringResource(R.string.logs_search_placeholder)) },
-                        leadingIcon = {
-                            Icon(Icons.Default.Search, contentDescription = null)
-                        },
-                        shape = MaterialTheme.shapes.medium,
-                        trailingIcon = {
-                            // Search-clear when a query is active; history-clear
-                            // otherwise, sharing the trailing slot. isBlank like
-                            // the chip below: a whitespace-only query is still a
-                            // query, and offering the destructive sweep under it
-                            // is the affordance mismatch TASK-911 review named.
-                            if (!searchQuery.isBlank()) {
-                                IconButton(onClick = { viewModel.clearSearch() }) {
-                                    Icon(
-                                        Icons.Default.Clear,
-                                        contentDescription = stringResource(R.string.clear_search)
-                                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        browseButton()
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { viewModel.onSearchQueryChanged(it) },
+                            modifier = Modifier.weight(1f),
+                            placeholder = { Text(stringResource(R.string.logs_search_placeholder)) },
+                            leadingIcon = {
+                                Icon(Icons.Default.Search, contentDescription = null)
+                            },
+                            shape = MaterialTheme.shapes.medium,
+                            trailingIcon = {
+                                // Search-clear when a query is active; history-clear
+                                // otherwise, sharing the trailing slot. isBlank like
+                                // the chip below: a whitespace-only query is still a
+                                // query, and offering the destructive sweep under it
+                                // is the affordance mismatch TASK-911 review named.
+                                if (!searchQuery.isBlank()) {
+                                    IconButton(onClick = { viewModel.clearSearch() }) {
+                                        Icon(
+                                            Icons.Default.Clear,
+                                            contentDescription = stringResource(R.string.clear_search)
+                                        )
+                                    }
+                                } else {
+                                    IconButton(onClick = { showClearDialog = true }) {
+                                        Icon(
+                                            Icons.Default.DeleteSweep,
+                                            contentDescription = stringResource(R.string.logs_clear),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
                                 }
-                            } else {
-                                IconButton(onClick = { showClearDialog = true }) {
-                                    Icon(
-                                        Icons.Default.DeleteSweep,
-                                        contentDescription = stringResource(R.string.logs_clear),
-                                        modifier = Modifier.size(20.dp)
-                                    )
-                                }
-                            }
-                        },
-                        singleLine = true
-                    )
+                            },
+                            singleLine = true
+                        )
+                    }
                 }
                 // TASK-911: the similar-words mode is offered only while a
                 // query is active. isBlank, not isNotEmpty: the ViewModel's
@@ -1587,9 +1601,7 @@ fun HistoryTab(
                     state = listState,
                     modifier = Modifier.weight(1f),
                     contentPadding = PaddingValues(
-                        // TASK-500: FAB clearance so the floating button never
-                        // sits on the last row's action buttons at list end.
-                        bottom = 96.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                        bottom = 16.dp + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                     )
                 ) {
                     // TASK-750: one items() call over the flat render model.
@@ -1672,7 +1684,7 @@ fun HistoryTab(
                                 }
                                 val subGroupIds = row.sender.logs.map { it.id }
                                 SenderGroupHeader(
-                                    senderName = row.sender.label,
+                                    senderName = historySubGroupLabel(row.sender),
                                     count = row.sender.logs.size,
                                     lastTimestamp = row.newestTimestamp,
                                     expanded = isSenderExpanded,
@@ -2008,6 +2020,7 @@ fun LogEntryItem(
     onExpandChange: (Boolean) -> Unit = {},
     playback: ResultPlaybackController? = null,
     onRetranscribe: (() -> Unit)? = null,
+    multilingualRetry: MultilingualRetry? = null,
     /** R6: open this row's sender rule; null = the row has no sender key. */
     onSenderRule: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
@@ -2292,7 +2305,7 @@ fun LogEntryItem(
             } else if (log.status == LogEntry.Status.ERROR) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = log.errorMessage ?: stringResource(R.string.logs_unknown_error),
+                    text = historyErrorText(log.errorMessage),
                     style = MaterialTheme.typography.bodySmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -2339,6 +2352,12 @@ fun LogEntryItem(
                 // it pre-derived, unlabeled rows fall back to the stored
                 // transcript.
                 val displayResult = speakerAnnotated ?: log.result
+
+                multilingualRetry?.let { retry ->
+                    TextButton(onClick = retry.run) {
+                        Text(stringResource(R.string.history_retry_multilingual, retry.model))
+                    }
+                }
 
                 // Full transcription result
                 when (log.status) {
@@ -2581,7 +2600,15 @@ fun LogEntryItem(
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
-                            if (showLanguageChip) {
+                            // A phone locale is neither an ASR request nor a detection.
+                            // For a fixed-language model only its capability is known.
+                            if (isHebrewOnlyResult(log)) {
+                                Text(
+                                    text = stringResource(R.string.history_hebrew_only),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else if (showLanguageChip) {
                                 LanguageChip(
                                     detected = log.detectedLanguage,
                                     pinned = log.languagePin,
@@ -2589,56 +2616,6 @@ fun LogEntryItem(
                                     onReRunWithLanguage = onReRunWithLanguage,
                                     onOpenSetting = { onOpenLanguageSetting?.invoke() },
                                 )
-                            }
-                            // TASK-809 (GH #146): the one-line language
-                            // advisory. Fires ONLY on the auto-detect path
-                            // (the chip convention: null OR the PREF_AUTO
-                            // sentinel the orchestrator persists), never on
-                            // subtitle-sourced rows (no model ran; the arm
-                            // above already labels them), and only when the
-                            // transcript reads CLEARLY in a language the
-                            // device does not use: the guess must differ
-                            // from EVERY locale the phone lists (the
-                            // multilingual-locale finding) and be honestly
-                            // distinguishable from the device language (the
-                            // heuristic's canDistinguish: same-script or
-                            // unrepresentable device languages stay silent).
-                            // The model's own detected language does NOT
-                            // veto: the latch case agrees with its own
-                            // output by construction, and the chip is
-                            // facts-only for conditioning-less models.
-                            if (log.type == LogEntry.Type.AUDIO &&
-                                (log.languagePin == null ||
-                                    log.languagePin == TranscriptionLanguagePolicy.PREF_AUTO) &&
-                                log.status == LogEntry.Status.SUCCESS &&
-                                !ProcessingContextConverter.isSubtitleSourced(log.processingContext)
-                            ) {
-                                val deviceLanguages = remember {
-                                    LocaleManager.phoneLocalesList(context)
-                                        .mapNotNull { it.language.takeIf { l -> l.isNotBlank() } }
-                                }
-                                val deviceLang = deviceLanguages.firstOrNull()
-                                val mismatch = remember(log.id, log.result, deviceLanguages) {
-                                    val guessed = TranscriptLanguageHeuristic.detect(log.result)
-                                    guessed != null &&
-                                        deviceLanguages.isNotEmpty() &&
-                                        guessed !in deviceLanguages &&
-                                        deviceLang?.let {
-                                            TranscriptLanguageHeuristic.canDistinguish(guessed, it)
-                                        } == true
-                                }
-                                if (mismatch) {
-                                    // The endonym, like the chip right above
-                                    // (LanguageNames is the one owner of
-                                    // code-to-name resolution).
-                                    Text(
-                                        text = stringResource(
-                                            R.string.result_language_advisory,
-                                            LanguageNames.nativeLanguageName(deviceLang!!)),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
                             }
                         }
 
@@ -2836,7 +2813,7 @@ fun LogEntryItem(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = log.errorMessage ?: stringResource(R.string.logs_unknown_error),
+                            text = historyErrorText(log.errorMessage),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                             modifier = Modifier
@@ -2852,8 +2829,10 @@ fun LogEntryItem(
                         // screenshot of the failure is actionable alone. The
                         // JSON parse is remembered: list recompositions are
                         // frequent (every interim write re-emits the flow).
-                        val renderedDiagnostics = remember(log.failureContext) {
-                            FailureContextJson.render(FailureContextJson.fromJson(log.failureContext))
+                        val renderedDiagnostics = remember(log.failureContext, showTechnicalDetails) {
+                            if (showTechnicalDetails) {
+                                FailureContextJson.render(FailureContextJson.fromJson(log.failureContext))
+                            } else null
                         }
                         renderedDiagnostics?.let { rendered ->
                             Spacer(modifier = Modifier.height(4.dp))
@@ -3005,6 +2984,16 @@ private fun LogEntryWithSwipe(
     onEnterSelection: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val multilingualRetry = if (!selectionMode && isExpandedProvider() &&
+        onRetranscribe != null && isHebrewRetryCandidate(log)
+    ) {
+        val label by produceState<String?>(null, log.id, log.filePath) {
+            value = viewModel.multilingualRetryLabel(log, context)
+        }
+        label?.let { name ->
+            MultilingualRetry(name) { viewModel.retryMultilingual(log, name, context) }
+        }
+    } else null
     // TASK-546/546-AC3/616 + TASK-898: the three tab-wide flags arrive as
     // parameters, hoisted to the tab (per-row collection churned three
     // collectors per recycled row and recomposed all visible rows on any
@@ -3136,6 +3125,7 @@ private fun LogEntryWithSwipe(
                 },
                 playback = playback,
                 onRetranscribe = onRetranscribe,
+                multilingualRetry = multilingualRetry,
                 onSenderRule = onSenderRule,
                 onCancel = { cancelTask(context, log.taskId) },
                 onDelete = { onDeleted(log); viewModel.deleteLog(log.id) },
@@ -3202,6 +3192,7 @@ private fun LogEntryWithSwipe(
                 onExpandChange = onExpandChange,
                 playback = playback,
                 onRetranscribe = onRetranscribe,
+                multilingualRetry = multilingualRetry,
                 onSenderRule = onSenderRule,
                 onCancel = { cancelTask(context, log.taskId) },
                 onDelete = { onDeleted(log); onDeleteLog(log.id) },

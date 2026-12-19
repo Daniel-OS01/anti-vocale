@@ -1,5 +1,6 @@
 package com.antivocale.app.receiver
 
+import com.antivocale.app.work.AutomationPause
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -140,11 +141,12 @@ class TaskerRequestReceiver : BroadcastReceiver() {
         // async, first() would silently return the constructor default and
         // every enabled user would get fail-closed rejections: revisit this
         // gate with that refactor.
-        if (!runBlocking { preferencesManager.externalAutomationEnabled.first() }) {
-            Log.w(TAG, "Rejected automation request: external automation is disabled")
+        val paused = AutomationPause.paused.value
+        if (paused || !runBlocking { preferencesManager.externalAutomationEnabled.first() }) {
+            Log.w(TAG, "Rejected automation request: automation is paused or disabled")
             sendTaskerReply(
                 context, taskId, STATUS_ERROR,
-                errorMessage = context.getString(R.string.external_automation_disabled))
+                errorMessage = context.getString(if (paused) R.string.automation_paused_error else R.string.external_automation_disabled))
             return
         }
         // TASK-274: path allowlist. The only legitimately transcribable-by-path

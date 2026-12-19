@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">Wstrzymaj automatyzację · Zadania nadal można uruchamiać ręcznie</string>
+    <string name="automation_resume">Automatyzacja wstrzymana · Wznów</string>
+    <string name="history_retry_multilingual">Spróbuj ponownie z modelem %1$s · Wykryj język automatycznie</string>
+    <string name="automation_paused_error">Automatyzacja jest wstrzymana. Wznów ją w ustawieniach.</string>
+    <string name="history_hebrew_only">Ten model obsługuje tylko język hebrajski.</string>
+    <string name="history_duration_limit">Ta metoda pozwala przetworzyć do %1$d min nagrania. Wypróbuj model przetwarzający dźwięk we fragmentach lub podziel nagranie.</string>
+    <string name="history_no_text">Nie uzyskano tekstu. Sprawdź, czy słychać mowę, i spróbuj ponownie z modelem obsługującym język nagrania.</string>
+    <string name="preferred_speech_languages">Preferowane języki rozpoznawania mowy</string>
+    <string name="preferred_speech_explainer">Pierwszy język jest ustawiany na stałe, jeśli model go obsługuje. W przeciwnym razie język wybiera model. Pozostałe języki znajdują się na początku listy przy wyborze ręcznym. Automatyczne wykrywanie działa bez ograniczeń. Wybór języka głównego lub przywrócenie ustawień domyślnych zastępuje globalne ustawienie języka. Reguły nadawców i folderów pozostają bez zmian.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">Ustaw jako język główny</string>
+    <string name="preferred_speech_add">Dodaj preferowany język</string>
+    <string name="preferred_speech_reset">Przywróć języki hebrajski, rosyjski i angielski</string>
+</resources>
