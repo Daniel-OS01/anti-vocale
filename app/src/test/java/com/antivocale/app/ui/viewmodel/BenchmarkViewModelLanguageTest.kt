@@ -3,6 +3,7 @@ package com.antivocale.app.ui.viewmodel
 import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import com.antivocale.app.benchmark.BenchmarkCoordinator
 import com.antivocale.app.benchmark.BenchmarkManager
 import com.antivocale.app.benchmark.BenchmarkState
 import com.antivocale.app.data.ExternalModelRecord
@@ -58,9 +59,10 @@ class BenchmarkViewModelLanguageTest : ViewModelTeardownTest() {
         val backend = mockk<TranscriptionBackend>()
         every { backends.getBackend(id) } returns backend
         val config = slot<BackendConfig>()
-        coEvery { manager.runBenchmark(backend, capture(config), any()) } returns
+        coEvery { manager.runBenchmark(backend, capture(config), any(), id) } returns
             Result.failure(IllegalStateException("captured"))
-        val vm = register(BenchmarkViewModel(manager, backends, preferences, externalStore, context))
+        val coordinator = BenchmarkCoordinator(manager, backends, preferences, externalStore, context, mockk())
+        val vm = register(BenchmarkViewModel(coordinator))
         vm.startBenchmark(id, path, "fixture")
         // The production job runs on real IO. Await its terminal state before
         // reading the slot or allowing the harness to tear down its mocks.
