@@ -103,6 +103,29 @@ class AudioPreprocessorInstrumentedTest {
     }
 
     @Test
+    fun prepareAudioStream_exactEndIsEmptyAndOneSamplePastEndFails() {
+        val wav = createTestWavFile()
+        try {
+            fun decode(offset: Long) = kotlinx.coroutines.runBlocking {
+                preprocessor.prepareAudioStream(wav.absolutePath, startOffsetSamples = offset).toList()
+            }
+            val length = decode(0L).filterIsInstance<AudioPreprocessor.StreamEvent.Chunk>()
+                .sumOf { it.chunk.samples.size.toLong() }
+            assertTrue("The fixture must produce samples", length > 0)
+
+            val end = decode(length)
+            assertEquals(length, (end.single() as AudioPreprocessor.StreamEvent.Header).header.startOffsetSamples)
+
+            val refusal = assertThrows<AudioPreprocessor.PreprocessingError.ConversionFailed> {
+                decode(length + 1)
+            }
+            assertEquals(length, refusal.resumeEosAfterSamples)
+        } finally {
+            wav.delete()
+        }
+    }
+
+    @Test
     fun prepareAudioStream_above2hFile_throwsDurationTooLongWithStreamingCeiling() {
         val wav = createWavWithDurationSeconds(7210.0)
         try {
