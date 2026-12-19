@@ -34,9 +34,6 @@ import com.antivocale.app.R
  */
 object CuratedProfiles {
 
-    /** Where "Suggest a model for your language" points (the community-input thread). */
-    const val SUGGESTION_ISSUE_URL = "https://github.com/RisorseArtificiali/anti-vocale/issues/70"
-
     /** One ranked recommendation inside a profile. */
     sealed interface Recommendation {
 

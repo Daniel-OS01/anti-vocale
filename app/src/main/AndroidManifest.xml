@@ -38,14 +38,6 @@
             <action android:name="android.intent.action.SEND_MULTIPLE" />
             <data android:mimeType="audio/*" />
         </intent>
-        <!-- Feedback mailto (TASK-341): without this query, package visibility
-             filtering makes resolveActivity return null for SENDTO/mailto on
-             API 30+ even when a mail app is installed, so the feedback row
-             would always fall back to clipboard. -->
-        <intent>
-            <action android:name="android.intent.action.SENDTO" />
-            <data android:scheme="mailto" />
-        </intent>
     </queries>
 
     <!-- Post notifications (Android 13+) -->

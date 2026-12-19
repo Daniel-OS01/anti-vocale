@@ -15,7 +15,7 @@ import org.robolectric.annotation.Config
  * primary clip, the caller's label rides the clip description, and a
  * second write replaces the first. Toast and threading behavior belong to
  * the call sites and are pinned by their own suites (ShareBackHelperTest,
- * FeedbackHelperTest, NotificationActionReceiverTest).
+ * NotificationActionReceiverTest).
  */
 @RunWith(RobolectricTestRunner::class)
 class ClipboardWriterTest {

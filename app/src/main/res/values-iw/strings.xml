@@ -333,18 +333,6 @@
     <string name="automation_guide_copy">העתקת פקודת בדיקה</string>
     <string name="automation_guide_open">המדריך המלא</string>
     <string name="automation_guide_no_browser">לא נמצאה אפליקציה לפתיחת המדריך</string>
-    <string name="faq_section_title">שאלות נפוצות</string>
-    <string name="faq_full_link">לקרוא את שאלות הנפוצות המלאות ב-GitHub</string>
-    <string name="faq_card_calls_title">האם זה יכול לתעתק שיחות או פגישות?</string>
-    <string name="faq_card_calls_body">לא. Android חוסם הקלטת שמע שיחות של אפליקציות אחרות, ו-anti-vocale מקבל רק את מה שתשתפו. לפגישות הקליטו את השמע ושתפו את הקובץ.</string>
-    <string name="faq_card_models_title">איזה מודל לבחור?</string>
-    <string name="faq_card_models_body">Parakeet ברירת המחדל: מהיר ומדויק בהודעות קוליות נקיות. לשפות אחרות בחרו בלשונית המודלים מודל שמכסה את שלכם; מודלים גדולים אטיים יותר בטלפונים ישנים.</string>
-    <string name="faq_card_queue_title">איך עובד התור?</string>
-    <string name="faq_card_queue_body">בקשות רצות אחת-אחת לפי סדר הגעה; ההתראה מציגה את המקום בתור.</string>
-    <string name="faq_card_results_title">מה אומרים פרטי התוצאה?</string>
-    <string name="faq_card_results_body">כל רשומה שומרת את המודל, משך וזמן עיבוד. לחיצה ארוכה לניסיון חוזר, העתקה, מחיקה או דיווח.</string>
-    <string name="faq_card_trouble_title">משהו השתבש</string>
-    <string name="faq_card_trouble_body">אם תוצאה לא מגיעה, ייתכן שיצרן הטלפון הקפיא את האפליקציה ברקע: עקבו אחרי עצת הסוללה בהתראת השגיאה. תוצאה שנכשלה שומרת רשומת דיווח.</string>
     <string name="no_app_to_open_link">לא נמצאה אפליקציה לפתיחת הקישור</string>
     <string name="remote_omnivoice_name">האצה מרחוק</string>
     <string name="remote_offload_title">האצה מרחוק (ניסיוני)</string>
@@ -464,24 +452,10 @@
     <string name="settings_section_transcription">תמלול</string>
     <string name="settings_section_appearance">עיצוב</string>
     <string name="settings_section_advanced">מערכת ושילובים</string>
-    <string name="settings_section_feedback">משוב &amp; אודות</string>
-    <string name="settings_feedback_send_title">שליחת משוב / דיווח על בעיה</string>
-    <string name="settings_feedback_send_description">פותח את אפליקציית הדוא״ל שלך עם הפרטים מלאים מראש</string>
-    <string name="settings_feedback_translation_title">דיווח על תרגום שגוי</string>
-    <string name="settings_feedback_translation_description">מספר לנו באיזו שפת אפליקציה אתה משתמש</string>
     <string name="settings_feedback_source_title">קוד המקור</string>
     <string name="settings_feedback_license_title">רישיון</string>
     <string name="settings_feedback_license_value">Apache 2.0</string>
     <string name="settings_feedback_version_title">גרסה</string>
-    <string name="settings_feedback_privacy_note">שום דבר לא נשלח בלי פעולה שלך; את המייל הזה שולחת אפליקציית הדוא״ל שלך.</string>
-    <string name="settings_feedback_address_copied">לא נמצאה אפליקציית דוא״ל. הכתובת הועתקה ללוח: %1$s</string>
-    <string name="settings_feedback_body_version">גרסת האפליקציה</string>
-    <string name="settings_feedback_body_android">Android</string>
-    <string name="settings_feedback_body_device">מכשיר</string>
-    <string name="settings_feedback_body_locale">שפה</string>
-    <string name="settings_feedback_body_model">מודל פעיל</string>
-    <string name="settings_feedback_body_your_message">ההודעה שלך:</string>
-    <string name="settings_feedback_body_note">אפשר להסיר את הפרטים הטכניים שלמעלה אם תעדיף.</string>
     <string name="oauth_connected">מחובר באמצעות OAuth</string>
 
     <!-- Settings Tab - Model status -->
@@ -1170,15 +1144,6 @@
     <string name="litertlm_url_hint">https://huggingface.co/owner/repo</string>
     <string name="litertlm_pick_file">בחירת קובץ מודל</string>
     <string name="litertlm_no_models">לא נמצא קובץ .litertlm במאגר זה</string>
-    <!-- TASK-374: per-transcription feedback -->
-    <string name="feedback_report_transcription">דיווח על התמלול</string>
-    <string name="feedback_label_task">משימה</string>
-    <string name="feedback_label_model">מודל</string>
-    <string name="feedback_label_duration">אורך האודיו</string>
-    <string name="feedback_label_time">זמן עיבוד</string>
-    <string name="feedback_label_status">מצב</string>
-    <string name="feedback_label_excerpt">קטע מהתמליל</string>
-    <string name="feedback_label_truncated">קוצר</string>
     <string name="a11y_expand">הרחבה</string>
     <string name="a11y_collapse">צמצום</string>
     <string name="litertlm_importing">מייבא…</string>
@@ -1220,7 +1185,6 @@
     <string name="language_chip_re_run">הפעלה מחדש עם שפה</string>
     <string name="curated_section_title">עבור השפה שלך</string>
     <string name="curated_browse_all">עיין בכל השפות</string>
-    <string name="curated_suggest_model">הצע מודל עבור השפה שלך</string>
     <string name="text_size_title">גודל טקסט</string>
     <string name="text_size_description">הגדל או הקטן את טקסט האפליקציה מעבר לגודל המערכת</string>
     <string name="text_scale_system">מערכת</string>
@@ -1268,7 +1232,7 @@
     <string name="curated_why_kroko">סטרימינג: הטקסט מופיע תוך כדי דיבור</string>
     <string name="language_chip_setting_note">רק דגמי Whisper ו-SenseVoice יכולים לזהות את השפה.</string>
     <string name="technical_details_title">הצגת פרטים טכניים</string>
-    <string name="technical_details_description">מציג את שורת העיבוד הטכנית (נתיב פענוח, מקטעים, VAD, זיכרון) ברשומות התמלול. כבוי כברירת מחדל; הפרטים נכללים תמיד בדוחות.</string>
+    <string name="technical_details_description">מציג את שורת העיבוד הטכנית (נתיב פענוח, מקטעים, VAD, זיכרון) ברשומות התמלול. כבוי כברירת מחדל.</string>
     <string name="external_family_moonshine">Moonshine</string>
     <string name="external_family_moonshine_help">דורש preprocess + encode + uncached/cached decode + tokens (v1) או encoder_model.ort + decoder_model_merged.ort + tokens (v2); אנגלית וכמה ייצואי 2026</string>
     <string name="external_family_dolphin">Dolphin</string>

@@ -42,7 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.antivocale.app.R
 import com.antivocale.app.data.HuggingFaceTokenManager
 import com.antivocale.app.ui.viewmodel.SettingsViewModel
-import com.antivocale.app.util.FeedbackHelper
+import com.antivocale.app.util.AppLinks
 
 internal const val HF_TOKEN_SETTINGS_URL = "https://huggingface.co/settings/tokens"
 
@@ -163,7 +163,7 @@ fun OAuthLoginSection(
                     )
                     TextButton(
                         onClick = {
-                            FeedbackHelper.openUrlOrToast(
+                            AppLinks.openUrlOrToast(
                                 context, HF_TOKEN_SETTINGS_URL)
                         }
                     ) {

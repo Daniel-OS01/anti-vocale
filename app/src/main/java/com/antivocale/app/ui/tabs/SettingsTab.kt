@@ -111,7 +111,7 @@ import com.antivocale.app.ui.screens.AutomationSettingsScreen
 import com.antivocale.app.ui.theme.TextScale
 import com.antivocale.app.util.AutomationBroadcastSnippet
 import com.antivocale.app.util.ClipboardWriter
-import com.antivocale.app.util.FeedbackHelper
+import com.antivocale.app.util.AppLinks
 import com.antivocale.app.util.SubtitleFormatter
 import com.antivocale.app.util.ToastCompat
 import java.io.File
@@ -1992,7 +1992,7 @@ fun SettingsTab(
                                                 // longer labels share the row (TASK-345)
                                                 FilledTonalButton(
                                                     onClick = {
-                                                        FeedbackHelper.openUrlOrToast(
+                                                        AppLinks.openUrlOrToast(
                                                             context, HF_TOKEN_SETTINGS_URL)
                                                     },
                                                     modifier = Modifier.weight(1f)
@@ -2084,7 +2084,7 @@ fun SettingsTab(
                                                 // Link to token creation page
                                                 TextButton(
                                                     onClick = {
-                                                        FeedbackHelper.openUrlOrToast(
+                                                        AppLinks.openUrlOrToast(
                                                             context, HF_TOKEN_SETTINGS_URL)
                                                     },
                                                     modifier = Modifier.weight(1f)
@@ -2264,20 +2264,15 @@ fun SettingsTab(
             }
         }
 
-        // Feedback & About section (issue #34 / TASK-341)
-        if (feedbackVisible) FeedbackSection(
+        if (feedbackVisible) AboutSection(
             expandSignal = (expandCounters["feedback"] ?: 0) + if (searchActive) 1 else 0,
             onPositioned = { sectionOffsets["feedback"] = it },
-            activeBackendId = uiState.transcriptionBackend,
-            activeModelName = uiState.currentModelName,
-            currentLanguage = currentLanguage,
             onReplayTour = { viewModel.replayOnboardingTour() }
         )
 
         // TASK-929: the What's-New hub card, the auto-popup's persistent
         // About entry. The notes are the store listing's bullets for the
-        // running version, resolved with the same locale rule the feedback
-        // body uses (in-app language first, blank = system locale).
+        // running version in the selected language (blank follows the system).
         // TASK-936: a version without notes (a SNAPSHOT build) hides the
         // row instead of leaving a visible no-op behind the empty guard.
         val whatsNewNotes = remember(currentLanguage) {
@@ -3048,56 +3043,17 @@ internal fun MemoryDiagnosticsCard(viewModel: SettingsViewModel) {
     }
 }
 
-/**
- * Feedback & About section (issue #34 / TASK-341). Mirrors the sibling card pattern
- * (one Card with title row, description, divider, then rows) used by the HuggingFace
- * and advanced cards. Mail rows go through [FeedbackHelper.sendOrCopy], which falls
- * back to copying the address to the clipboard when no mail app is installed.
- */
 @Composable
-private fun FeedbackSection(
-    activeBackendId: String,
-    activeModelName: String?,
-    currentLanguage: String,
+private fun AboutSection(
     expandSignal: Int = 0,
     onPositioned: (Int) -> Unit = {},
     onReplayTour: () -> Unit = {},
 ) {
     val context = LocalContext.current
 
-    val bodyLabels = FeedbackHelper.BodyLabels(
-        version = stringResource(R.string.settings_feedback_body_version),
-        android = stringResource(R.string.settings_feedback_body_android),
-        device = stringResource(R.string.settings_feedback_body_device),
-        locale = stringResource(R.string.settings_feedback_body_locale),
-        model = stringResource(R.string.settings_feedback_body_model),
-        yourMessage = stringResource(R.string.settings_feedback_body_your_message),
-        note = stringResource(R.string.settings_feedback_body_note)
-    )
-
-    fun sendFeedback(translation: Boolean) {
-        // The in-app language (not the system locale) is what the user wants
-        // reported when flagging a wrong translation.
-        val localeTag = if (currentLanguage.isBlank()) java.util.Locale.getDefault().toLanguageTag() else currentLanguage
-        val diagnostics = FeedbackHelper.currentDiagnostics(context, activeBackendId, activeModelName, localeTag = localeTag)
-        if (translation) {
-            FeedbackHelper.sendOrCopy(
-                context,
-                FeedbackHelper.translationSubject(localeTag),
-                FeedbackHelper.buildTranslationBody(diagnostics, bodyLabels)
-            )
-        } else {
-            FeedbackHelper.sendOrCopy(
-                context,
-                FeedbackHelper.feedbackSubject(),
-                FeedbackHelper.buildFeedbackBody(diagnostics, bodyLabels)
-            )
-        }
-    }
-
     CollapsibleSection(
-        title = stringResource(R.string.settings_section_feedback),
-        icon = Icons.Default.Mail,
+        title = stringResource(R.string.app_name),
+        icon = Icons.Default.Info,
         expandSignal = expandSignal,
         modifier = Modifier.onGloballyPositioned { onPositioned(it.positionInRoot().y.toInt()) },
         initiallyExpanded = false
@@ -3107,170 +3063,13 @@ private fun FeedbackSection(
                 modifier = Modifier.padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Send feedback row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button) { sendFeedback(translation = false) },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Locale-safe: weight lets title/description wrap instead of
-                    // displacing the trailing link icon (TASK-345)
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Edit,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Column {
-                            Text(
-                                text = stringResource(R.string.settings_feedback_send_title),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_feedback_send_description),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                // Report wrong translation row
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button) { sendFeedback(translation = true) },
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    // Locale-safe: weight lets title/description wrap instead of
-                    // displacing the trailing link icon (TASK-345)
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Translate,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Column {
-                            Text(
-                                text = stringResource(R.string.settings_feedback_translation_title),
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_feedback_translation_description),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                // TASK-608: the in-app FAQ (the five cards design note):
-                // the questions users actually hit, localized; the long tail
-                // stays on the web FAQ (the link-out two rows below).
-                Text(
-                    text = stringResource(R.string.faq_section_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 8.dp)
-                )
-                val faqCards = listOf(
-                    Triple(R.string.faq_card_calls_title, R.string.faq_card_calls_body, Icons.Default.QuestionAnswer),
-                    Triple(R.string.faq_card_models_title, R.string.faq_card_models_body, Icons.Default.Memory),
-                    Triple(R.string.faq_card_queue_title, R.string.faq_card_queue_body, Icons.Default.Queue),
-                    Triple(R.string.faq_card_results_title, R.string.faq_card_results_body, Icons.Default.Description),
-                    Triple(R.string.faq_card_trouble_title, R.string.faq_card_trouble_body, Icons.Default.BugReport),
-                )
-                faqCards.forEach { (titleRes, bodyRes, icon) ->
-                    var expanded by remember { mutableStateOf(false) }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button) { expanded = !expanded }
-                            .padding(vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = icon,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(titleRes),
-                                style = MaterialTheme.typography.bodyLarge
-                            )
-                            if (expanded) {
-                                Text(
-                                    text = stringResource(bodyRes),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                // Full FAQ link row (TASK-608: the long tail stays web).
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(role = Role.Button) {
-                            FeedbackHelper.openUrlOrToast(
-                                context, "https://github.com/RisorseArtificiali/anti-vocale/blob/main/FAQ.md")
-                        }
-                        .padding(vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.OpenInNew,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Column {
-                        Text(
-                            text = stringResource(R.string.faq_full_link),
-                            style = MaterialTheme.typography.bodyLarge
-                        )
-                    }
-                }
-
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
                 // Source code row
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable(role = Role.Button) {
-                            FeedbackHelper.openUrlOrToast(
-                                context, FeedbackHelper.SOURCE_CODE_URL)
+                            AppLinks.openUrlOrToast(
+                                context, AppLinks.SOURCE_CODE_URL)
                         },
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -3309,28 +3108,14 @@ private fun FeedbackSection(
                 // Version row (TASK-459): lets users tell which build they run;
                 // the versionCode identifies the exact per-ABI build (F-Droid
                 // can serve an older version for days after a release)
-                val context = LocalContext.current
+                val version = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
                 InfoRow(
                     icon = Icons.Default.Info,
                     title = stringResource(R.string.settings_feedback_version_title),
-                    value = "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
-                    // GH #156: one tap puts the full environment line on the
-                    // clipboard (the string the bug-report template wants,
-                    // one field per fact); the toast confirms with the
-                    // shared copied_to_clipboard string.
+                    value = version,
                     onCopy = {
-                        val line = com.antivocale.app.util.FeedbackHelper.environmentLine(
-                            versionName = BuildConfig.VERSION_NAME,
-                            versionCode = BuildConfig.VERSION_CODE.toLong(),
-                            flavor = BuildConfig.FLAVOR,
-                            buildType = BuildConfig.BUILD_TYPE,
-                            androidVersion = "${android.os.Build.VERSION.RELEASE} " +
-                                "(API ${android.os.Build.VERSION.SDK_INT})",
-                            device = "${android.os.Build.MANUFACTURER} " +
-                                "${android.os.Build.MODEL}".trim(),
-                        )
                         com.antivocale.app.util.ClipboardWriter.copy(
-                            context, "environment", line)
+                            context, "version", version)
                         ToastCompat.show(
                             context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT)
                     }
@@ -3345,13 +3130,6 @@ private fun FeedbackSection(
                 ) {
                     Text(stringResource(R.string.settings_replay_tour))
                 }
-
-                // Privacy note
-                Text(
-                    text = stringResource(R.string.settings_feedback_privacy_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
@@ -3377,7 +3155,7 @@ private fun RecheckOnResume(probe: () -> Unit) {
 }
 
 /**
- * Informational (non-clickable) row of the Feedback & About section: icon +
+ * Informational (non-clickable) row of the About section: icon +
  * bold title on the leading edge, value on the trailing edge. Shared by the
  * license and version rows (TASK-459 extraction; the clickable rows above
  * have a different shape and stay inline).
@@ -4652,26 +4430,16 @@ internal val SETTINGS_SEARCH_CARDS: List<SettingsSearchCard> = listOf(
         listOf(R.string.share_shortcut_icons_title, R.string.share_shortcut_icons_description),
         group = SettingsSearchGroup.INTEGRATIONS,
     ),
-    // --- Feedback ---
-    // One entry for one Card: the count reports cards, and the Feedback
-    // rows do not filter individually (the section-level visibility check
-    // consumes this entry; there is no per-row gate in FeedbackSection).
-    // The replay-tour button and the privacy note are part of the same
-    // card, so their strings match it too.
+    // Retain the feedback section ID for existing navigation links.
     SettingsSearchCard(
         SettingsSearchId.FEEDBACK, SettingsSearchSection.FEEDBACK,
         listOf(
-            R.string.settings_feedback_send_title, R.string.settings_feedback_version_title,
+            R.string.app_name, R.string.settings_feedback_version_title,
             R.string.settings_feedback_license_title, R.string.settings_feedback_source_title,
-            R.string.settings_feedback_translation_title,
-            R.string.settings_replay_tour, R.string.settings_feedback_privacy_note,
-            R.string.faq_section_title, R.string.faq_card_calls_title,
-            R.string.faq_card_models_title, R.string.faq_card_queue_title,
-            R.string.faq_card_results_title, R.string.faq_card_trouble_title,
-            R.string.faq_full_link,
+            R.string.settings_replay_tour,
         ),
     ),
-    // TASK-929: the What's-New hub card, beside the Feedback card it
+    // TASK-929: the What's-New hub card, beside the About card it
     // belongs with. Ungrouped, like its neighbor.
     SettingsSearchCard(
         SettingsSearchId.WHATS_NEW, SettingsSearchSection.FEEDBACK,

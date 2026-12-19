@@ -23,7 +23,7 @@ package com.antivocale.app.util
 object AutomationBroadcastSnippet {
 
     const val TASKER_GUIDE_URL =
-        "${FeedbackHelper.SOURCE_CODE_URL}/blob/main/docs/TASKER_GUIDE.md"
+        "${AppLinks.SOURCE_CODE_URL}/blob/main/docs/TASKER_GUIDE.md"
 
     // Simplify edge F2: the receiver's own const and class name, not hand
     // copies (a drifted copy compiles clean and the broadcast no-ops).
