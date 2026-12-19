@@ -46,7 +46,7 @@ private val ALL_MIGRATIONS = arrayOf(
     AppDatabase.MIGRATION_7_8, AppDatabase.MIGRATION_8_9, AppDatabase.MIGRATION_9_10,
     AppDatabase.MIGRATION_10_11, AppDatabase.MIGRATION_11_12, AppDatabase.MIGRATION_12_13,
     AppDatabase.MIGRATION_13_14, AppDatabase.MIGRATION_14_15,
-    AppDatabase.MIGRATION_15_16, AppDatabase.MIGRATION_16_17,
+    AppDatabase.MIGRATION_15_16, AppDatabase.MIGRATION_16_17, AppDatabase.MIGRATION_17_18,
 )
 
 @RunWith(AndroidJUnit4::class)
@@ -339,6 +339,67 @@ class AppDatabaseMigrationTest {
         assertEquals("tree:primary:Voice", updated.sourceFolderKey)
         assertEquals("Voice", updated.sourceFolderName)
         assertEquals("2026/11", updated.sourceSubPath)
+    }
+
+    /** Start from the shipped fork schema, which already owns the v17 origin columns. */
+    @Test
+    fun migrate_17_to_18_preservesOriginAndCreatesSessionTables() {
+        val schema = File("schemas/com.antivocale.app.data.local.AppDatabase/17.json")
+        val exported = org.json.JSONObject(schema.readText()).getJSONObject("database")
+        val logs = exported.getJSONArray("entities").getJSONObject(0)
+        SQLiteDatabase.openOrCreateDatabase(dbFile, null).use { sql ->
+            fun create(statement: String) = sql.execSQL(statement.replace("\${TABLE_NAME}", "logs"))
+            create(logs.getString("createSql"))
+            val indices = logs.getJSONArray("indices")
+            for (i in 0 until indices.length()) create(indices.getJSONObject(i).getString("createSql"))
+            val setup = exported.getJSONArray("setupQueries")
+            for (i in 0 until setup.length()) sql.execSQL(setup.getString(i))
+            sql.execSQL(
+                "INSERT INTO logs (id, timestamp, taskId, type, status, prompt, result, durationMs, " +
+                    "audioDurationSeconds, isPartial, failedChunkCount, switchedToSibling, sourceKind, " +
+                    "sourceFolderKey, sourceFolderName, sourceSubPath) VALUES " +
+                    "('log-1', 1, 'task-1', 'TRANSCRIPTION', 'SUCCESS', '', 'sample', 10, 1.0, " +
+                    "0, 0, 0, 'folder_watch', 'key', 'Voice', 'sub')"
+            )
+            sql.version = exported.getInt("version")
+        }
+        db = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME)
+            .addMigrations(*ALL_MIGRATIONS)
+            .allowMainThreadQueries()
+            .build()
+
+        val row = requireNotNull(runBlocking { db!!.logDao().getByTaskId("task-1") })
+        assertEquals("sample", row.result)
+        assertEquals("folder_watch", row.sourceKind)
+        assertEquals("key", row.sourceFolderKey)
+        assertEquals("Voice", row.sourceFolderName)
+        assertEquals("sub", row.sourceSubPath)
+
+        runBlocking {
+            db!!.sessionDao().upsertSession(
+                TranscriptionSessionEntity(
+                    taskId = "task-1",
+                    filePath = "/data/shared_audio/note.m4a",
+                    fileSizeBytes = 1024L,
+                    fileMtimeMs = 42L,
+                    backendId = "parakeet",
+                    modelPath = "/models/parakeet-tdt",
+                    source = "SHARE",
+                    state = TranscriptionSessionEntity.STATE_ACTIVE,
+                    createdAtMs = 1L,
+                    updatedAtMs = 1L,
+                )
+            )
+            db!!.sessionDao().insertChunk(
+                SessionChunkEntity(
+                    taskId = "task-1",
+                    startSample = 0L,
+                    endSample = 160_000L,
+                    text = "primo pezzo",
+                )
+            )
+        }
+        assertEquals(160_000L, runBlocking { db!!.sessionDao().contiguousPrefixEnd("task-1") })
     }
 
     /** A fresh v3 DB (no migration) must also be internally consistent with the entity. */

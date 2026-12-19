@@ -71,6 +71,7 @@ class InferenceService : Service(), TranscriptionListener {
         private const val RC_LAUNCH_SETTINGS_ROW = 2
         private const val RC_NAV_PREV = 10
         private const val RC_NAV_NEXT = 11
+        private const val RC_PAUSE_TASK = 12
 
         // TaskId-hash request codes live above the small-constant band: a raw
         // hash can land on a constant's value, and PendingIntent matching
@@ -127,6 +128,14 @@ class InferenceService : Service(), TranscriptionListener {
         const val EXTRA_SOURCE_FOLDER_NAME = "source_folder_name"
         /** R3: the relative subfolder path under the watched root (R4 fills it). */
         const val EXTRA_SOURCE_SUB_PATH = "source_sub_path"
+
+        /**
+         * TASK-1037 (GH #190) phase 3: the resume marker. With it set the
+         * intent carries only a task id ([TaskerRequestReceiver.EXTRA_TASK_ID]);
+         * the drain hydrates every other field from the transcription-session
+         * row and validates its frozen identity BEFORE any work starts.
+         */
+        const val EXTRA_RESUME_SESSION = "resume_session"
         const val SOURCE_SHARE = "share"
 
         /** TASK-500: the History browse FAB; not a share request. */
@@ -195,6 +204,17 @@ class InferenceService : Service(), TranscriptionListener {
         const val ACTION_CANCEL_TASK = "com.antivocale.app.CANCEL_TRANSCRIPTION_TASK"
         const val EXTRA_CANCEL_TASK_ID = "cancel_task_id"
 
+        /**
+         * TASK-1037 phase 4: per-task cooperative pause of a live session
+         * stint. A control delivery in the ACTION_CANCEL_TASK family: it
+         * carries no request identity, must never become a fallback
+         * notification, and retires an idle revival. The extra is optional
+         * (the notification's button sends none; the handler then pauses
+         * whichever session stint is live).
+         */
+        const val ACTION_PAUSE_TASK = "com.antivocale.app.PAUSE_TRANSCRIPTION_TASK"
+        const val EXTRA_PAUSE_TASK_ID = "pause_task_id"
+
         // Chunk navigation actions for the in-progress notification (TASK-242).
         // Target the service directly — navigation is stateful (mutates the live cursor the
         // producer also writes to), unlike the stateless copy/share actions in
@@ -212,7 +232,7 @@ class InferenceService : Service(), TranscriptionListener {
          * membership question).
          */
         fun isControlDelivery(intent: Intent): Boolean = intent.action in setOf(
-            ACTION_CANCEL, ACTION_CANCEL_TASK,
+            ACTION_CANCEL, ACTION_CANCEL_TASK, ACTION_PAUSE_TASK,
             ACTION_NAV_PREV, ACTION_NAV_NEXT, ACTION_NAV_LIVE,
         )
 
@@ -318,6 +338,12 @@ class InferenceService : Service(), TranscriptionListener {
         val sourceFolderKey: String? = null,
         val sourceFolderName: String? = null,
         val sourceSubPath: String? = null,
+        /** TASK-1037: a session-resume request. The placeholder fields are
+         *  meaningless; the drain hydrates them from the session row
+         *  ([TranscriptionOrchestrator.prepareSessionResume]) before the
+         *  run starts. No logQueued call happens for such a request (the
+         *  row exists in PAUSED). */
+        val resumeSession: Boolean = false
     )
 
     // ---- Android Lifecycle ----
@@ -451,6 +477,20 @@ class InferenceService : Service(), TranscriptionListener {
             return START_NOT_STICKY
         }
 
+        // TASK-1037 phase 4: the cooperative-pause delivery. The extra is
+        // optional: the notification's Pause button carries none and the
+        // handler pauses the live stint; a History-row Pause carries the
+        // row's task id and the orchestrator gate rejects a mismatch. The
+        // retire mirrors the nav arms: a Pause tap on a dead-process
+        // notification must not leave the revived service stranded (the
+        // TASK-978 class), and retireIfIdle's idleness re-check spares a
+        // live batch.
+        if (intent?.action == ACTION_PAUSE_TASK) {
+            handlePauseTask(intent.getStringExtra(EXTRA_PAUSE_TASK_ID))
+            retireIfIdle()
+            return START_NOT_STICKY
+        }
+
         // Chunk navigation: mutate the live cursor and re-post.
         val navAction = intent?.action
         // ACTION_NAV_LIVE is LEGACY-ONLY: no shipped notification carries
@@ -463,6 +503,35 @@ class InferenceService : Service(), TranscriptionListener {
             // (chunkNavState null, nothing rendered) would otherwise leave
             // the revived foreground service stranded like the cancel arms.
             retireIfIdle()
+            return START_NOT_STICKY
+        }
+
+        // TASK-1037: the resume arm, BEFORE the normal parse (its intent
+        // carries no file path; a fall-through would build a null-path
+        // request). The inFlightTaskIds guard makes a double tap idempotent
+        // (the plan's resume-request shape). No logQueued: the row already
+        // exists in PAUSED; markProcessing's extended SQL re-promotes it
+        // when the stint starts.
+        if (intent?.getBooleanExtra(EXTRA_RESUME_SESSION, false) == true) {
+            val resumeTaskId = intent.getStringExtra(TaskerRequestReceiver.EXTRA_TASK_ID)
+            if (resumeTaskId.isNullOrBlank()) {
+                Log.w(TAG, "Resume delivery without a task id; nothing to do")
+                retireIfIdle()
+                return START_NOT_STICKY
+            }
+            // Simplify round: the same enqueue bookkeeping as the normal arm
+            // (dedup guard, queue add, counter); the resume-specific parts
+            // (no logQueued, the drain-time hydration) stay in their arms.
+            if (enqueueRequest(PendingRequest(
+                    taskId = resumeTaskId,
+                    requestType = TaskerRequestReceiver.REQUEST_TYPE_AUDIO,
+                    prompt = "",
+                    filePath = null,
+                    resumeSession = true,
+                ), label = "Session resume enqueued")
+            ) {
+                processQueue()
+            }
             return START_NOT_STICKY
         }
 
@@ -494,15 +563,10 @@ class InferenceService : Service(), TranscriptionListener {
         // queued case (a request with the same taskId is waiting) and the in-flight case (a
         // request with the same taskId is currently being processed). `inFlightTaskIds.add`
         // returns false when the id is already present — atomic against the drain loop's remove.
-        if (!inFlightTaskIds.add(request.taskId)) {
-            Log.w(TAG, "Duplicate taskId dropped (already queued or processing): ${request.taskId}")
-            processQueue()
+        if (!enqueueRequest(request)) {
             return START_NOT_STICKY
         }
-
-        requestQueue.add(request)
-        val queueSize = pendingCount.incrementAndGet()
-        Log.i(TAG, "Request enqueued: ${request.taskId}, source=${request.source}, sourcePackage=${request.sourcePackage}, filePath=$filePath")
+        val queueSize = pendingCount.get()
 
         // GH #51: make the request visible in the Logs tab from enqueue time.
         // processRequest's markProcessing promotes the entry once work starts.
@@ -600,6 +664,27 @@ class InferenceService : Service(), TranscriptionListener {
 
     // ---- Queue Management ----
 
+    /**
+     * TASK-1037 simplify round: the ONE enqueue bookkeeping sequence (dedup
+     * guard, queue add, pending counter, the enqueue log), shared by the
+     * normal intake arm and the resume arm. Returns false when the task id
+     * was already queued or in flight (the duplicate is dropped and the
+     * drain re-kicked, exactly the old inline behavior; the plan's
+     * double-tap idempotence). The caller owns everything arm-specific
+     * (logQueued, the queue-size hint, the drain-time resume hydration).
+     */
+    private fun enqueueRequest(request: PendingRequest, label: String = "Request enqueued"): Boolean {
+        if (!inFlightTaskIds.add(request.taskId)) {
+            Log.w(TAG, "Duplicate taskId dropped (already queued or processing): ${request.taskId}")
+            processQueue()
+            return false
+        }
+        requestQueue.add(request)
+        pendingCount.incrementAndGet()
+        Log.i(TAG, "$label: source=${request.source}, queueSize=${pendingCount.get()}")
+        return true
+    }
+
     private fun processQueue() {
         currentProcessingJob = serviceScope.launch {
             // The atomic gate, not a check-then-act on _isTranscribing: the
@@ -635,8 +720,60 @@ class InferenceService : Service(), TranscriptionListener {
                 if (preferencesManager.freezeProtectionEnabled.first()) silentKeepalive.start()
 
                 while (requestQueue.isNotEmpty()) {
-                    val request = requestQueue.poll() ?: continue
+                    var request = requestQueue.poll() ?: continue
                     pendingCount.decrementAndGet()
+
+                    // TASK-1037: the resume hydration, BEFORE the task's
+                    // bookkeeping so a refused resume never claims a drain
+                    // slot. The plan's resume-request shape: the intent
+                    // carried only the task id; the session row supplies
+                    // everything else, so the request cannot disagree with
+                    // persisted state. The id is released on every skip path
+                    // (the per-task finally below only covers taken runs).
+                    if (request.resumeSession) {
+                        // Simplify round: the notification settle is the
+                        // orchestrator's one entry point (the service never
+                        // touches the session store directly), shared by the
+                        // taken and refused arms; the NoSession drop pays
+                        // nothing.
+                        suspend fun settlePausedNotification() {
+                            runCatching { orchestrator.settlePausedNotification(applicationContext) }
+                        }
+                        when (val plan = orchestrator.prepareSessionResume(
+                            request.taskId, applicationContext)) {
+                            is TranscriptionOrchestrator.SessionResumePlan.Ready -> {
+                                request = request.copy(
+                                    filePath = plan.filePath,
+                                    prompt = plan.prompt,
+                                    source = plan.source,
+                                    sourcePackage = plan.sourcePackage,
+                                    senderName = plan.senderName,
+                                    backendOverride = plan.backendOverride,
+                                    languageOverride = plan.languageOverride,
+                                )
+                                // The requester record must carry the HYDRATED
+                                // source: a stale null-source entry would let the
+                                // success path broadcast a world-visible Tasker
+                                // reply for an in-app-origin session (the
+                                // TASK-274(f) exfiltration shape).
+                                requesterByTask[request.taskId] = request
+                                settlePausedNotification()
+                                Log.i(TAG, "Resume hydrated: ${request.taskId} backend=${request.backendOverride}")
+                            }
+                            is TranscriptionOrchestrator.SessionResumePlan.Closed -> {
+                                Log.w(TAG, "Resume refused for ${request.taskId}: ${plan.reason}")
+                                settlePausedNotification()
+                                inFlightTaskIds.remove(request.taskId)
+                                continue
+                            }
+                            TranscriptionOrchestrator.SessionResumePlan.NoSession -> {
+                                Log.i(TAG, "Resume dropped for ${request.taskId}: no session (already terminal)")
+                                inFlightTaskIds.remove(request.taskId)
+                                continue
+                            }
+                        }
+                    }
+
                     currentIndex++
                     currentTaskId = request.taskId
 
@@ -703,6 +840,8 @@ class InferenceService : Service(), TranscriptionListener {
                                     backendOverride = request.backendOverride,
                                     languageOverride = request.languageOverride,
                                     trackIndex = request.trackIndex,
+                                    // TASK-1037: part of a session's frozen identity.
+                                    senderName = request.senderName,
                                     queuePosition = currentIndex,
                                     queueTotal = totalInBatch,
                                     context = applicationContext,
@@ -819,6 +958,13 @@ class InferenceService : Service(), TranscriptionListener {
 
     private fun handleCancelRequest() {
         Log.i(TAG, "Cancel request received")
+        // Phase 4 review round 2: the batch cancel is a USER cancel for
+        // the in-flight task too; without the marker cancelIfPending
+        // would class it as a scope teardown and leave its session
+        // ACTIVE for cold-start recovery (cancelled work resurrecting
+        // as PAUSED_SYSTEM, the exact class the marker closed for the
+        // per-task arm).
+        currentTaskId?.let { orchestrator.markUserCancel(it) }
         currentProcessingJob?.cancel()
         failQueuedLogs("Cancelled")
         requestQueue.clear()
@@ -828,6 +974,27 @@ class InferenceService : Service(), TranscriptionListener {
         // the teardown's scope cancel; the simplify round folded this
         // hand copy into [retireIfIdle] with the drain's path).
         retireIfIdle()
+    }
+
+    /**
+     * TASK-1037 phase 4: the ACTION_PAUSE_TASK arm. A null id (the
+     * notification's button) targets whichever session stint is live; an
+     * explicit id (the History row) must match it. The orchestrator gate
+     * makes every stale shape (nothing live, wrong task, between stints) a
+     * logged no-op; only a live stint arms the cooperative pause that the
+     * next chunk boundary honors.
+     */
+    private fun handlePauseTask(taskId: String?) {
+        val target = taskId ?: orchestrator.activeSessionTaskId
+        if (target == null) {
+            Log.w(TAG, "Pause delivery with no live session stint; nothing to do")
+            return
+        }
+        if (orchestrator.requestSessionPause(target)) {
+            Log.i(TAG, "Session pause requested for $target (honored at the next chunk boundary)")
+        } else {
+            Log.w(TAG, "Session pause not armed for $target (no live stint for that task)")
+        }
     }
 
     /**
@@ -843,10 +1010,26 @@ class InferenceService : Service(), TranscriptionListener {
         val isCurrent = taskId == currentTaskId
         if (isCurrent) {
             Log.i(TAG, "Per-task cancel for in-flight $taskId")
+            // TASK-1037 phase 4 review: mark BEFORE the cancel, so the
+            // CancellationException handler deletes the session instead
+            // of leaving it ACTIVE for cold-start recovery (cancelled
+            // work must not resurrect as a paused session; coroutine
+            // activity cannot tell the two paths apart).
+            orchestrator.markUserCancel(taskId)
             currentTaskJob?.cancel()
         } else {
-            val removed = requestQueue.removeIf { it.taskId == taskId }
+            val waiting = requestQueue.firstOrNull { it.taskId == taskId }
+            val removed = waiting != null && requestQueue.removeIf { it.taskId == taskId }
             if (!removed) {
+                // Code review: a PAUSED History row's Cancel lands here (the
+                // session is neither in-flight nor queued). cancelSessionTask
+                // is a safe probe: it no-ops when no session exists for the
+                // id, and closeSessionAsPartial handles the row update
+                // (ERROR isPartial with text kept), the session-row cleanup,
+                // and the paused-notification settle.
+                serviceScope.launch {
+                    runCatching { orchestrator.cancelSessionTask(taskId, applicationContext) }
+                }
                 Log.i(TAG, "Per-task cancel for unknown/finished $taskId; nothing to do")
                 // TASK-978 review: a control delivery that revived a dead
                 // process lands here with an empty queue. The delivery
@@ -861,6 +1044,24 @@ class InferenceService : Service(), TranscriptionListener {
             pendingCount.decrementAndGet()
             inFlightTaskIds.remove(taskId)
             Log.i(TAG, "Per-task cancel removed queued $taskId")
+            // TASK-1037: a cancelled queued RESUME leaves the session
+            // parked (only the dispatch was cancelled, not the session):
+            // restore its notification, which the dispatch path had
+            // cleared. A cancelled parked SESSION (History Cancel on a
+            // PAUSED row) closes as partial with its assembled text kept
+            // (the state machine's Cancel arm; failNonTerminal below
+            // deliberately cannot touch a PAUSED row). Both go through the
+            // orchestrator's entry points (the simplify round: the service
+            // probed the session store directly here).
+            if (waiting.resumeSession) {
+                serviceScope.launch {
+                    runCatching { orchestrator.settlePausedNotification(applicationContext) }
+                }
+            } else {
+                serviceScope.launch {
+                    runCatching { orchestrator.cancelSessionTask(taskId, applicationContext) }
+                }
+            }
             // The nav-notification restore after the delivery promotion
             // lives in onStartCommand itself (signature-forced repost),
             // which covers this arm: a queued cancel changes nothing the
@@ -1419,6 +1620,26 @@ class InferenceService : Service(), TranscriptionListener {
                 cancelPendingIntent
             )
 
+        // TASK-1037 phase 4: Pause rides the active-session stint's
+        // notification (this builder is the pipelined path's; the interim
+        // reposts refresh the button from the live tracker). Cancel stays
+        // the fixed anchor and Pause is second, within the three-action
+        // budget even expanded. The chunk-nav builder deliberately adds no
+        // Pause: its Cancel + Prev + Next already fills the budget, and
+        // the streaming live view is not a session surface. The
+        // isInitialized guard: this builder also runs at onCreate's
+        // promotion, where a reflection-driven test instance may not have
+        // the seam injected yet; production always has it (Hilt), and the
+        // degraded shape is simply no Pause button.
+        val pauseTarget = if (::orchestrator.isInitialized) orchestrator.activeSessionTaskId else null
+        if (pauseTarget != null) {
+            builder.addAction(
+                android.R.drawable.ic_media_pause,
+                getString(R.string.session_pause_action),
+                pausePendingIntent
+            )
+        }
+
         if (bigText != null) {
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
         } else {
@@ -1568,6 +1789,14 @@ class InferenceService : Service(), TranscriptionListener {
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
         )
     }
+
+    /**
+     * TASK-1037 phase 4: the active-session notification's Pause, the
+     * extra-less control form ([navPendingIntent] builds exactly it).
+     * Carries no task id on purpose: the handler resolves the live stint,
+     * and the button is only built while one exists (the builder's gate).
+     */
+    private val pausePendingIntent by lazy { navPendingIntent(ACTION_PAUSE_TASK, RC_PAUSE_TASK) }
 
     private fun navPendingIntent(action: String, requestCode: Int) = android.app.PendingIntent.getService(
         this,

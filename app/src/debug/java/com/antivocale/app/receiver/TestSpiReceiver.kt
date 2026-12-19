@@ -57,6 +57,9 @@ class TestSpiReceiver : BroadcastReceiver() {
     @Inject lateinit var logDao: com.antivocale.app.data.local.LogDao
     // TASK-912: the voice_note_simulate op drives the auto-transcriber.
     @Inject lateinit var voiceNoteAutoTranscriber: com.antivocale.app.data.VoiceNoteAutoTranscriber
+    // TASK-1037: the session ops (state reads the store; pause and resume
+    // dispatch through the service and need only the appContext).
+    @Inject lateinit var sessionDao: com.antivocale.app.data.local.SessionDao
     // TASK-984: op=import dispatches on the process-lifetime scope instead of
     // holding the broadcast window for a multi-minute download (two am_kills
     // at ~300s were the evidence; see TestSpiOps' asyncImportScope KDoc).
@@ -326,11 +329,16 @@ class TestSpiReceiver : BroadcastReceiver() {
             { source -> voiceNoteDetectionCoordinators.forSource(source).gateState.value },
             logDao,
             voiceNoteAutoTranscriber,
-            if (op == TestSpiOps.OP_IMPORT) {
+            // TASK-1037: decode_probe2 rides the same async lane (a
+            // multi-hour decode cannot live inside the broadcast window).
+            if (op == TestSpiOps.OP_IMPORT || op == TestSpiOps.OP_DECODE_PROBE2) {
                 CoroutineScope(appScope.coroutineContext + Dispatchers.IO)
             } else {
                 null
-            })
+            },
+            // TASK-1037: the session ops read the store and dispatch through
+            // the service (named: follows asyncImportOutcome in the constructor).
+            sessionDao = sessionDao)
         val key = intent.getStringExtra(EXTRA_KEY)
         val value = intent.getStringExtra(EXTRA_VALUE)
         val entry = intent.getStringExtra(EXTRA_ENTRY)

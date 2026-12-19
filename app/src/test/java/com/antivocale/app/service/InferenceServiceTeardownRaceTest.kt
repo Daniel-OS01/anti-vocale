@@ -210,9 +210,9 @@ class InferenceServiceTeardownRaceTest {
             orchestrator.processRequest(
                 any(), any(), any(), any(), any(), any(), any(), any(),
                 // TASK-546 AC3: languageOverride joined the signature.
-                any(), any(), any(), any(), any(), any(), any(),
-                // keepBackendLoaded joined the signature.
-                any(),
+                // TASK-1037: senderName (frozen identity) joined after it.
+                any(), any(), any(), any(), any(), any(), any(), any(),
+                keepBackendLoaded = any(),
             )
         } coAnswers {
             if (args[0] == "prior") {
@@ -391,6 +391,7 @@ class InferenceServiceTeardownRaceTest {
             orchestrator.processRequest(
                 "ka-2", any(), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), any(), any(),
+                keepBackendLoaded = any(),
             )
         }
         io.mockk.verify(exactly = 2) { keepalive.start() }

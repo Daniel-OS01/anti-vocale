@@ -12,6 +12,7 @@ import com.antivocale.app.data.local.FailureContext
 import com.antivocale.app.data.local.FailureContextJson
 import com.antivocale.app.data.local.LogDao
 import com.antivocale.app.data.local.LogEntity
+import com.antivocale.app.data.local.TranscriptionSessionEntity
 import com.antivocale.app.util.NativeCrashDetector
 import com.antivocale.app.util.formatProcessingTime
 
@@ -120,6 +121,9 @@ object SuspendedRunRecovery {
 
     private const val TAG = "SuspendedRunRecovery"
 
+    /** Phase 6: 30 days of parked life before the expiry sweep closes a session. */
+    private const val PAUSED_SESSION_EXPIRY_MS = 30L * 24 * 60 * 60 * 1000
+
     /**
      * Fixed id below the result allocator's 3000 base (reserved-range
      * contract, see [ResultNotificationFactory]): a later suspension replaces
@@ -142,10 +146,22 @@ object SuspendedRunRecovery {
      * Order matters: the suspension marker writes first (non-terminal rows
      * only), then the generic sweep closes whatever is left, so the two can
      * never disagree on a row.
+     *
+     * TASK-1037 (GH #190) phase 3: BEFORE the suspension arm and the generic
+     * sweep, every ACTIVE/COMPLETING session row is parked: the session
+     * becomes PAUSED_SYSTEM (the classifier still runs, its verdict naming
+     * the cause and driving the crash-loop counter), the log row becomes
+     * PAUSED, and the paused notification carries the Resume action. The
+     * generic sweep cannot touch a PAUSED row (its SQL list excludes it, the
+     * phase-2 pin), and the suspension arm below must skip the parked task
+     * id: the paused notification REPLACES the suspension notification for a
+     * session run (same honest cause, plus the resume path a bare re-run
+     * would not have).
      */
     suspend fun closeInterruptedRuns(
         context: Context,
         logDao: LogDao,
+        sessionDao: com.antivocale.app.data.local.SessionDao,
         wasOOMCrash: Boolean,
         notifyGenericInterrupted: Boolean = true,
         /** R3: the watched folders a legacy folder-watch row's re-run is
@@ -180,47 +196,136 @@ object SuspendedRunRecovery {
             )
         )
 
+        // TASK-1037: the session park, BEFORE the suspension arm and the
+        // generic sweep. The crash-at-offset counter counts native-crash
+        // deaths WITHOUT an intervening checkpoint (the checkpoint sink
+        // resets it on progress), which is exactly "deaths at the same
+        // contiguousPrefixEnd": the second one trips the resume's
+        // engine-poisoned-chunk skip.
+        // TASK-1037 phase 6: the paused-session expiry. A session left
+        // parked for a month has outlived any realistic resume intent;
+        // its source may be gone and its chunks are pure residue, so the
+        // row closes as a partial keeping the text it last wrote (no
+        // chunk-fold refresh: unlike Cancel, the text stays whatever the
+        // last throttled interim write left) and the session rows go.
+        // Write order is the canonical close-as-partial sequence (row
+        // first, delete second): a failure between the two leaves the
+        // row closed and the session retryable next cold start, never a
+        // PAUSED row with a dead Resume action.
+        runCatching {
+            val cutoff = System.currentTimeMillis() - PAUSED_SESSION_EXPIRY_MS
+            for (session in sessionDao.getPausedSessions()) {
+                if (session.updatedAtMs < cutoff) {
+                    logDao.closePausedAsError(
+                        session.taskId, context.getString(R.string.session_expired_reason))
+                    sessionDao.deleteSession(session.taskId)
+                    Log.i(TAG, "Expired paused session ${session.taskId} closed as partial")
+                }
+            }
+        }.onFailure { e -> Log.w(TAG, "Paused-session expiry sweep failed", e) }
+
+        val parkedTaskIds = mutableSetOf<String>()
+        val pausedCauses = mutableMapOf<String, PausedSessionNotifier.PausedCause>()
+        val activeSessions = runCatching { sessionDao.getActiveSessions() }.getOrElse { e ->
+            Log.w(TAG, "Active-session read failed; no sessions parked", e)
+            emptyList()
+        }
+        for (session in activeSessions) {
+            val causeLine: String?
+            val batteryLink: Boolean
+            when (val v = verdict) {
+                is SuspendedRunClassifier.Verdict.Suspended -> {
+                    causeLine = context.getString(
+                        R.string.suspension_notification_text,
+                        formatProcessingTime(v.atLeastMs))
+                    batteryLink = true
+                }
+                is SuspendedRunClassifier.Verdict.NativeCrashLineage -> {
+                    // Phase 4 review: these two lines reach the user via the
+                    // paused notification, so they localize like the
+                    // suspension arm above them.
+                    causeLine = context.getString(R.string.session_park_cause_native_crash)
+                    batteryLink = false
+                }
+                else -> {
+                    causeLine = context.getString(R.string.session_park_cause_app_restart)
+                    batteryLink = false
+                }
+            }
+            val crashed = verdict is SuspendedRunClassifier.Verdict.NativeCrashLineage
+            var parked = false
+            runCatching {
+                sessionDao.upsertSession(session.copy(
+                    state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM,
+                    crashAtOffsetCount =
+                        if (crashed) session.crashAtOffsetCount + 1 else session.crashAtOffsetCount,
+                    updatedAtMs = System.currentTimeMillis(),
+                ))
+                logDao.parkProcessingAsPaused(session.taskId, errorMessage = causeLine)
+                parked = true
+            }.onFailure { e ->
+                Log.w(TAG, "Failed to park session ${session.taskId}", e)
+            }
+            // Review round 2: bookkeeping only on successful writes; a
+            // partially-parked task must fall through to the suspension
+            // arm below instead of being skipped on a false belief.
+            if (parked) {
+                parkedTaskIds.add(session.taskId)
+                pausedCauses[session.taskId] = PausedSessionNotifier.PausedCause(causeLine, batteryLink)
+                Log.i(TAG, "Session ${session.taskId} parked as PAUSED_SYSTEM " +
+                    "(verdict=$verdict, crashAtOffsetCount=" +
+                    "${if (crashed) session.crashAtOffsetCount + 1 else session.crashAtOffsetCount})")
+            }
+        }
+
         when (val v = verdict) {
             is SuspendedRunClassifier.Verdict.Suspended -> {
-                val row = rows.firstOrNull { it.taskId == v.taskId }
-                if (row == null) {
-                    Log.w(TAG, "Suspended verdict for ${v.taskId} but no row found; generic sweep applies")
+                // TASK-1037: a session row was already parked above; the
+                // paused notification (with the same verdict cause and the
+                // battery link) replaces the suspension notice here.
+                if (parkedTaskIds.contains(v.taskId)) {
+                    Log.i(TAG, "Suspended verdict for ${v.taskId} owns a session; the paused notification replaces the suspension notice")
                 } else {
-                    val message = context.getString(
-                        R.string.suspension_notification_text, formatProcessingTime(v.atLeastMs))
-                    runCatching {
-                        logDao.markSuspendedBySystem(
-                            taskId = row.taskId,
-                            errorMessage = message,
-                            failureContext = FailureContextJson.toJson(
-                                FailureContext(errorClass = SUSPENDED_ERROR_CLASS, suspendedMs = v.atLeastMs)),
+                    val row = rows.firstOrNull { it.taskId == v.taskId }
+                    if (row == null) {
+                        Log.w(TAG, "Suspended verdict for ${v.taskId} but no row found; generic sweep applies")
+                    } else {
+                        val message = context.getString(
+                            R.string.suspension_notification_text, formatProcessingTime(v.atLeastMs))
+                        runCatching {
+                            logDao.markSuspendedBySystem(
+                                taskId = row.taskId,
+                                errorMessage = message,
+                                failureContext = FailureContextJson.toJson(
+                                    FailureContext(errorClass = SUSPENDED_ERROR_CLASS, suspendedMs = v.atLeastMs)),
+                            )
+                        }.onFailure { Log.w(TAG, "Failed to mark suspended row ${row.taskId}", it) }
+                        Log.i(TAG, "Run ${row.taskId} closed as suspended " +
+                            "(atLeastMs=${v.atLeastMs}, exitReason=${exit?.reason}, gapEvidence=heartbeat-to-death)")
+                        // TASK-684 review: the Retry action re-runs row.filePath;
+                        // a >24h reopen loses the file to shared_audio's 24h
+                        // cleanup (which runs before this sweep). Offer the
+                        // notification with the honest label but drop the doomed
+                        // Retry action when the file is already gone.
+                        val fileAlive = row.filePath?.let { java.io.File(it).exists() } == true
+                        // R3: the re-run mints a fresh task id, so a legacy
+                        // folder-watch row's task-id evidence must be resolved
+                        // into origin facts now. Contained like the rest of the
+                        // sweep: an unreadable folder list degrades to the kind
+                        // alone (Folder sync), never aborts the close.
+                        val folders = runCatching { loadWatchedFolders() }.getOrElse { e ->
+                            Log.w(TAG, "Watched-folder read failed; re-run origin stays unnamed", e)
+                            emptyList()
+                        }
+                        val origin = effectiveSourceOrigin(
+                            row.taskId,
+                            SourceOrigin(row.sourceKind, row.sourceFolderKey, row.sourceFolderName, row.sourceSubPath),
+                            folders,
                         )
-                    }.onFailure { Log.w(TAG, "Failed to mark suspended row ${row.taskId}", it) }
-                    Log.i(TAG, "Run ${row.taskId} closed as suspended " +
-                        "(atLeastMs=${v.atLeastMs}, exitReason=${exit?.reason}, gapEvidence=heartbeat-to-death)")
-                    // TASK-684 review: the Retry action re-runs row.filePath;
-                    // a >24h reopen loses the file to shared_audio's 24h
-                    // cleanup (which runs before this sweep). Offer the
-                    // notification with the honest label but drop the doomed
-                    // Retry action when the file is already gone.
-                    val fileAlive = row.filePath?.let { java.io.File(it).exists() } == true
-                    // R3: the re-run mints a fresh task id, so a legacy
-                    // folder-watch row's task-id evidence must be resolved
-                    // into origin facts now. Contained like the rest of the
-                    // sweep: an unreadable folder list degrades to the kind
-                    // alone (Folder sync), never aborts the close.
-                    val folders = runCatching { loadWatchedFolders() }.getOrElse { e ->
-                        Log.w(TAG, "Watched-folder read failed; re-run origin stays unnamed", e)
-                        emptyList()
-                    }
-                    val origin = effectiveSourceOrigin(
-                        row.taskId,
-                        SourceOrigin(row.sourceKind, row.sourceFolderKey, row.sourceFolderName, row.sourceSubPath),
-                        folders,
-                    )
-                    postSuspensionNotification(context, row, origin, message, retryFileAlive = fileAlive)
-                    if (!fileAlive) {
-                        Log.i(TAG, "Retry dropped: $row.filePath no longer exists (shared_audio 24h cleanup)")
+                        postSuspensionNotification(context, row, origin, message, retryFileAlive = fileAlive)
+                        if (!fileAlive) {
+                            Log.i(TAG, "Retry dropped: source file no longer exists")
+                        }
                     }
                 }
             }
@@ -250,6 +355,13 @@ object SuspendedRunRecovery {
                 ResultNotificationFactory(context).interruptedRunsNotification(genericCount, wasOOMCrash)
             }
         }
+
+        // TASK-1037: the parked sessions' notification, AFTER the sweep (the
+        // table state is final). Causes carry the verdict; post itself
+        // cancels when nothing is paused, a no-op for every non-session cold
+        // start (the simplify round removed the redundant pre-read of the
+        // same set).
+        PausedSessionNotifier.post(context, sessionDao, pausedCauses)
 
         // Single-use evidence: the heartbeat describes a dead run and must not
         // survive into this process's own lifetime.

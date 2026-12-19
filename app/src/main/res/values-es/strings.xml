@@ -232,7 +232,7 @@
     <string name="error_native">Ocurrió un error interno durante la transcripción. Si persiste, prueba con otro modelo.</string>
     <string name="error_not_initialized">No hay ningún modelo cargado. Abre la pestaña Modelo para descargar o seleccionar uno.</string>
     <string name="error_model_unavailable">El modelo seleccionado ya no está disponible. Abre la pestaña Modelo y elige otro.</string>
-    <string name="error_audio_too_long_streaming">El audio de más de 2 horas no es compatible.</string>
+    <string name="error_audio_too_long_streaming">El audio de más de 4 horas no es compatible.</string>
     <string name="error_audio_too_long_whole_file">Este audio supera el límite de %1$d minutos que este dispositivo puede procesar en una sola pasada (el límite depende de la memoria disponible). Para grabaciones largas usa un modelo que la app divide automáticamente, con el VAD desactivado.</string>
     <string name="error_file_too_large">Los archivos de audio de más de 2 GB no son compatibles.</string>
     <string name="error_file_not_found">Archivo de audio no encontrado</string>
@@ -246,6 +246,7 @@
     <string name="dialog_long_audio_title">Audio largo</string>
     <string name="dialog_long_audio_message">Este audio dura %1$d minutos. Con %2$s tardará unos %3$d minutos. Recibirás una notificación cuando termine.</string>
     <string name="dialog_long_audio_roughly">Estimación aproximada: este dispositivo todavía se está calibrando para el modelo seleccionado.</string>
+    <string name="dialog_long_audio_labels_at_risk">Las etiquetas de hablante pueden interrumpirse a mitad de camino en este dispositivo: no hay memoria suficiente para la línea de tiempo completa.</string>
     <string name="dialog_long_audio_continue">Continuar</string>
     <string name="dialog_long_audio_cancel">Cancelar</string>
     <string name="native_crash_model_warning">La app se cerró inesperadamente durante la última transcripción. Si ocurrió al cargar un modelo, el archivo puede estar corrupto. Vuelve a descargarlo desde la pestaña Modelo.</string>
@@ -772,6 +773,21 @@
         <item quantity="one">Se interrumpió %1$d transcripción antes de terminar. Consulta el Historial para más detalles.</item>
         <item quantity="other">Se interrumpieron %1$d transcripciones antes de terminar. Consulta el Historial para más detalles.</item>
     </plurals>
+    <string name="session_paused_notification_text">En pausa en %1$s de %2$s</string>
+    <plurals name="session_paused_remaining_minutes">
+        <item quantity="one">Queda unos %1$d min</item>
+        <item quantity="other">Quedan unos %1$d min</item>
+    </plurals>
+    <plurals name="session_paused_notification_count">
+        <item quantity="one">%1$d transcripción está en pausa. Abre la app para reanudar.</item>
+        <item quantity="other">%1$d transcripciones están en pausa. Abre la app para reanudar.</item>
+    </plurals>
+    <string name="session_resume_action">Reanudar</string>
+    <string name="session_pause_action">Pausar</string>
+    <string name="session_paused_label">En pausa</string>
+    <string name="session_park_cause_native_crash">Interrumpida por un fallo nativo</string>
+    <string name="session_park_cause_app_restart">Interrumpida por el reinicio de la app</string>
+    <string name="session_expired_reason">Caducada</string>
     <plurals name="interrupted_runs_oom_text">
         <item quantity="one">Se interrumpió %1$d transcripción antes de terminar: a la app se le agotó la memoria. Prueba con un archivo más corto, un modelo más ligero, o cierra otras apps. Consulta el Historial para más detalles.</item>
         <item quantity="other">Se interrumpieron %1$d transcripciones antes de terminar: a la app se le agotó la memoria. Prueba con un archivo más corto, un modelo más ligero, o cierra otras apps. Consulta el Historial para más detalles.</item>

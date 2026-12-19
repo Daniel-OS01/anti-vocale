@@ -254,7 +254,7 @@
     <string name="error_native">ट्रांसक्रिप्शन के दौरान एक अंदरूनी गड़बड़ी हुई। अगर यह बार-बार हो तो कोई दूसरा मॉडल आज़माएं।</string>
     <string name="error_not_initialized">कोई मॉडल लोड नहीं है। मॉडल टैब खोलकर एक मॉडल डाउनलोड करें या चुनें।</string>
     <string name="error_model_unavailable">चुना गया मॉडल अब उपलब्ध नहीं है। मॉडल टैब खोलकर कोई दूसरा चुनें।</string>
-    <string name="error_audio_too_long_streaming">2 घंटे से लंबा ऑडियो समर्थित नहीं है।</string>
+    <string name="error_audio_too_long_streaming">4 घंटे से लंबी ऑडियो समर्थित नहीं है.</string>
     <string name="error_audio_too_long_whole_file">यह ऑडियो इस डिवाइस की एक बार में प्रोसेस करने की %1$d मिनट की सीमा से लंबा है (सीमा उपलब्ध मेमोरी पर निर्भर करती है)। लंबी रिकॉर्डिंग के लिए ऐसा मॉडल उपयोग करें जिसे ऐप अपने आप बाँटता हो, VAD बंद रखकर।</string>
     <string name="error_file_too_large">2 GB से बड़ी ऑडियो फ़ाइलें समर्थित नहीं हैं।</string>
     <string name="error_file_not_found">ऑडियो फ़ाइल नहीं मिली</string>
@@ -268,6 +268,7 @@
     <string name="dialog_long_audio_title">लंबा ऑडियो</string>
     <string name="dialog_long_audio_message">यह ऑडियो %1$d मिनट का है। %2$s के साथ इसमें लगभग %3$d मिनट लगेंगे। पूरा होने पर आपको सूचना मिलेगी।</string>
     <string name="dialog_long_audio_roughly">मोटा अनुमान: यह डिवाइस चयनित मॉडल के लिए अभी कैलिब्रेट हो रहा है।</string>
+    <string name="dialog_long_audio_labels_at_risk">इस डिवाइस पर स्पीकर लेबल बीच में रुक सकते हैं: पूरी टासलाइन के लिए मेमोरी अपर्याप्त है।</string>
     <string name="dialog_long_audio_continue">जारी रखें</string>
     <string name="dialog_long_audio_cancel">रद्द करें</string>
     <string name="native_crash_model_warning">पिछले ट्रांसक्रिप्शन के दौरान ऐप अचानक बंद हो गया। अगर यह मॉडल लोड करते समय हुआ था, तो फ़ाइल ख़राब हो सकती है। मॉडल टैब से इसे फिर से डाउनलोड करें।</string>
@@ -865,6 +866,21 @@
         <item quantity="one">%1$d ट्रांसक्रिप्शन पूरा होने से पहले बाधित हुआ। विवरण के लिए इतिहास देखें।</item>
         <item quantity="other">%1$d ट्रांसक्रिप्शन पूरा होने से पहले बाधित हुए। विवरण के लिए इतिहास देखें।</item>
     </plurals>
+    <string name="session_paused_notification_text">%2$s में से %1$s पर रुका हुआ</string>
+    <plurals name="session_paused_remaining_minutes">
+        <item quantity="one">लगभग %1$d मिनट शेष</item>
+        <item quantity="other">लगभग %1$d मिनट शेष</item>
+    </plurals>
+    <plurals name="session_paused_notification_count">
+        <item quantity="one">%1$d ट्रांसक्रिप्शन रुका हुआ है। जारी रखने के लिए ऐप खोलें।</item>
+        <item quantity="other">%1$d ट्रांसक्रिप्शन रुके हुए हैं। जारी रखने के लिए ऐप खोलें।</item>
+    </plurals>
+    <string name="session_resume_action">फिर से शुरू करें</string>
+    <string name="session_pause_action">रोकें</string>
+    <string name="session_paused_label">रुका हुआ</string>
+    <string name="session_park_cause_native_crash">नेटिव क्रैश के कारण बाधित</string>
+    <string name="session_park_cause_app_restart">ऐप पुनः आरंभ होने से बाधित</string>
+    <string name="session_expired_reason">समाप्त</string>
     <plurals name="interrupted_runs_oom_text">
         <item quantity="one">%1$d ट्रांसक्रिप्शन पूरा होने से पहले बाधित हुआ: ऐप की मेमोरी खत्म हो गई। छोटी फ़ाइल, छोटा मॉडल आज़माएँ या दूसरे ऐप बंद करें। विवरण के लिए इतिहास देखें।</item>
         <item quantity="other">%1$d ट्रांसक्रिप्शन पूरा होने से पहले बाधित हुए: ऐप की मेमोरी खत्म हो गई। छोटी फ़ाइल, छोटा मॉडल आज़माएँ या दूसरे ऐप बंद करें। विवरण के लिए इतिहास देखें।</item>

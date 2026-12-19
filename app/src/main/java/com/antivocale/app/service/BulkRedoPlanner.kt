@@ -76,7 +76,7 @@ object BulkRedoPlanner {
     ): BulkRedoItem {
         if (row.type != LogEntry.Type.AUDIO) return BulkRedoItem.Skipped(row, SkipReason.NOT_AUDIO)
         val inFlight = when (row.status) {
-            LogEntry.Status.QUEUED, LogEntry.Status.PROCESSING -> true
+            LogEntry.Status.QUEUED, LogEntry.Status.PROCESSING, LogEntry.Status.PAUSED -> true
             LogEntry.Status.SUCCESS, LogEntry.Status.ERROR -> false
         }
         if (inFlight) return BulkRedoItem.Skipped(row, SkipReason.IN_FLIGHT)

@@ -284,7 +284,7 @@
     <string name="error_native">Metin çıkarma sırasında bir iç hata oluştu. Sorun sürerse farklı bir model deneyin.</string>
     <string name="error_not_initialized">Yüklü model yok. Model sekmesini açıp bir model indirin veya seçin.</string>
     <string name="error_model_unavailable">Seçili model artık kullanılamıyor. Model sekmesini açıp başka bir model seçin.</string>
-    <string name="error_audio_too_long_streaming">2 saatten uzun sesler desteklenmiyor.</string>
+    <string name="error_audio_too_long_streaming">4 saatten uzun ses desteklenmiyor.</string>
     <string name="error_audio_too_long_whole_file">Bu ses, bu cihazın tek geçişte işleyebileceği %1$d dakikalık sınırı aşıyor (sınır kullanılabilir belleğe bağlıdır). Uzun kayıtlar için uygulamanın otomatik böldüğü bir model kullanın ve VAD\'ı kapatın.</string>
     <string name="error_file_too_large">2 GB\'tan büyük ses dosyaları desteklenmiyor.</string>
     <string name="error_file_not_found">Ses dosyası bulunamadı</string>
@@ -298,6 +298,7 @@
     <string name="dialog_long_audio_title">Uzun ses</string>
     <string name="dialog_long_audio_message">Bu ses %1$d dakika sürüyor. %2$s ile yaklaşık %3$d dakika sürecek. Bittiğinde bir bildirim alacaksınız.</string>
     <string name="dialog_long_audio_roughly">Kaba tahmin: bu cihaz seçilen model için henüz kalibre oluyor.</string>
+    <string name="dialog_long_audio_labels_at_risk">Bu cihazda konuşmacı etiketleri yarıda kesilebilir: tam zaman çizelgesi için bellek yetersiz.</string>
     <string name="dialog_long_audio_continue">Devam</string>
     <string name="dialog_long_audio_cancel">İptal</string>
     <string name="native_crash_model_warning">Uygulama son metin çıkarma sırasında beklenmedik şekilde kapandı. Bu bir model yüklenirken olduysa dosya bozuk olabilir. Model sekmesinden yeniden indirmeyi deneyin.</string>
@@ -909,6 +910,21 @@
         <item quantity="one">%1$d metin çıkarma tamamlanmadan kesildi. Ayrıntılar için Kayıtlar\'a bakın.</item>
         <item quantity="other">%1$d metin çıkarma tamamlanmadan kesildi. Ayrıntılar için Kayıtlar\'a bakın.</item>
     </plurals>
+    <string name="session_paused_notification_text">%2$s içinden %1$s konumunda duraklatıldı</string>
+    <plurals name="session_paused_remaining_minutes">
+        <item quantity="one">Yaklaşık %1$d dk kaldı</item>
+        <item quantity="other">Yaklaşık %1$d dk kaldı</item>
+    </plurals>
+    <plurals name="session_paused_notification_count">
+        <item quantity="one">%1$d transkription duraklatıldı. Devam etmek için uygulamayı açın.</item>
+        <item quantity="other">%1$d transkription duraklatıldı. Devam etmek için uygulamayı açın.</item>
+    </plurals>
+    <string name="session_resume_action">Devam et</string>
+    <string name="session_pause_action">Duraklat</string>
+    <string name="session_paused_label">Duraklatıldı</string>
+    <string name="session_park_cause_native_crash">Yerel bir çökme nedeniyle kesildi</string>
+    <string name="session_park_cause_app_restart">Uygulama yeniden başlatıldığı için kesildi</string>
+    <string name="session_expired_reason">Süresi doldu</string>
     <plurals name="interrupted_runs_oom_text">
         <item quantity="one">%1$d metin çıkarma tamamlanmadan kesildi: uygulamanın belleği tükendi. Daha kısa bir dosya, daha küçük bir model deneyin veya diğer uygulamaları kapatın. Ayrıntılar için Kayıtlar\'a bakın.</item>
         <item quantity="other">%1$d metin çıkarma tamamlanmadan kesildi: uygulamanın belleği tükendi. Daha kısa bir dosya, daha küçük bir model deneyin veya diğer uygulamaları kapatın. Ayrıntılar için Kayıtlar\'a bakın.</item>

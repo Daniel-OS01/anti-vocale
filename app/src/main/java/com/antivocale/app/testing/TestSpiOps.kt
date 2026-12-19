@@ -113,6 +113,10 @@ internal class TestSpiOps(
      *  keeps the receiver and every unit fake unchanged. */
     private val scopeProfiles: com.antivocale.app.data.ScopeProfileStore =
         com.antivocale.app.data.ScopeProfileStore(preferences),
+    /** TASK-1037 phase 3: the resumable-session store (session_state op).
+     *  Debug receiver passes the real dao; the shared unit fakes answer the
+     *  error envelope (the same null-under-fakes story as the params above). */
+    private val sessionDao: com.antivocale.app.data.local.SessionDao? = null,
 ) {
     /** TASK-974: the record_delete op runs the shared delete semantics over
      *  the same store+preferences pair every other op uses. */
@@ -159,6 +163,12 @@ internal class TestSpiOps(
             OP_VOICE_NOTE_SIMULATE -> simulateVoiceNote(value, entry)
             OP_NOTIFY_TEXT -> notifyText(value, entry)
             OP_DECODE_PROBE -> decodeProbe(value, entry)
+            OP_DECODE_PROBE2 -> decodeProbeAsync(value, entry)
+            OP_DECODE_PROBE2_STATE -> decodeProbeStateOp()
+            OP_SESSION_STATE -> sessionState()
+            OP_SESSION_RESUME -> sessionResume(value)
+            OP_SESSION_PAUSE -> sessionPause(value)
+            OP_TRANSCRIBE_FILE -> transcribeFile(value)
             OP_HELP -> help()
             else -> help(error = if (op == null) null else "unknown op '$op'")
         }
@@ -1114,6 +1124,224 @@ internal class TestSpiOps(
      * synchronously inside the broadcast: keep the file short (the 2-3 min
      * clip class); long-file stints belong to phase 3's async ops.
      */
+    // ---- TASK-1037 phase 3: the resumable-session ops ----
+
+    /**
+     * op=session_state: the session table (the live set by construction) with
+     * each session's frozen identity, progress and counters, plus the store's
+     * contiguous-prefix offset and chunk count. The device-proof read: an
+     * am-kill mid-run must leave an ACTIVE row whose prefix end matches the
+     * last checkpoint, and a cold start must leave it PAUSED_SYSTEM.
+     */
+    private suspend fun sessionState(): String {
+        val dao = sessionDao
+            ?: throw IllegalArgumentException("session store not wired (debug receiver passes the dao)")
+        val sessions = JSONArray()
+        for (session in dao.getActiveSessions() + dao.getPausedSessions()) {
+            val prefixEnd = runCatching { dao.contiguousPrefixEnd(session.taskId) }.getOrDefault(0L)
+            val chunkCount = runCatching { dao.getChunks(session.taskId).size }.getOrDefault(0)
+            sessions.put(JSONObject()
+                .put("taskId", session.taskId)
+                .put("state", session.state)
+                .put("filePath", session.filePath)
+                .put("fileSizeBytes", session.fileSizeBytes)
+                .put("fileMtimeMs", session.fileMtimeMs)
+                .put("backendId", session.backendId)
+                .put("modelPath", session.modelPath)
+                .put("languagePin", session.languagePin ?: JSONObject.NULL)
+                .put("source", session.source)
+                .put("sourcePackage", session.sourcePackage ?: JSONObject.NULL)
+                .put("senderName", session.senderName ?: JSONObject.NULL)
+                .put("totalOutputSamples", session.totalOutputSamples ?: JSONObject.NULL)
+                .put("accumulatedComputeMs", session.accumulatedComputeMs)
+                .put("failedChunkCount", session.failedChunkCount)
+                .put("blankChunkCount", session.blankChunkCount)
+                .put("retriedChunkCount", session.retriedChunkCount)
+                .put("crashAtOffsetCount", session.crashAtOffsetCount)
+                .put("prefixEnd", prefixEnd)
+                .put("chunkCount", chunkCount)
+                // Phase 5: the same derivation the paused notification
+                // renders (the device convergence check reads this).
+                .put("remainingMinutes",
+                    com.antivocale.app.transcription.SessionProgress.remainingMinutes(
+                        prefixEndSamples = prefixEnd,
+                        totalSamples = session.totalOutputSamples,
+                        accumulatedComputeMs = session.accumulatedComputeMs)
+                        ?: JSONObject.NULL)
+                .put("createdAtMs", session.createdAtMs)
+                .put("updatedAtMs", session.updatedAtMs))
+        }
+        return JSONObject()
+            .put("op", OP_SESSION_STATE)
+            .put("sessions", sessions)
+            .put("count", sessions.length())
+            .toString()
+    }
+
+    /**
+     * op=session_resume, value=&lt;taskId&gt;: dispatch a resume through the
+     * production path ([AudioRequestIntent.resumeSession] + [InferenceEnqueue]),
+     * the same shape the paused notification's Resume action rides. The ack
+     * says whether the start succeeded; the drain's validation (fingerprint,
+     * frozen model) is observed via the log row and session_state.
+     */
+    private suspend fun sessionResume(taskId: String?): String {
+        val context = appContext
+            ?: throw IllegalArgumentException("resume dispatch needs the app context")
+        if (taskId.isNullOrBlank()) {
+            throw IllegalArgumentException("missing 'value' extra (the session taskId)")
+        }
+        val outcome = com.antivocale.app.service.InferenceEnqueue.start(
+            context, com.antivocale.app.service.AudioRequestIntent.resumeSession(context, taskId))
+        return JSONObject()
+            .put("op", OP_SESSION_RESUME)
+            .put("taskId", taskId)
+            .put("outcome", outcome.javaClass.simpleName)
+            .toString()
+    }
+
+    /**
+     * op=session_pause, value=&lt;taskId&gt;: dispatches the production
+     * ACTION_PAUSE_TASK control delivery (the same intent the History row
+     * and the notification's Pause button send). The ack says whether the
+     * service start was dispatched; arming is the orchestrator gate's
+     * business inside the service (a stale or unknown id is a logged
+     * no-op). The pause itself lands at the next chunk boundary; verify
+     * via session_state (PAUSED_USER) and the row (PAUSED).
+     */
+    private suspend fun sessionPause(taskId: String?): String {
+        val context = appContext
+            ?: throw IllegalArgumentException("pause dispatch needs the app context")
+        if (taskId.isNullOrBlank()) {
+            throw IllegalArgumentException("missing 'value' extra (the session taskId)")
+        }
+        // TASK-1037 phase 4: the op rides the SAME production delivery the
+        // History row and the notification button use (the control-service
+        // intent), so a device proof exercises the real path; the
+        // orchestrator gate makes a stale or unknown id a logged no-op
+        // inside the service. The start is only restricted when no service
+        // is running (nothing pausable anyway), reported as dispatched
+        // false with the reason instead of failing the broadcast.
+        val intent = com.antivocale.app.service.AudioRequestIntent.pauseTask(context, taskId)
+        var failure: String? = null
+        val dispatched = try {
+            context.startService(intent)
+            true
+        } catch (e: Exception) {
+            failure = e.javaClass.simpleName
+            false
+        }
+        val reply = JSONObject()
+            .put("op", OP_SESSION_PAUSE)
+            .put("taskId", taskId)
+            .put("dispatched", dispatched)
+        failure?.let { reply.put("error", it) }
+        return reply.toString()
+    }
+
+    /**
+     * op=transcribe_file, value=&lt;absolute app-readable path&gt;: the
+     * scripted enqueue instrument. Dispatches a transcription request for a
+     * staged file through the production enqueue path with the share origin
+     * (the session-eligible shape, TASK-1037), so a device proof can start a
+     * real run with no activity, no BAL gate, and no unlock. The task id is
+     * spi-tr-prefixed so scripted runs stay identifiable in History beside
+     * real ones. Errors: missing path, or the path is not a readable file.
+     */
+    private fun transcribeFile(path: String?): String {
+        val context = appContext
+            ?: throw IllegalArgumentException("transcribe dispatch needs the app context")
+        if (path.isNullOrBlank()) {
+            throw IllegalArgumentException("missing 'value' extra (the absolute file path)")
+        }
+        val file = java.io.File(path)
+        if (!file.isFile) {
+            throw IllegalArgumentException("not a file: $path")
+        }
+        val taskId = "spi-tr-${System.currentTimeMillis()}-" +
+            java.util.UUID.randomUUID().toString().substring(0, 8)
+        val intent = com.antivocale.app.service.AudioRequestIntent.make(
+            context, com.antivocale.app.service.InferenceService.SOURCE_SHARE,
+            taskId, file.absolutePath)
+        val outcome = com.antivocale.app.service.InferenceEnqueue.start(context, intent)
+        return JSONObject()
+            .put("op", OP_TRANSCRIBE_FILE)
+            .put("taskId", taskId)
+            .put("outcome", outcome.javaClass.simpleName)
+            .toString()
+    }
+
+
+
+    /**
+     * op=decode_probe2, value=&lt;file path&gt;, entry=&lt;offset samples&gt;:
+     * the ASYNC long-file decode probe (the 3h-truncation instrument).
+     * The sync decode_probe holds the broadcast window and an am_kill at
+     * ~300s would eat a multi-hour decode; this arm dispatches the same
+     * decode on the async scope and answers immediately. Poll
+     * decode_probe2_state: on completion it carries deliveredSamples,
+     * expectedSamples (the header total) and the earlyEos verdict
+     * (delivered + tolerance &lt; expected). Everything also lands on the
+     * TestSpi logcat channel.
+     */
+    private fun decodeProbeAsync(filePath: String?, offsetRaw: String?): String {
+        val context = appContext
+            ?: throw IllegalArgumentException("probe dispatch needs the app context")
+        val scope = asyncImportScope
+            ?: throw IllegalArgumentException("probe dispatch needs the async scope (debug receiver passes it)")
+        if (filePath.isNullOrBlank()) {
+            throw IllegalArgumentException("missing 'value' extra (the audio file path)")
+        }
+        val offset = offsetRaw?.toLongOrNull()
+            ?: throw IllegalArgumentException("missing 'entry' extra (the offset in 16 kHz output samples)")
+        if (decodeProbeState.get().contains("\"running\":true")) {
+            throw IllegalArgumentException("a decode probe is already running")
+        }
+        val started = ack(OP_DECODE_PROBE2) {
+            put("dispatched", true); put("file", filePath); put("offsetSamples", offset)
+        }
+        decodeProbeState.set("""{"op":"decode_probe2_state","running":true,"everRan":true,"file":"$filePath","offsetSamples":$offset}""")
+        scope.launch {
+            var delivered = 0L
+            var expected: Long? = null
+            var failure: String? = null
+            try {
+                com.antivocale.app.audio.AudioPreprocessor()
+                    .prepareAudioStream(filePath, startOffsetSamples = offset)
+                    .collect { event ->
+                        when (event) {
+                            is com.antivocale.app.audio.AudioPreprocessor.StreamEvent.Header ->
+                                expected = (event.header.totalDurationSeconds * 16000).toLong()
+                            is com.antivocale.app.audio.AudioPreprocessor.StreamEvent.Chunk ->
+                                delivered += event.chunk.samples.size
+                        }
+                    }
+            } catch (e: Exception) {
+                failure = "${e.javaClass.simpleName}: ${e.message}"
+            }
+            // The delivered count is POST-SKIP (the discard happens inside
+            // prepareAudioStream), so the honest expectation is the header
+            // total MINUS the offset; comparing against the full total made
+            // earlyEos fire on every offset probe (the live RMX3853 run:
+            // delivered 143,582,936 vs expected-kept 143,582,914, a FULL
+            // delivery that the old formula misread as truncation).
+            val exp = expected?.let { it - offset }
+            val earlyEos = exp != null && exp - delivered > 60L * 16000
+            val body = buildString {
+                append("""{"op":"decode_probe2_state","running":false,"everRan":true,"file":"$filePath","""")
+                append(""""offsetSamples":$offset,"deliveredSamples":$delivered,""")
+                append(""""expectedSamples":${exp ?: "null"},"earlyEos":$earlyEos""")
+                if (failure != null) append(""","error":"${failure.replace('"', '\'')}"""")
+                append("}")
+            }
+            decodeProbeState.set(body)
+            asyncImportOutcome(body)
+        }
+        return started
+    }
+
+    private fun decodeProbeStateOp(): String = decodeProbeState.get()
+
     private suspend fun decodeProbe(filePath: String?, offsetRaw: String?): String {
         if (filePath.isNullOrBlank()) {
             throw IllegalArgumentException("missing 'value' extra (the audio file path)")
@@ -1755,6 +1983,22 @@ internal class TestSpiOps(
         const val OP_NOTIFY_TEXT = "notify_text"
         const val OP_HELP = "help"
         const val OP_DECODE_PROBE = "decode_probe"
+        /** TASK-1037 device investigation: the async long-file probe + its state op. */
+        const val OP_DECODE_PROBE2 = "decode_probe2"
+
+        /** TASK-1037 device investigation: the async long-file decode
+         *  probe's one-slot state. COMPANION, not an instance field: the
+         *  receiver builds a fresh TestSpiOps per broadcast, so an
+         *  instance field handed every poll a fresh initial value (the
+         *  live RMX3853 lesson: dispatched:true, everRan:false). */
+        private val decodeProbeState = java.util.concurrent.atomic.AtomicReference(
+            """{"op":"decode_probe2_state","running":false,"everRan":false}""")
+        const val OP_DECODE_PROBE2_STATE = "decode_probe2_state"
+        /** TASK-1037 phase 3: the resumable-session ops (read / resume / pause). */
+        const val OP_SESSION_STATE = "session_state"
+        const val OP_SESSION_RESUME = "session_resume"
+        const val OP_SESSION_PAUSE = "session_pause"
+        const val OP_TRANSCRIBE_FILE = "transcribe_file"
 
         /** search op rendered-row cap (full count rides beside it). */
         const val SEARCH_ROW_CAP = 20
@@ -1780,7 +2024,7 @@ internal class TestSpiOps(
          * both are intercepted receiver-side before handle() runs, so they
          * live in the receiver's own table.
          */
-        val OPS = listOf(OP_GET, OP_SET, OP_RECORDS, OP_RECORD_DELETE, OP_IDENTITY_CACHE, OP_IMPORT, OP_IMPORT_STATE, OP_IMPORT_CANCEL, OP_IMPORT_RETRY, OP_NOTIFY_MEMORY_ERROR, OP_CLIPBOARD, OP_NOTIFICATIONS, OP_RAM_TIER, OP_UNLOAD, OP_VOICE_NOTE_STATE, OP_MODEL_DOWNLOAD, OP_CLEAR_ORPHANED, OP_BUNDLE_EXPORT, OP_BUNDLE_IMPORT, OP_MODEL_PRESENT, OP_SEARCH, OP_LOG, OP_LOG_READ, OP_LOG_DELETE, OP_VOICE_NOTE_WATERMARK_RESET, OP_VOICE_NOTE_SIMULATE, OP_NOTIFY_TEXT, OP_DECODE_PROBE, OP_HELP)
+        val OPS = listOf(OP_GET, OP_SET, OP_RECORDS, OP_RECORD_DELETE, OP_IDENTITY_CACHE, OP_IMPORT, OP_IMPORT_STATE, OP_IMPORT_CANCEL, OP_IMPORT_RETRY, OP_NOTIFY_MEMORY_ERROR, OP_CLIPBOARD, OP_NOTIFICATIONS, OP_RAM_TIER, OP_UNLOAD, OP_VOICE_NOTE_STATE, OP_MODEL_DOWNLOAD, OP_CLEAR_ORPHANED, OP_BUNDLE_EXPORT, OP_BUNDLE_IMPORT, OP_MODEL_PRESENT, OP_SEARCH, OP_LOG, OP_LOG_READ, OP_LOG_DELETE, OP_VOICE_NOTE_WATERMARK_RESET, OP_VOICE_NOTE_SIMULATE, OP_NOTIFY_TEXT, OP_DECODE_PROBE, OP_DECODE_PROBE2, OP_DECODE_PROBE2_STATE, OP_SESSION_STATE, OP_SESSION_RESUME, OP_SESSION_PAUSE, OP_TRANSCRIBE_FILE, OP_HELP)
         /** clipboard op cap: keeps the result string far under the binder limit (TASK-506 class). */
         const val CLIPBOARD_TEXT_CAP = 64 * 1024
 

@@ -46,8 +46,8 @@ class BulkRedoPlannerTest {
     }
 
     @Test
-    fun `queued and processing rows are skipped as in flight`() {
-        listOf(LogEntry.Status.QUEUED, LogEntry.Status.PROCESSING).forEach { status ->
+    fun `queued processing and paused rows are skipped as in flight`() {
+        listOf(LogEntry.Status.QUEUED, LogEntry.Status.PROCESSING, LogEntry.Status.PAUSED).forEach { status ->
             val r = row("q", status = status, filePath = "/data/present.m4a")
             assertEquals(BulkRedoItem.Skipped(r, SkipReason.IN_FLIGHT), planOne(r))
         }

@@ -47,7 +47,7 @@ class AudioPreprocessor @Inject constructor() {
 
         /** Sanity bound for the granule read: durations past one day are
          *  garbage (capture-pattern false positive, corrupt page); the app's
-         *  own ceilings top out at two hours. */
+         *  own ceilings top out at four hours. */
         internal const val MAX_SANE_GRANULE_SECONDS = 86400.0
 
         /**
@@ -648,6 +648,15 @@ class AudioPreprocessor @Inject constructor() {
                 emit(event)
             }
         } catch (e: PreprocessingError) {
+            throw e
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
+            // TASK-1037 phase 4 device proof: a downstream consumer throw
+            // (the pause boundary's escape) or a job cancellation must
+            // pass UNWRAPPED: this block's generic arm used to convert
+            // both into ConversionFailed, which swallowed the pause
+            // sentinel and misreported a real cancellation as a decode
+            // failure. Producer-side decode errors arrive as the channel's
+            // close cause and keep their PreprocessingError shape above.
             throw e
         } catch (e: Exception) {
             throw PreprocessingError.ConversionFailed(e.message ?: "Unknown error")

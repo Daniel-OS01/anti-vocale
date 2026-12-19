@@ -234,7 +234,7 @@
     <string name="error_native">حدث خطأ داخلي أثناء النسخ. إذا استمر الخطأ، جرّب نموذجًا مختلفًا.</string>
     <string name="error_not_initialized">لم يتم تحميل أي نموذج. افتح تبويب النموذج لتنزيل نموذج أو اختياره.</string>
     <string name="error_model_unavailable">النموذج المحدد لم يعد متاحًا. افتح تبويب النموذج واختر نموذجًا آخر.</string>
-    <string name="error_audio_too_long_streaming">لا يتم دعم الصوت الأطول من ساعتين.</string>
+    <string name="error_audio_too_long_streaming">الصوت الأطول من 4 ساعات غير مدعوم.</string>
     <string name="error_audio_too_long_whole_file">هذا الصوت أطول من الحد البالغ %1$d دقيقة الذي يستطيع هذا الجهاز معالجته في دفعة واحدة (يعتمد الحد على الذاكرة المتاحة). للتسجيلات الطويلة استخدم نموذجًا يقسّمه التطبيق تلقائيًا، مع إيقاف VAD.</string>
     <string name="error_file_too_large">لا يتم دعم ملفات الصوت التي يزيد حجمها عن 2GB.</string>
     <string name="error_file_not_found">لم يتم العثور على ملف الصوت</string>
@@ -248,6 +248,7 @@
     <string name="dialog_long_audio_title">صوت طويل</string>
     <string name="dialog_long_audio_message">مدة هذا الصوت %1$d دقيقة. مع %2$s سيستغرق الأمر نحو %3$d دقيقة. ستصلك إشعار عند الانتهاء.</string>
     <string name="dialog_long_audio_roughly">تقدير تقريبي: لا يزال هذا الجهاز قيد المعايرة للنموذج المحدد.</string>
+    <string name="dialog_long_audio_labels_at_risk">قد تتوقف تسميات المتحدثين في منتصف الطريق على هذا الجهاز: ذاكرة غير كافية للخط الزمني الكامل.</string>
     <string name="dialog_long_audio_continue">متابعة</string>
     <string name="dialog_long_audio_cancel">إلغاء</string>
     <string name="native_crash_model_warning">أُغلق التطبيق بشكل غير متوقع أثناء النسخ الأخير. إذا حدث ذلك أثناء تحميل نموذج، فقد يكون الملف تالفًا. جرّب إعادة تنزيله من تبويب النموذج.</string>
@@ -1152,6 +1153,29 @@
         <item quantity="many">تمت مقاطعة %1$d عملية نسخ قبل اكتمالها. راجع السجل للاطلاع على التفاصيل.</item>
         <item quantity="other">تمت مقاطعة %1$d عملية نسخ قبل اكتمالها. راجع السجل للاطلاع على التفاصيل.</item>
     </plurals>
+    <string name="session_paused_notification_text">متوقف مؤقتًا عند %1$s من %2$s</string>
+    <plurals name="session_paused_remaining_minutes">
+        <item quantity="zero">لا يوجد وقت متبقٍ تقريبًا</item>
+        <item quantity="one">تبقى حوالي دقيقة واحدة</item>
+        <item quantity="two">تبقى حوالي دقيقتين</item>
+        <item quantity="few">تبقى حوالي %1$d دقائق</item>
+        <item quantity="many">تبقى حوالي %1$d دقيقة</item>
+        <item quantity="other">تبقى حوالي %1$d دقيقة</item>
+    </plurals>
+    <plurals name="session_paused_notification_count">
+        <item quantity="zero">لا توجد عمليات تفريغ متوقفة مؤقتًا.</item>
+        <item quantity="one">عملية تفريغ واحدة متوقفة مؤقتًا. افتح التطبيق للاستئناف.</item>
+        <item quantity="two">عمليتا تفريغ متوقفتان مؤقتًا. افتح التطبيق للاستئناف.</item>
+        <item quantity="few">%1$d عمليات تفريغ متوقفة مؤقتًا. افتح التطبيق للاستئناف.</item>
+        <item quantity="many">%1$d عملية تفريغ متوقفة مؤقتًا. افتح التطبيق للاستئناف.</item>
+        <item quantity="other">%1$d عملية تفريغ متوقفة مؤقتًا. افتح التطبيق للاستئناف.</item>
+    </plurals>
+    <string name="session_resume_action">استئناف</string>
+    <string name="session_pause_action">إيقاف مؤقت</string>
+    <string name="session_paused_label">متوقف مؤقتًا</string>
+    <string name="session_park_cause_native_crash">تمت المقاطعة بسبب انهيار أصلي</string>
+    <string name="session_park_cause_app_restart">تمت المقاطعة بسبب إعادة تشغيل التطبيق</string>
+    <string name="session_expired_reason">منتهية الصلاحية</string>
     <plurals name="logs_entries_deleted">
         <item quantity="zero">لا توجد إدخالات محذوفة</item>
         <item quantity="one">تم حذف إدخال واحد</item>
