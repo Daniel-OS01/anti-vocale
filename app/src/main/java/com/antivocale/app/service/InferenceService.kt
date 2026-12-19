@@ -791,7 +791,8 @@ class InferenceService : Service(), TranscriptionListener {
             // stopSelf -> onDestroy cancels serviceScope, which would kill a
             // not-yet-run notification coroutine (the TASK-336 race).
             val stopId = lastStartId
-            joinPendingResultJobs()
+            // Cancelling a batch must still let its completed results reach disk.
+            withContext(NonCancellable) { joinPendingResultJobs() }
             retireOnMain(stopId, stopKeepalive = false)
 
             // Re-kick: a request landing in the window between the while
@@ -907,7 +908,13 @@ class InferenceService : Service(), TranscriptionListener {
         // delivery thread can check both facts and stop without another
         // delivery starting in between. A newer batch owns its own joins.
         serviceScope.launch(Dispatchers.Main.immediate) {
-            if (lastStartId != stopId || !batchIdle()) return@launch
+            // An older drain can read a new delivery's id before its result
+            // exists. Recheck after each suspension, even for the same id.
+            while (true) {
+                if (lastStartId != stopId || !batchIdle()) return@launch
+                if (pendingResultNotifications.isEmpty()) break
+                joinPendingResultJobs()
+            }
             if (stopKeepalive) silentKeepalive.stop()
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(stopId)
@@ -1175,7 +1182,9 @@ class InferenceService : Service(), TranscriptionListener {
         // read as "the notification vanished and nothing arrived" (TASK-336).
         // TASK-820: the tracking now also spans the non-share auto-save below;
         // the teardown must not kill a save mid-write either.
-        pendingResultNotifications.add(serviceScope.launch {
+        // Register before starting so a fast completion cannot leave a
+        // finished job in the list that retirement waits to become empty.
+        val resultJob = serviceScope.launch(start = CoroutineStart.LAZY) {
             try {
                 // TASK-820 (GH #128): the auto-save runs for every completed
                 // transcription of the app's own surfaces (the Export
@@ -1233,7 +1242,9 @@ class InferenceService : Service(), TranscriptionListener {
             } finally {
                 pendingResultNotifications.remove(coroutineContext[Job])
             }
-        })
+        }
+        pendingResultNotifications.add(resultJob)
+        resultJob.start()
     }
 
     override fun onError(

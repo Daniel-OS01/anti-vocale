@@ -173,6 +173,15 @@ class InferenceServiceTeardownRaceTest {
 
     @Test
     fun `production join closes the same window`() {
+        verifyPendingResult(queueOlderStop = false)
+    }
+
+    @Test
+    fun `an older queued stop cannot retire a newer idle batch with a pending result`() {
+        verifyPendingResult(queueOlderStop = true)
+    }
+
+    private fun verifyPendingResult(queueOlderStop: Boolean) {
         val controller = Robolectric.buildService(InferenceService::class.java)
         val service = controller.create().get()
 
@@ -206,6 +215,13 @@ class InferenceServiceTeardownRaceTest {
                 any(),
             )
         } coAnswers {
+            if (args[0] == "prior") {
+                // Simulate delivery 2 publishing its id before enqueueing.
+                // The old IO drain now captures 2 for its queued retirement,
+                // so comparing start ids alone cannot protect the next result.
+                inject(service, "lastStartId", 2)
+                return@coAnswers Result.success(RESULT_TEXT)
+            }
             val listener = args.filterIsInstance<TranscriptionListener>().first()
             listener.onSuccess(
                 taskId = args[0] as String, // first parameter of processRequest
@@ -229,7 +245,17 @@ class InferenceServiceTeardownRaceTest {
             putExtra(TaskerRequestReceiver.EXTRA_FILE_PATH, "/nonexistent/race.wav")
             putExtra(InferenceService.EXTRA_SOURCE, "share")
         }
-        service.onStartCommand(intent, 0, 1)
+        if (queueOlderStop) {
+            val prior = Intent(intent).apply {
+                putExtra(TaskerRequestReceiver.EXTRA_TASK_ID, "prior")
+                removeExtra(InferenceService.EXTRA_SOURCE)
+            }
+            service.onStartCommand(prior, 0, 1)
+            val previousDrain = drainJobOf(service)
+            runBlocking { withTimeout(TIMEOUT_MS) { previousDrain.join() } }
+            assertFalse(Shadows.shadowOf(service).isStoppedBySelf)
+        }
+        service.onStartCommand(intent, 0, if (queueOlderStop) 2 else 1)
         val drainJob = drainJobOf(service)
 
         // Window entered: the notification coroutine is alive inside its
@@ -245,6 +271,10 @@ class InferenceServiceTeardownRaceTest {
         // THE WINDOW: "no more work" decided, result still pending. The join
         // must hold the teardown here; pre-fix this is exactly where
         // stopForeground + stopSelf had already run (Test A's damage).
+        // Execute any queued retirement while the new result is frozen.
+        // At this point even the newer batch is idle, so an idle check
+        // alone cannot protect its notification from the previous stop.
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
         val serviceShadow = Shadows.shadowOf(service)
         assertFalse("the service must not stopSelf while the result notification is pending", serviceShadow.isStoppedBySelf)
         assertFalse("the service must not leave the foreground while the result notification is pending", serviceShadow.isForegroundStopped)
@@ -271,7 +301,7 @@ class InferenceServiceTeardownRaceTest {
 
     // ---- helpers ----
 
-    /** Posts the given [value] into one of the service's @Inject lateinit fields. */
+    /** Set a service dependency or simulate the delivery's start-id publication. */
     private fun inject(service: InferenceService, name: String, value: Any?) {
         val field = InferenceService::class.java.getDeclaredField(name)
         field.isAccessible = true
@@ -281,8 +311,7 @@ class InferenceServiceTeardownRaceTest {
     /**
      * The drain coroutine created by processQueue(). Assigned synchronously
      * before onStartCommand returns and never cleared on the happy path; its
-     * completion is the teardown completion (see class KDoc for why this
-     * handle instead of a seam).
+     * completion precedes the final main-thread retirement (see class KDoc).
      */
     private fun drainJobOf(service: InferenceService): Job {
         val field = InferenceService::class.java.getDeclaredField("currentProcessingJob")
