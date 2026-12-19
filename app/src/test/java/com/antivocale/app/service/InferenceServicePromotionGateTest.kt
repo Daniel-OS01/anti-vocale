@@ -335,6 +335,35 @@ class InferenceServicePromotionGateTest {
     }
 
     @Test
+    fun `duplicate ordinary dispatch cancels close History once and never start the job`() {
+        val (service, orchestrator) = dispatchRaceFixture { }
+        service.onDispatch = { id ->
+            repeat(2) { index ->
+                service.onStartCommand(AudioRequestIntent.cancelTask(service, id), 0, 2 + index)
+            }
+        }
+        val request = Intent(service, InferenceService::class.java).apply {
+            putExtra(TaskerRequestReceiver.EXTRA_TASK_ID, "ordinary")
+            putExtra(TaskerRequestReceiver.EXTRA_REQUEST_TYPE, "audio")
+            putExtra(TaskerRequestReceiver.EXTRA_FILE_PATH, "/test/ordinary.wav")
+        }
+        service.onStartCommand(request, 0, 1)
+        val drain = InferenceService::class.java.getDeclaredField("currentProcessingJob")
+            .apply { isAccessible = true }.get(service) as kotlinx.coroutines.Job
+        kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeout(5_000) { drain.join() }
+        }
+        io.mockk.coVerify(exactly = 1) { orchestrator.abandonRun("ordinary", "Cancelled", 0) }
+        io.mockk.coVerify(exactly = 0) {
+            orchestrator.processRequest("ordinary", any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), keepBackendLoaded = any())
+        }
+        val requesters = InferenceService::class.java.getDeclaredField("requesterByTask")
+            .apply { isAccessible = true }.get(service) as Map<*, *>
+        assertTrue("dispatch cancel must release the requester", "ordinary" !in requesters.keys)
+    }
+
+    @Test
     fun `a cancel inside the hydration window drops the run instead of starting it`() {
         val (service, orchestrator) = dispatchRaceFixture { svc ->
             // The cancel arrives exactly mid-hydration: the request is out

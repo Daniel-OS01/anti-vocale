@@ -107,6 +107,10 @@
     <string name="speaker_skipped_native_labels">Sprekerlabels overgeslagen: de transcriptie bevat al sprekerlabels.</string>
     <string name="speaker_skipped_memory_budget">Sprekerlabels overgeslagen: deze opname is te lang om op dit apparaat te analyseren.</string>
     <string name="speaker_skipped_resumed_stint">Sprekerlabels overgeslagen: een hervatte sessie bouwt de spraaktijdlijn niet opnieuw op.</string>
+    <string name="refinement_skipped_load_failed">Verfijning overgeslagen: het gekozen model kon niet laden; de tekst van het snelle model is geleverd.</string>
+    <string name="refinement_skipped_inference_failed">Verfijning mislukt: het gekozen model produceerde geen tekst; de tekst van het snelle model is geleverd.</string>
+    <string name="refinement_skipped_loop">Verfijning overgeslagen: het gekozen model raakte in een lus; de tekst van het snelle model is geleverd.</string>
+    <string name="refinement_skipped_collapse">Verfijning overgeslagen: de uitvoer van het gekozen model stortte in; de tekst van het snelle model is geleverd.</string>
     <string name="summary_partial_note">(sommige delen van de transcriptie konden niet worden samengevat)</string>
     <string name="copy_summary">Samenvatting kopiëren</string>
     <string name="copy_original">Origineel kopiëren</string>
@@ -135,6 +139,9 @@
     <string name="tour_title_models">Haal een model op</string>
     <string name="tour_body_welcome">Transcriptie draait volledig op deze telefoon; je audio verlaat hem nooit. Drie korte aanwijzingen voordat je begint.</string>
     <string name="tour_title_welcome">Welkom bij Anti-Vocale</string>
+    <string name="tour_title_reading_mode">Hoe moeten resultaten worden geopend?</string>
+    <string name="tour_body_reading_mode">Als een transcriptie klaar is, kun je door op de melding te tikken de tekst openen in een venster op een half scherm boven de app die je gebruikte, in een zwevende bubble, of zoals voorheen in de lijst van de app. Kies wat je voorkeur heeft; je kunt het altijd wijzigen in de instellingen.</string>
+    <string name="tour_bubble_caveat">Op sommige telefoons (ColorOS) opent de bubble één keer uitgeklapt en laat daarna geen zwevende bubble achter.</string>
     <string name="voice_message_duration">spraakbericht</string>
     <string name="source_was_video">Bron: videobestand</string>
     <string name="processed_in">Verwerkt in %1$s</string>
@@ -173,6 +180,8 @@
     <!-- Whisper model -->
     <string name="whisper_title">Whisper</string>
     <string name="whisper_description">Meertalige spraakherkenning</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • Meertalige ASR • de beste kwaliteit op het apparaat</string>
     <string name="whisper_small_title">Whisper Small</string>
     <string name="whisper_small_description">~%1$dMB • Lagere nauwkeurigheid, vooral bij rumoerige audio • Onbetrouwbare automatische taaldetectie (valt terug op je app-taal) • Alleen voor eenvoudige apparaten</string>
     <string name="whisper_turbo_title">Whisper Turbo</string>
@@ -423,6 +432,20 @@
     <string name="add_in_settings">Toevoegen in Instellingen</string>
     <string name="recommended">Aanbevolen</string>
     <string name="best_italian_badge">Beste Italiaans</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">Nauwkeurigheid</string>
+    <string name="metric_speed_label">Snelheid</string>
+    <string name="metric_awards_provenance">De rangschikkingen van de onderscheidingen komen uit de gemeten modelvergelijking van de app.</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">Zeer laag</string>
+    <string name="metric_speed_level_2">Laag</string>
+    <string name="metric_speed_level_3">Gemiddeld</string>
+    <string name="metric_speed_level_4">Hoog</string>
+    <string name="metric_speed_level_5">Zeer hoog</string>
+    <string name="metric_award_accuracy">Nauwkeurigste</string>
+    <string name="metric_award_speed">Snelste</string>
+    <string name="metric_award_compactness">Compactste</string>
+    <string name="metric_award_languages">Meeste talen</string>
     <string name="downloading">Downloaden…</string>
     <string name="connecting_to_huggingface">Verbinding maken met HuggingFace…</string>
     <string name="cancel_download">Download annuleren</string>
@@ -560,6 +583,11 @@
     <!-- Settings Tab - Auto-Copy -->
     <string name="auto_copy_title">Automatisch kopiëren</string>
     <string name="auto_copy_description">Kopieert de afgeronde tekst naar het klembord. Handmatig kopiëren vanuit de melding blijft mogelijk.</string>
+    <string name="reading_mode_title">Resultaten uit meldingen openen</string>
+    <string name="reading_mode_description">Venster toont de transcriptie in een halfscherm-overlay boven de app die je gebruikte. Bubble toont de transcriptie als chatballon boven het gesprek. App opent de transcriptielijst, zoals voorheen. Op sommige telefoons (ColorOS) opent de bubble één keer uitgeklapt en laat daarna geen zwevende bubble achter.</string>
+    <string name="reading_mode_option_sheet">Venster boven de huidige app</string>
+    <string name="reading_mode_option_notification">App openen</string>
+    <string name="reading_mode_option_bubble">Bubble boven de huidige app</string>
 
     <!-- Settings Tab - Output Folder -->
     <string name="output_folder_title">Automatisch opslaan in map</string>
@@ -596,9 +624,11 @@
     <string name="summary_preset_summary">Samenvatting</string>
     <string name="summary_preset_action_items">Actiepunten</string>
     <string name="summary_preset_meeting_minutes">Notulen</string>
+    <string name="summary_preset_clean_text">Schone tekst</string>
     <string name="summary_preset_custom">Aangepast</string>
     <string name="summary_preset_action_items_prompt">Som de actiepunten uit deze transcriptie op als een korte lijst, één regel per punt, in de taal van de transcriptie. Noem verantwoordelijken en deadlines waar genoemd. Geef alleen de lijst terug.</string>
     <string name="summary_preset_meeting_minutes_prompt">Schrijf de notulen van deze transcriptie: besproken onderwerpen, genomen besluiten en actiepunten met verantwoordelijken, in de taal van de transcriptie. Behoud namen en getallen. Geef alleen de notulen terug.</string>
+    <string name="summary_preset_clean_text_prompt">Geef de transcriptie leesbaar opgeschoond terug: verwijder aarzelingen en stopwoordjes die niets toevoegen (ehm, zeg maar, ik bedoel als pure vulling) en verbind de zinnen vloeiend, behoud voorzichtigheden en meningen (waarschijnlijk, misschien, ik denk) en elke uitspraak van de spreker, pas de zelfcorrecties van de spreker toe en houd alleen de gecorrigeerde waarde. Voeg niets toe, verwijder of vertaal niets; blijf in de taal van de transcriptie. Geef alleen de schone tekst terug.</string>
 
     <string name="punctuation_default_prompt">Voeg interpunctie en hoofdletters toe aan deze transcriptie. Houd elk woord precies zoals geschreven; corrigeer niets, vertaal niet, voeg niets toe en verwijder niets. Geef alleen de gecorrigeerde transcriptie als uitvoer.</string>
     <!-- TASK-666: the fenced conservative prompt; the strict token validation backs the fences. -->
@@ -629,6 +659,7 @@
     <string name="share_format_no_cues">Dit item heeft geen opgeslagen tijdstempels; de tijdstempelopties delen platte tekst.</string>
     <string name="share_format_txt_file_audio_name">Tekstbestand met de naam van het audiobestand (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Tekstbestand met de naam van het audiobestand, met datum (%1$s)</string>
+    <string name="share_format_txt_timed_file_audio_name">Tekstbestand met tijdstempels vernoemd naar de audio (%1$s)</string>
     <string name="share_format_original_audio">Originele audio</string>
     <string name="share_audio">Audio delen</string>
 
@@ -962,6 +993,7 @@
     </plurals>
     <string name="interrupted_run_notifications_title">Meldingen over onderbroken runs</string>
     <string name="interrupted_run_notifications_description">Toon een melding wanneer runs die door een app-herstart onderbroken werden, bij de volgende start worden afgerond.</string>
+    <string name="notifications_permission_grant_hint">Meldingen staan uit. Tik om de app-instellingen te openen en ze in te schakelen; afgeronde transcripties komen als melding binnen.</string>
     <string name="action_dismiss">Sluiten</string>
 
     <!-- Model Info Overlay -->
@@ -1010,6 +1042,8 @@
 <string name="model_info_best_for_nemotron">Streamingtranscriptie voor lange audio</string>
 <string name="model_info_notes_nemotron">Streaming-transducer met lage vertraging. Meertalige autodetectie met taalkeuze per stream.</string>
     <string name="model_info_best_for_gemma">Multimodaal LLM voor tekst- en audiotaken</string>
+    <string name="model_info_best_for_cohere_transcribe">Best gemeten kwaliteit op het apparaat voor deze taal (~%1$d MB)</string>
+    <string name="model_info_notes_cohere">Decodeert alleen in de eigen taal; de meegeleverde runner verwerkt de hele clip in vensters van 30 seconden; de threadinstelling van de app geldt hier niet</string>
     <string name="model_info_notes_gemma">Niet geoptimaliseerd voor pure ASR. Gebruik het voor geavanceerde functies zoals audiobegrip gecombineerd met tekstgeneratie.</string>
     <string name="model_info_benchmark_wer">Woordfoutpercentage (Italiaans): %.1f%%</string>
     <string name="benchmark_busy">Er wordt een transcriptie uitgevoerd op %1$s; voer de benchmark opnieuw uit wanneer deze inactief is</string>
@@ -1030,6 +1064,7 @@
     <string name="share_target_gemma">Anti-Vocale (Gemma)</string>
     <string name="share_target_nemotron">Anti-Vocale (Nemotron)</string>
     <string name="share_target_gigaam">Anti-Vocale (GigaAM)</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_external">Anti-Vocale (Extern)</string>
     <string name="share_shortcut_transcribe_with">Transcriberen met %1$s</string>
     <string name="external_none_imported">Geen externe modellen geïmporteerd</string>
@@ -1052,6 +1087,10 @@
     <string name="external_importing_file">%1$s importeren (%2$d van %3$d)…</string>
     <string name="external_import_cancelled">Download geannuleerd</string>
     <string name="external_import_failed">Importeren mislukt: %1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="one">Deze repository bevat %1$d sherpa-onnx modelmap. Open op Hugging Face de map van de gewenste taal, kopieer het adres en plak het hier.</item>
+        <item quantity="other">Deze repository bevat %1$d sherpa-onnx modelmappen. Open op Hugging Face de map van de gewenste taal, kopieer het adres en plak het hier.</item>
+    </plurals>
     <string name="external_imported">%1$s geïmporteerd</string>
     <!-- TASK-924: the builtin-restore arm of the offline bundle transfer -->
     <string name="bundle_restored_builtin">%1$s hersteld</string>
@@ -1172,11 +1211,20 @@
     <string name="subtitle_timeout_description">Hoe lang de keuzemelding voor een video met ondertitels wacht voordat de transcriptie uit zichzelf begint.</string>
     <string name="transcript_export_format_title">Bestandsformaat voor automatisch opslaan</string>
     <string name="transcript_export_format_description">Formaat van de bestanden in de map voor automatisch opslaan. Formaten met tijdstempels worden alleen geschreven wanneer de transcriptie timinggegevens opleverde.</string>
+    <string name="auto_save_source_names_title">Bestanden vernoemen naar de bronaudio</string>
+    <string name="auto_save_source_names_description">Automatisch opgeslagen bestanden krijgen de naam van het bronaudiobestand (Voice-Note.opus wordt Voice-Note.txt, Voice-Note_timed.txt, Voice-Note.srt). Uit houdt de huidige naam met datum en de eerste woorden aan.</string>
     <string name="transcript_export_format_txt">Platte tekst</string>
     <string name="transcript_export_format_txt_timed">Tekst met tijdstempels (experimenteel)</string>
     <string name="transcript_export_format_srt">SRT-ondertitels (experimenteel)</string>
     <string name="transcript_export_format_srt_word">SRT-ondertitels met wordtijden (experimenteel)</string>
     <string name="transcript_export_format_vtt">WebVTT-ondertitels (experimenteel)</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">Inhoud van het Markdown-bestand</string>
+    <string name="markdown_export_content_transcript">Alleen transcriptie</string>
+    <string name="markdown_export_content_summary">Alleen AI-samenvatting</string>
+    <string name="markdown_export_content_both">Transcriptie en AI-samenvatting</string>
+    <string name="markdown_heading_transcript">Transcriptie</string>
+    <string name="markdown_heading_summary">AI-samenvatting</string>
 
     <string name="partial_transcript_label">Gedeeltelijke transcriptie</string>
 
@@ -1358,6 +1406,11 @@
     <string name="voice_note_watched_folder_card_desc">Om de berichten te lezen, verleen eenmalig toegang tot de map waar je andere app ze opslaat (elke map op de opslag van dit apparaat):</string>
     <string name="voice_note_watched_folder_sheet_step2">Open de map waar je andere app spraakberichten opslaat (bijvoorbeeld Music › Signal):</string>
     <string name="voice_note_watched_folder_sheet_step3">Tik met die map geselecteerd (niet openen) op DEZE MAP GEBRUIKEN en daarna op TOESTAAN.</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">Alleen ontvangen spraakberichten</string>
+    <string name="voice_note_incoming_only_description">Voor het lezen van transcripties op een horloge: slaat de spraakberichten over die je zelf opneemt en verstuurt, zodat alleen berichten die van anderen zijn ontvangen worden getranscribeerd. Een ontvangen bericht wordt herkend aan zijn melding, dus een bericht dat aankomt met automatische media-download uit, terwijl de chat open op het scherm staat, of uit een gedempte chat, kan worden gemist en overgeslagen; dit werkt het best met automatische media-download van WhatsApp aan. Een overgeslagen bericht wordt alleen gelezen om de lengte te meten en daarna weggegooid. Vereist afzenderherkenning en toegang tot meldingen.</string>
+    <string name="voice_note_incoming_only_disabled_hint">Zet afzenderherkenning voor spraakberichten (hieronder) aan en geef toegang tot meldingen om dit te gebruiken.</string>
+    <string name="voice_note_incoming_only_skipped_count">Overgeslagen verstuurde spraakberichten: %1$d</string>
 
     <!-- Back-up en overdracht (TASK-843/844, GH #158) -->
 

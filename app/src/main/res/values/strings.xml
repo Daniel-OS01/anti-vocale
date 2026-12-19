@@ -108,6 +108,10 @@
     <string name="speaker_skipped_native_labels">Speaker labels skipped: the transcription already carries speaker labels.</string>
     <string name="speaker_skipped_memory_budget">Speaker labels skipped: this recording is too long to analyze on this device.</string>
     <string name="speaker_skipped_resumed_stint">Speaker labels skipped: a resumed run does not rebuild the voice timeline.</string>
+    <string name="refinement_skipped_load_failed">Refinement skipped: the selected model failed to load; the fast model\'s transcript was delivered.</string>
+    <string name="refinement_skipped_inference_failed">Refinement failed: the selected model produced no text; the fast model\'s transcript was delivered.</string>
+    <string name="refinement_skipped_loop">Refinement skipped: the selected model looped; the fast model\'s transcript was delivered.</string>
+    <string name="refinement_skipped_collapse">Refinement skipped: the selected model\'s output collapsed; the fast model\'s transcript was delivered.</string>
     <string name="summary_partial_note">(some parts of the transcript could not be summarized)</string>
     <string name="copy_summary">Copy summary</string>
     <string name="copy_original">Copy original</string>
@@ -130,6 +134,9 @@
     <string name="tour_next">Next</string>
     <string name="tour_body_browse">No voice message at hand? Pick any audio file from your storage with this button.</string>
     <string name="tour_title_browse">Or pick a file</string>
+    <string name="tour_title_reading_mode">How should results open?</string>
+    <string name="tour_body_reading_mode">When a transcription finishes, tapping its notification can open the transcript in a half-screen sheet over the app you were using, in a floating bubble, or in the app\'s list as before. Pick what you prefer; you can change it anytime in Settings.</string>
+    <string name="tour_bubble_caveat">On some phones (ColorOS) the bubble opens expanded once and leaves no floating head afterwards.</string>
     <string name="tour_body_history">Share a voice message from any messenger. The transcript appears here, with a notification when it\'s ready.</string>
     <string name="tour_title_history">Send a voice message</string>
     <string name="tour_body_models">Download a transcription model from the Models tab first. Parakeet is the recommended default. Models are large, up to a few GB, but each one is downloaded only once. App updates never require downloading them again.</string>
@@ -174,6 +181,24 @@
     <!-- Whisper model -->
     <string name="whisper_title">Whisper</string>
     <string name="whisper_description">Multilingual speech recognition</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • Multilingual ASR • best-in-class on-device quality</string>
+    <!-- Language endonyms: identical in every UI locale, so they stay
+         untranslated (the WhatsApp-name pattern). -->
+    <string name="cohere_transcribe_nano_en_title" translatable="false">English</string>
+    <string name="cohere_transcribe_nano_it_title" translatable="false">Italiano</string>
+    <string name="cohere_transcribe_nano_de_title" translatable="false">Deutsch</string>
+    <string name="cohere_transcribe_nano_es_title" translatable="false">Español</string>
+    <string name="cohere_transcribe_nano_fr_title" translatable="false">Français</string>
+    <string name="cohere_transcribe_nano_nl_title" translatable="false">Nederlands</string>
+    <string name="cohere_transcribe_nano_pl_title" translatable="false">Polski</string>
+    <string name="cohere_transcribe_nano_pt_title" translatable="false">Português</string>
+    <string name="cohere_transcribe_nano_el_title" translatable="false">Ελληνικά</string>
+    <string name="cohere_transcribe_nano_ar_title" translatable="false">العربية</string>
+    <string name="cohere_transcribe_nano_zh_title" translatable="false">中文</string>
+    <string name="cohere_transcribe_nano_ja_title" translatable="false">日本語</string>
+    <string name="cohere_transcribe_nano_ko_title" translatable="false">한국어</string>
+    <string name="cohere_transcribe_nano_vi_title" translatable="false">Tiếng Việt</string>
     <string name="whisper_small_title">Whisper Small</string>
     <string name="whisper_small_description">~%1$dMB • Lower accuracy, especially on noisy audio • Unreliable language auto-detection (defaults to your app language) • Only for low-spec devices</string>
     <string name="whisper_turbo_title">Whisper Turbo</string>
@@ -422,6 +447,20 @@
     <string name="add_in_settings">Add in Settings</string>
     <string name="recommended">Recommended</string>
     <string name="best_italian_badge">Best Italian</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">Accuracy</string>
+    <string name="metric_speed_label">Speed</string>
+    <string name="metric_awards_provenance">Award rankings come from the app\'s measured model comparison.</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">Very low</string>
+    <string name="metric_speed_level_2">Low</string>
+    <string name="metric_speed_level_3">Medium</string>
+    <string name="metric_speed_level_4">High</string>
+    <string name="metric_speed_level_5">Very high</string>
+    <string name="metric_award_accuracy">Most accurate</string>
+    <string name="metric_award_speed">Fastest</string>
+    <string name="metric_award_compactness">Most compact</string>
+    <string name="metric_award_languages">Most languages</string>
     <string name="downloading">Downloading…</string>
     <string name="connecting_to_huggingface">Connecting to HuggingFace…</string>
     <string name="cancel_download">Cancel Download</string>
@@ -561,6 +600,13 @@
     <string name="auto_copy_title">Auto-Copy</string>
     <string name="auto_copy_description">Copy the finished text to the clipboard. Manual copying from the notification is still available.</string>
 
+    <!-- Settings Tab - Reading mode (TASK-1200: what a notification tap opens) -->
+    <string name="reading_mode_title">Open results from notifications</string>
+    <string name="reading_mode_description">Sheet shows the transcript in a half-screen overlay over the app you were using. Bubble floats the transcript in a chat bubble over the conversation. App opens the transcription list, as before. On some phones (ColorOS) the bubble opens expanded once and leaves no floating head afterwards.</string>
+    <string name="reading_mode_option_sheet">Sheet over the current app</string>
+    <string name="reading_mode_option_notification">Open the app</string>
+    <string name="reading_mode_option_bubble">Floating bubble</string>
+
     <!-- Settings Tab - Output Folder -->
     <string name="output_folder_title">Auto-Save to Folder</string>
     <string name="output_folder_description">Each transcription is saved as a separate .txt file in the folder you choose (e.g. Drive or Syncthing).</string>
@@ -609,9 +655,11 @@
     <string name="summary_preset_summary">Recap</string>
     <string name="summary_preset_action_items">Action items</string>
     <string name="summary_preset_meeting_minutes">Meeting minutes</string>
+    <string name="summary_preset_clean_text">Clean text</string>
     <string name="summary_preset_custom">Custom</string>
     <string name="summary_preset_action_items_prompt">List the action items from this transcription as a short bullet list, one line per item, in the language of the transcript. Include owners and deadlines when stated. Output only the list.</string>
     <string name="summary_preset_meeting_minutes_prompt">Write meeting minutes from this transcription: topics discussed, decisions taken, and action items with owners, in the language of the transcript. Keep names and numbers. Output only the minutes.</string>
+    <string name="summary_preset_clean_text_prompt">Return the transcript cleaned for reading: strip hesitations and filler words that add nothing (um, like, I mean when purely filler) joining the sentences smoothly, keep hedges and opinions (probably, maybe, I think) and every statement the speaker made, apply the speaker\'s self-corrections keeping only the corrected value. Do not add, remove, or translate content; stay in the transcript\'s language. Output only the cleaned text.</string>
     <string name="punctuation_default_prompt">Add punctuation and capitalization to this transcript. Keep every word exactly as written; do not fix, translate, add, or remove anything. Output only the corrected transcript.</string>
     <!-- TASK-666: the fenced conservative prompt; the strict token validation backs the fences. -->
     <string name="punctuation_default_prompt_conservative">Add punctuation, capitalization and paragraph breaks to this transcript. Do not translate, do not summarize, and do not add, remove, reorder or correct any word: the word sequence must stay exactly as written. Output only the formatted transcript.</string>
@@ -640,6 +688,7 @@
     <string name="share_format_no_cues">This entry has no timestamps stored; the timed options will share plain text.</string>
     <string name="share_format_txt_file_audio_name">Text file named after the audio (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Text file named after the audio, with date (%1$s)</string>
+    <string name="share_format_txt_timed_file_audio_name">Timed text file named after the audio (%1$s)</string>
     <string name="share_format_original_audio">Original audio</string>
     <string name="share_audio">Share audio</string>
     <string name="saved_to_folder_nameless">Saved to %1$s</string>
@@ -983,6 +1032,7 @@
     </plurals>
     <string name="interrupted_run_notifications_title">Interrupted run notifications</string>
     <string name="interrupted_run_notifications_description">Show a notification when runs interrupted by an app restart are closed at the next start.</string>
+    <string name="notifications_permission_grant_hint">Notifications are off. Tap to open the app settings and enable them; finished transcriptions arrive as notifications.</string>
     <string name="action_dismiss">Dismiss</string>
 
     <!-- Model Info Overlay -->
@@ -1031,6 +1081,8 @@
 <string name="model_info_best_for_nemotron">Streaming transcription for long audio</string>
 <string name="model_info_notes_nemotron">Low-latency streaming transducer. Multilingual auto-detect with a per-stream language option.</string>
     <string name="model_info_best_for_gemma">Multimodal LLM for text + audio tasks</string>
+    <string name="model_info_best_for_cohere_transcribe">Best measured on-device quality for this language (~%1$d MB)</string>
+    <string name="model_info_notes_cohere">Decodes only in its own language; the bundled runner processes the whole clip in 30-second windows; the app thread setting does not apply</string>
     <string name="model_info_notes_gemma">Not optimized for pure ASR. Use for advanced features like audio understanding combined with text generation.</string>
     <string name="model_info_benchmark_wer">Word Error Rate (Italian): %.1f%%</string>
     <string name="model_info_relative_speed">Speed: %s</string>
@@ -1046,6 +1098,7 @@
     <string name="share_target_gemma">Anti-Vocale (Gemma)</string>
     <string name="share_target_nemotron">Anti-Vocale (Nemotron)</string>
     <string name="share_target_gigaam">Anti-Vocale (GigaAM)</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_external">Anti-Vocale (External)</string>
     <string name="share_shortcut_transcribe_with">Transcribe with %1$s</string>
     <string name="external_none_imported">No external models imported</string>
@@ -1068,6 +1121,10 @@
     <string name="external_importing_file">Importing %1$s (%2$d of %3$d)…</string>
     <string name="external_import_cancelled">Download cancelled</string>
     <string name="external_import_failed">Import failed: %1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="one">This repository holds %1$d sherpa-onnx model folder. Open the folder of the language you want on Hugging Face, copy its address and paste it here.</item>
+        <item quantity="other">This repository holds %1$d sherpa-onnx model folders. Open the folder of the language you want on Hugging Face, copy its address and paste it here.</item>
+    </plurals>
     <string name="external_imported">Imported %1$s</string>
     <!-- TASK-924: the builtin-restore arm of the offline bundle transfer -->
     <string name="bundle_restored_builtin">Restored %1$s</string>
@@ -1151,6 +1208,11 @@
     <string name="voice_note_watched_folder_card_desc">To read the notes, grant access once to the folder your other app saves them to (any folder on this device\'s storage):</string>
     <string name="voice_note_watched_folder_sheet_step2">Open the folder your other app saves voice notes to (for example Music › Signal):</string>
     <string name="voice_note_watched_folder_sheet_step3">With that folder selected (don\'t open it), tap USE THIS FOLDER, then ALLOW.</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">Only received voice notes</string>
+    <string name="voice_note_incoming_only_description">For reading transcripts on a watch: skips the voice notes you record and send yourself, so only notes received from other people are transcribed. A received note is recognized by its notification, so a note that arrives with media auto-download off, while its chat is open on screen, or from a muted chat can be missed and skipped; this works best with WhatsApp media auto-download on. A skipped note is read only to measure its length and is then discarded. Requires sender recognition and notification access.</string>
+    <string name="voice_note_incoming_only_disabled_hint">Turn on voice note sender recognition (below) and grant notification access to use this.</string>
+    <string name="voice_note_incoming_only_skipped_count">Sent voice notes skipped: %1$d</string>
     <string name="share_targets_description">Each downloaded model appears as a separate option in the system menu. Audio is processed by the selected model.</string>
     <string name="advanced_sharing_toggle">Show downloaded models</string>
     <string name="share_targets_models_info">Each downloaded model will appear as an item in the share menu. Deleting a model removes it from the menu.</string>
@@ -1225,11 +1287,20 @@
     <string name="subtitle_timeout_description">How long the choice notification for a video with subtitles waits before transcription starts on its own.</string>
     <string name="transcript_export_format_title">Auto-Save File Format</string>
     <string name="transcript_export_format_description">Format of the files saved to the auto-save folder. Timestamped formats are written only when the transcription produced timing data.</string>
+    <string name="auto_save_source_names_title">Name files after the source audio</string>
+    <string name="auto_save_source_names_description">Auto-saved files take the source audio file\'s name (Voice-Note.opus becomes Voice-Note.txt, Voice-Note_timed.txt, Voice-Note.srt). Off keeps the current name with the date and the first words.</string>
     <string name="transcript_export_format_txt">Plain text</string>
     <string name="transcript_export_format_txt_timed">Timestamped text (experimental)</string>
     <string name="transcript_export_format_srt">SRT subtitles (experimental)</string>
     <string name="transcript_export_format_srt_word">SRT subtitles with word timing (experimental)</string>
     <string name="transcript_export_format_vtt">WebVTT subtitles (experimental)</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">Markdown content</string>
+    <string name="markdown_export_content_transcript">Transcript only</string>
+    <string name="markdown_export_content_summary">AI summary only</string>
+    <string name="markdown_export_content_both">Transcript and AI summary</string>
+    <string name="markdown_heading_transcript">Transcript</string>
+    <string name="markdown_heading_summary">AI summary</string>
     
     <string name="partial_transcript_label">Partial transcript</string>
     

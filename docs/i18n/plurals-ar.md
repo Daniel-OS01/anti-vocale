@@ -1,6 +1,6 @@
 # Plural rules for values-ar
 
-Extracted from values/strings.xml (1243 strings, 35 plural keys).
+Extracted from values/strings.xml (1290 strings, 36 plural keys).
 
 CLDR cardinal categories for ar: **zero, one, two, few, many, other**
 
@@ -20,6 +20,7 @@ Every plural key in the package must supply exactly these quantities:
 - `interrupted_runs_oom_text`: `zero`, `one`, `two`, `few`, `many`, `other`
 - `model_info_languages_count`: `zero`, `one`, `two`, `few`, `many`, `other`
 - `model_info_max_audio_seconds`: `zero`, `one`, `two`, `few`, `many`, `other`
+- `external_import_ambiguous_sherpa_subtree`: `zero`, `one`, `two`, `few`, `many`, `other`
 - `conversation_group_count`: `zero`, `one`, `two`, `few`, `many`, `other`
 - `subtitle_import_skipped_cues`: `zero`, `one`, `two`, `few`, `many`, `other`
 - `folder_watch_transcribe_existing`: `zero`, `one`, `two`, `few`, `many`, `other`

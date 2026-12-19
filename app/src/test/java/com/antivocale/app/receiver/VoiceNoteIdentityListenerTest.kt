@@ -15,6 +15,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -42,17 +44,21 @@ class VoiceNoteIdentityListenerTest {
             prefs.edit().putBoolean("paused", true).commit()
             AutomationPause.initialize(context)
             listener.onListenerConnected()
-            assertTrue(listener.cache.accepting)
+            assertFalse(listener.cache.accepting)
+            assertNull(listener.cache.listenerConnectedAtMs)
             listener.onNotificationPosted(post)
             verify(exactly = 0) { post.notification }
             assertTrue(listener.cache.forPackage("com.whatsapp").isEmpty())
 
+            val resumeAt = System.currentTimeMillis()
             prefs.edit().remove("paused").commit()
             AutomationPause.initialize(context)
+            assertTrue(listener.cache.listenerConnectedAtMs!! >= resumeAt)
             listener.onNotificationPosted(post)
             assertEquals("Test sender", listener.cache.forPackage("com.whatsapp").single().sender)
         } finally {
             listener.onListenerDisconnected()
+            assertNull(listener.cache.listenerConnectedAtMs)
             listener.scope.cancel()
             prefs.edit().remove("paused").commit()
             AutomationPause.initialize(context)

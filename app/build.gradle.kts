@@ -82,8 +82,8 @@ android {
         // which shares nothing with upstream's numbering; local builds keep the literals.
         // Lookups keyed on upstream releases (catalog index, release notes) always use
         // upstreamVersionName, never the injected name.
-        val upstreamVersionName = "1.18.3-SNAPSHOT"
-        versionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull() ?: 56
+        val upstreamVersionName = "1.19.1"
+        versionCode = System.getenv("CI_VERSION_CODE")?.toIntOrNull() ?: 58
         versionName = System.getenv("CI_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: upstreamVersionName
         buildConfigField("String", "UPSTREAM_VERSION_NAME", "\"$upstreamVersionName\"")
 
@@ -196,6 +196,7 @@ android {
         create("nightly") {
             initWith(getByName("release"))
             applicationIdSuffix = ".nightly"
+            versionNameSuffix = "-SNAPSHOT"
             // Own OAuth redirect scheme, same rationale as the debug block.
             manifestPlaceholders["appAuthRedirectScheme"] = APP_ID_BASE + applicationIdSuffix
             if (keystoreProperties["storeFile"] != null) {
@@ -477,7 +478,7 @@ dependencies {
     // AppAuth for OAuth authentication (HuggingFace)
     implementation(libs.appauth)
 
-    // sherpa-onnx v2.0.2 for ONNX-based ASR (Parakeet TDT, Whisper, Qwen3-ASR, Nemotron).
+    // sherpa-onnx v2.0.4 for ONNX-based ASR (Parakeet TDT, Whisper, Qwen3-ASR, Nemotron).
     // v2.0.0 (TASK-668): JNI C++ exceptions in recognizer/punctuation
     // constructors now surface as Java exceptions (our #3988; re-audit the
     // TranscriptionException flow), whisper byte-level-BPE character-loss fix
@@ -486,7 +487,7 @@ dependencies {
     // #4079), NeMo mel log-zero guard (#3999), omnilingual short-input abort
     // (#4043), JNI BMP strings (#4064), espeak-ng/piper-phonemize removed
     // (#4055; AAR contents change).
-    // SRCLIB PIN: k2-fsa/sherpa-onnx v2.0.2 = commit 5d2bd37de78b223a2e8e00e25483d12c5b164299
+    // SRCLIB PIN: k2-fsa/sherpa-onnx v2.0.4 = commit 4d40f91e0ddedf4bc7937aee5a2ca5862785a745
     // (for the F-Droid recipe; keep in sync with scripts/fetch-sherpa-aar.sh).
     // Stock prebuilt AAR (all 4 ABIs).
     implementation(files("libs/sherpa-onnx.aar"))

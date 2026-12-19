@@ -89,6 +89,33 @@
                 <data android:scheme="antivocale" android:host="import" />
             </intent-filter>
         </activity>
+        <!-- TASK-1200 (TASK-1123 in-place reading 1/2): the translucent
+             half-screen transcript sheet. Launched only by the result
+             notification's content PendingIntent; the empty task affinity
+             keeps it out of the app's task so it floats over the source
+             app and a plain finish() returns there. Same
+             ShareReceiverActivity trampoline trio: not exported, not in
+             recents, translucent. -->
+        <activity
+            android:name=".ui.TranscriptSheetActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/Theme.AntiVocale.Translucent" />
+        <!-- TASK-1201 (TASK-1124 in-place reading 2/2): the expanded view of
+             the result bubble. Launched only by the system from the
+             notification's BubbleMetadata; the sheet's task trio (not
+             exported, not in recents, own task) plus the two flags Bubbles
+             require (resizeableActivity + allowEmbedded): without either
+             flag the system silently posts a plain notification instead. -->
+        <activity
+            android:name=".ui.BubbleActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:resizeableActivity="true"
+            android:allowEmbedded="true"
+            android:theme="@style/Theme.AntiVocale.Translucent" />
         <!-- TASK-552: the dynamic model-shortcut trampoline. NoDisplay:
              never visible, never in recents, finishes before drawing; the
              switch itself runs on the application scope (no UI opens). -->
@@ -580,6 +607,42 @@
             android:enabled="false"
             android:exported="true"
             android:label="@string/share_target_gigaam"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="audio/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/ogg" />
+            </intent-filter>
+            <!-- Video files: audio container only (audio track extracted, no visual analysis). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="video/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="application/mp4" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".ShareCohereTranscribe"
+            android:targetActivity=".receiver.ShareReceiverActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:label="@string/share_target_cohere"
             android:excludeFromRecents="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.Translucent.NoTitleBar">

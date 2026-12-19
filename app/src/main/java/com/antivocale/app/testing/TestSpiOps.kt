@@ -15,6 +15,7 @@ import com.antivocale.app.transcription.preCopyGateForSelectedBackend
 import com.antivocale.app.data.prefsOrDefault
 import com.antivocale.app.data.resetVoiceNoteWatermark
 import com.antivocale.app.data.voiceNoteDetectionEnabled
+import com.antivocale.app.data.voiceNoteIncomingOnly
 import com.antivocale.app.data.voiceNoteTreeUri
 import com.antivocale.app.transcription.BuiltInBackendIds
 import com.antivocale.app.transcription.InferenceProvider
@@ -27,6 +28,7 @@ import com.antivocale.app.ui.theme.ThemeMode
 import com.antivocale.app.ui.theme.TextScale
 import com.antivocale.app.ui.theme.ThemeType
 import com.antivocale.app.util.DeviceCompatibility
+import com.antivocale.app.util.MarkdownExport
 import com.antivocale.app.util.SubtitleFormatter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -98,7 +100,10 @@ internal class TestSpiOps(
      *  multi-hundred-MB download inside the broadcast receiver exceeds the
      *  ~5min broadcast window and the system am_kills the process for a slow
      *  receiver (live evidence: two kills at 299.6s/302.0s importing a 1.39GB
-     *  model, TASK-981). The launch inherits this scope's context, so the
+     *  model, TASK-981). TASK-1037: decode_probe2 rides the same lane (a
+     *  multi-hour decode); TASK-912: the benchmark op too (a slow model's
+     *  10s-sample run outruns the window; completion polls via
+     *  op=benchmark_state). The launch inherits this scope's context, so the
      *  dispatcher stays the owner's choice (the receiver composes IO in; the
      *  unit tests pass Unconfined for deterministic completion). The outcome
      *  lands on the TestSpi logcat channel; completion is polled via
@@ -129,6 +134,12 @@ internal class TestSpiOps(
      *  receiver passes the real store; the shared unit fakes answer the
      *  error envelope (the same null-under-fakes story as [logDao]). */
     private val transcriptTextStore: com.antivocale.app.data.local.TranscriptTextStore? = null,
+    /** TASK-912: the benchmark ops drive the SAME coordinator the Model
+     *  tab's dialog ViewModel relays (one engine: gates, config assembly,
+     *  the Cohere exec lane, the cancel race), so the op measures exactly
+     *  what the button measures. Debug receiver passes the singleton; the
+     *  shared unit fakes answer the error envelope. */
+    private val benchmarkCoordinator: com.antivocale.app.benchmark.BenchmarkCoordinator? = null,
 ) {
     /** TASK-974: the record_delete op runs the shared delete semantics over
      *  the same store+preferences pair every other op uses. */
@@ -167,21 +178,29 @@ internal class TestSpiOps(
             OP_BUNDLE_EXPORT -> bundleExport(entry, value)
             OP_BUNDLE_IMPORT -> bundleImport(value)
             OP_MODEL_PRESENT -> modelPresent(entry, value)
+            OP_BACKUP_EXPORT -> backupExport(value)
+            OP_BACKUP_IMPORT -> backupImport(value)
             OP_SEARCH -> search(value, mode)
-            OP_LOG -> insertLog(value)
+            OP_LOG -> insertLog(value, entry)
             OP_LOG_READ -> readLog(value)
             OP_LOG_DELETE -> deleteLog(value)
             OP_VOICE_NOTE_WATERMARK_RESET -> resetWatermark(value)
             OP_VOICE_NOTE_SIMULATE -> simulateVoiceNote(value, entry)
             OP_NOTIFY_TEXT -> notifyText(value, entry)
+            OP_BUBBLE_SPIKE -> bubbleSpike(value)
             OP_DECODE_PROBE -> decodeProbe(value, entry)
             OP_DECODE_PROBE2 -> decodeProbeAsync(value, entry)
             OP_DECODE_PROBE2_STATE -> decodeProbeStateOp()
             OP_SESSION_STATE -> sessionState()
             OP_SESSION_RESUME -> sessionResume(value)
             OP_WORD_TAP -> wordTap(value, entry)
+            OP_PLAYBACK_TOGGLE -> playbackToggle(value)
             OP_PLAYBACK_STATE -> playbackState(value)
             OP_PLAYBACK_STOP -> playbackStop()
+            OP_NOTIFY_ROW -> notifyRow(value)
+            OP_BENCHMARK -> benchmark(value, entry)
+            OP_BENCHMARK_STATE -> benchmarkStateOp()
+            OP_BENCHMARK_CANCEL -> benchmarkCancel()
             OP_SESSION_PAUSE -> sessionPause(value)
             OP_SESSION_CANCEL -> sessionCancel(value)
             OP_TRANSCRIBE_FILE -> transcribeFile(value, entry)
@@ -262,6 +281,14 @@ internal class TestSpiOps(
             // twin: that source has no keyed catch-up).
             .put("voiceNoteWatchedDetectionEnabled", preferences.voiceNoteWatchedDetectionEnabled.first())
             .put("voiceNoteWatchedTreeUri", preferences.voiceNoteWatchedTreeUri.first() ?: JSONObject.NULL)
+            // TASK-1187: the received-only pair, one per WhatsApp client,
+            // plus the counters (Settings-rendered) and the skip ledger
+            // (read-only diagnostic; the transcriber owns writes).
+            .put("voiceNoteIncomingOnly", preferences.voiceNoteIncomingOnly.first())
+            .put("voiceNoteBusinessIncomingOnly", preferences.voiceNoteBusinessIncomingOnly.first())
+            .put("voiceNoteIncomingSkipCount", preferences.voiceNoteIncomingSkipCount.first())
+            .put("voiceNoteBusinessIncomingSkipCount", preferences.voiceNoteBusinessIncomingSkipCount.first())
+            .put("voiceNoteSkippedLedgerJson", preferences.voiceNoteSkippedLedgerJson.first() ?: JSONObject.NULL)
             // TASK-778: the persisted catch-up watermark (read-only diagnostic;
             // the detector owns writes). TASK-891: one per source.
             .put("voiceNoteWatermark", preferences.voiceNoteWatermark.first() ?: JSONObject.NULL)
@@ -307,6 +334,9 @@ internal class TestSpiOps(
             .put("swipeActionMode", preferences.swipeActionMode.first())
             .put("themePreference", preferences.themePreference.first())
             .put("textScalePreference", preferences.textScalePreference.first())
+            // TASK-1200: the reading-mode routing, readable and settable so
+            // device trials flip it without scraping the Settings tree.
+            .put("readingMode", preferences.readingMode.first())
             .put("refinementEnabled", preferences.refinementEnabled.first())
             .put("speakerLabelsEnabled", preferences.speakerLabelsEnabled.first())
             // TASK-1095: the diarization sensitivity step (a SpeakerSensitivity
@@ -321,6 +351,8 @@ internal class TestSpiOps(
             .put("summaryPreset", preferences.summaryPreset.first())
             .put("outputFolderUri", preferences.outputFolderUri.first() ?: JSONObject.NULL)
             .put("transcriptExportFormat", preferences.transcriptExportFormat.first())
+            .put("markdownExportContent", preferences.markdownExportContent.first())
+            .put("autoSaveSourceNames", preferences.autoSaveSourceNames.first())
             .put("externalCatalogUrl", preferences.externalCatalogUrl.first())
             .toString()
     }
@@ -363,7 +395,12 @@ internal class TestSpiOps(
         "voice_note_detection_enabled" to preferences::saveVoiceNoteDetectionEnabled,
         // WhatsApp Business support: the Business client's detection gate.
         "voice_note_business_detection_enabled" to preferences::saveVoiceNoteBusinessDetectionEnabled,
+        // TASK-1187: the received-only gate, one per WhatsApp client.
+        "voice_note_incoming_only" to preferences::saveVoiceNoteIncomingOnly,
+        "voice_note_business_incoming_only" to preferences::saveVoiceNoteBusinessIncomingOnly,
         "auto_copy" to preferences::saveAutoCopyEnabled,
+        // GH #223 (TASK-1195): the source-audio naming gate (device trials).
+        "auto_save_source_names" to preferences::saveAutoSaveSourceNames,
         "vad_advisory" to preferences::saveVadAdvisoryDismissed,
         "onboarding" to preferences::saveOnboardingCompleted,
         "group_logs" to preferences::saveGroupLogsByConversation,
@@ -405,6 +442,11 @@ internal class TestSpiOps(
             com.antivocale.app.transcription.diarization.SpeakerSensitivity.entries.map { it.name },
             preferences::saveSpeakerSensitivity),
         "provider" to Pair(InferenceProvider.options, preferences::saveInferenceProvider),
+        // TASK-1200: validated against the enum's names (a typo'd mode must
+        // fail loudly, not silently resolve to SHEET mid trial).
+        "reading_mode" to Pair(
+            com.antivocale.app.ui.ReadingMode.entries.map { it.name },
+            preferences::saveReadingMode),
         "swipe_action" to Pair(PreferencesManager.SWIPE_ACTION_MODES, preferences::saveSwipeActionMode),
         // TASK-993: validated against SummaryPreset's keys (a typo'd preset
         // must fail loudly, not silently normalize and run the wrong pass).
@@ -419,6 +461,12 @@ internal class TestSpiOps(
         "transcript_export_format" to Pair(
             SubtitleFormatter.Format.entries.map { it.name },
             preferences::saveTranscriptExportFormat,
+        ),
+        // GH #211: what a Markdown auto-save carries; read only when the
+        // format is MD, but always writable for device trials.
+        "markdown_content" to Pair(
+            MarkdownExport.Content.entries.map { it.name },
+            preferences::saveMarkdownExportContent,
         ),
     )
 
@@ -1066,8 +1114,12 @@ internal class TestSpiOps(
      * deliberately mis-heard word, a repetition loop, a paragraph gap).
      * value = the result text. The row carries modelName=spi-planted so a
      * later cleanup can tell it apart from real transcripts.
+     * TASK-912 (2026-12-14 device-trial gap): entry = the row's absolute
+     * audio file path (optional), so playback trials can plant a PLAYABLE
+     * row (the file must exist under the app's uid, e.g. staged under
+     * files/shared_audio); absent keeps the original file-less plant.
      */
-    private suspend fun insertLog(text: String?): String {
+    private suspend fun insertLog(text: String?, filePath: String?): String {
         if (text.isNullOrBlank()) throw IllegalArgumentException("missing 'value' extra (the result text)")
         val now = System.currentTimeMillis()
         val row = com.antivocale.app.data.local.LogEntity(
@@ -1077,6 +1129,7 @@ internal class TestSpiOps(
             type = "AUDIO",
             status = "SUCCESS",
             result = text,
+            filePath = filePath?.takeIf { it.isNotBlank() },
             modelName = PLANTED_MARKER,
         )
         dao.insert(row)
@@ -1305,6 +1358,44 @@ internal class TestSpiOps(
     }
 
     /**
+     * TASK-912: op=playback_toggle, value=&lt;row id&gt;: the History play
+     * button's exact action. The button calls
+     * `playback.toggle(taskId, filePath, cues)` with the row's cues parsed
+     * off the parts seam (the lean projection omits them; a spilled row's
+     * column is only the prefix), so this op does the same on the SPI's own
+     * controller (built like the History tab's; playback_stop releases it).
+     * It is a TOGGLE like the button: the second call on the active row
+     * pauses, the third resumes. Where the button shows the audio-gone
+     * dialog, the op answers the error envelope (a script needs the loud
+     * arm; the muted no-op would read as success). The reply waits ~1.5s
+     * like word_tap so durationMs populates before the state is read.
+     */
+    private suspend fun playbackToggle(id: String?): String {
+        if (id.isNullOrBlank()) throw IllegalArgumentException("missing 'value' extra (the row id)")
+        val row = dao.getById(id) ?: throw IllegalArgumentException("no row with id '$id'")
+        val filePath = row.filePath
+        if (filePath == null ||
+            !com.antivocale.app.ui.components.playbackFileExists(filePath)
+        ) {
+            throw IllegalArgumentException(
+                "row '$id' has no playable audio (filePath=${filePath ?: "null"};" +
+                    " planted rows need a real file to play)")
+        }
+        val cues = com.antivocale.app.data.local.TimedSegmentsConverter.fromJson(
+            partsStore.fullCuesOf(row.taskId))
+        playbackController().toggle(row.taskId, filePath, cues)
+        // The prepared listener lands in ~100ms on-device; durationMs is
+        // meaningful once it fires (word_tap's settle).
+        kotlinx.coroutines.delay(1_500)
+        return JSONObject()
+            .put("op", OP_PLAYBACK_TOGGLE)
+            .put("id", row.id)
+            .put("taskId", row.taskId)
+            .put("nowPlaying", nowPlayingJson(playbackController(), row.taskId))
+            .toString()
+    }
+
+    /**
      * op=playback_state, value=&lt;taskId optional&gt;: the SPI playback
      * controller's NowPlaying (null when idle). The TASK-1079 device proof's
      * read side.
@@ -1360,6 +1451,127 @@ internal class TestSpiOps(
         )
         spiPlayback = controller
         return controller
+    }
+
+    // ---- TASK-912: the benchmark ops (the Model tab's button, no tap) ----
+
+    /** The resolved dispatch target the coordinator takes (the button's args). */
+    private data class BenchmarkDispatch(
+        val backendId: String,
+        val modelPath: String,
+        val displayName: String,
+    )
+
+    /**
+     * The entry-id to dispatch-target resolution the Model tab performs at
+     * click time: a built-in entry resolves the variant's saved dir through
+     * the SAME downloader call the button makes (an undownloaded variant is
+     * the button's silent no-op; here it must be the loud error a script
+     * needs) and titles it through the SAME variantTitle resolve; an
+     * `external:` id resolves the record the ExternalModelsSection click
+     * passes (record dir + display name).
+     */
+    private suspend fun resolveBenchmarkTarget(entryId: String, variant: String?): BenchmarkDispatch {
+        return if (entryId.startsWith(com.antivocale.app.data.ExternalModelRecord.BACKEND_ID_PREFIX)) {
+            val record = externalModels.byId(
+                entryId.removePrefix(com.antivocale.app.data.ExternalModelRecord.BACKEND_ID_PREFIX))
+                ?: throw IllegalArgumentException(
+                    "no external record for '$entryId' (op=records lists the imported ones)")
+            BenchmarkDispatch(record.backendId, record.dir, record.displayName)
+        } else {
+            val context = requireContext(OP_BENCHMARK)
+            val catalogEntry = com.antivocale.app.data.catalog.BundledCatalog.byId(entryId)
+                ?: throw IllegalArgumentException(
+                    "unknown catalog entry '$entryId' (or pass an external:<id> backend id)")
+            val variantName = variant?.takeIf { it.isNotBlank() } ?: catalogEntry.defaultVariant.name
+            if (catalogEntry.variant(variantName) == null) {
+                throw IllegalArgumentException("entry '$entryId' has no variant '$variantName'")
+            }
+            val path = com.antivocale.app.transcription.SherpaModelDownloader.of(entryId)
+                .getModelPath(context, variantName)
+                ?: throw IllegalArgumentException(
+                    "variant '$entryId/$variantName' is not downloaded " +
+                        "(op=model_download can fetch it first)")
+            BenchmarkDispatch(
+                entryId, path,
+                context.variantTitle(
+                    com.antivocale.app.transcription.CatalogVariantUi.of(entryId, variantName)))
+        }
+    }
+
+    /**
+     * TASK-912: op=benchmark, value=&lt;entry id&gt;, entry=&lt;variant
+     * name optional&gt;: the Model tab's benchmark button without the tap.
+     * Dispatches through the SAME [BenchmarkCoordinator] the dialog's
+     * ViewModel relays, so the run measures exactly what the button
+     * measures (the 1176 honesty rules: prefs + language policy + provider
+     * config assembly, the Cohere exec lane with its ENTRY-keyed result
+     * id, the shared 10s sample). ASYNC like op=import: a slow model
+     * outruns the broadcast window, so the run rides the async lane and
+     * the ack carries the dispatch; poll op=benchmark_state for the
+     * outcome. One process-wide run at a time: a dispatch while one runs
+     * cancels it first (the dialog's own restart semantics; on the exec
+     * lane the cancel also destroys the omni_runner subprocess).
+     */
+    private suspend fun benchmark(entryId: String?, variant: String?): String {
+        val coordinator = benchmarkCoordinator ?: throw IllegalArgumentException(
+            "benchmark requires the benchmark coordinator; this construction is debug-only")
+        val scope = asyncImportScope ?: throw IllegalArgumentException(
+            "benchmark requires the async scope (debug receiver passes it)")
+        if (entryId.isNullOrBlank()) throw IllegalArgumentException("missing 'value' extra (the entry id)")
+        val target = resolveBenchmarkTarget(entryId, variant)
+        coordinator.startBenchmark(target.backendId, target.modelPath, target.displayName, scope)
+        return JSONObject()
+            .put("op", OP_BENCHMARK)
+            .put("dispatched", true)
+            .put("backendId", target.backendId)
+            .put("target", target.displayName)
+            .put("note", "poll op=benchmark_state; op=benchmark_cancel stops the run")
+            .toString()
+    }
+
+    /**
+     * TASK-912: op=benchmark_state: the coordinator's live run state as one
+     * JSON line (idle / running with progress / complete with the persisted
+     * result / error with the message), plus the target name. Debug-build
+     * note: the dialog's ViewModel relays the same flows, so a run this op
+     * started renders in an open benchmark dialog too (one engine, one
+     * state).
+     */
+    private fun benchmarkStateOp(): String {
+        val coordinator = benchmarkCoordinator ?: throw IllegalArgumentException(
+            "benchmark requires the benchmark coordinator; this construction is debug-only")
+        val json = JSONObject().put("op", OP_BENCHMARK_STATE)
+        when (val s = coordinator.state.value) {
+            is com.antivocale.app.benchmark.BenchmarkState.Idle -> json.put("state", "idle")
+            is com.antivocale.app.benchmark.BenchmarkState.Running ->
+                json.put("state", "running").put("progress", s.progress)
+            is com.antivocale.app.benchmark.BenchmarkState.Complete ->
+                json.put("state", "complete").put("result", JSONObject(s.result.toJson()))
+            is com.antivocale.app.benchmark.BenchmarkState.Error ->
+                json.put("state", "error").put("error", s.message)
+        }
+        json.put("target", coordinator.targetName.value)
+        return json.toString()
+    }
+
+    /**
+     * TASK-912: op=benchmark_cancel: the dialog Cancel button's own call.
+     * Cancels the in-flight run whatever started it (button or op) and, on
+     * the exec lane, destroys the omni_runner subprocess; the reply says
+     * whether a run was actually in flight.
+     */
+    private fun benchmarkCancel(): String {
+        val coordinator = benchmarkCoordinator ?: throw IllegalArgumentException(
+            "benchmark requires the benchmark coordinator; this construction is debug-only")
+        // The coordinator computes the fact inside the cancel's own critical
+        // section (review R3: a pre-snapshot would answer true for a run
+        // that finished in between).
+        val cancelled = coordinator.cancelBenchmark()
+        return JSONObject()
+            .put("op", OP_BENCHMARK_CANCEL)
+            .put("cancelled", cancelled)
+            .toString()
     }
 
     /**
@@ -1747,7 +1959,10 @@ internal class TestSpiOps(
             null
         }
         val outcome = transcriber.enqueue(
-            path, System.currentTimeMillis(), treeUri, src, preCopyGate = gate)
+            path, System.currentTimeMillis(), treeUri, src, preCopyGate = gate,
+            // TASK-1187: the CURRENT stored gate for that source, exactly
+            // what the coordinator would pass on a live arrival.
+            incomingOnly = preferences.voiceNoteIncomingOnly(src).first())
         return JSONObject()
             .put("op", OP_VOICE_NOTE_SIMULATE)
             .put("path", path)
@@ -1780,8 +1995,167 @@ internal class TestSpiOps(
             detectedLanguage = null,
             notificationId = id,
         )
-        factory.postIfPermitted(id, factory.build(spec, prefs))
+        // TASK-1200: the synthetic "spi-notify" task id has no History row,
+        // so the sheet arm would flash and finish on tap; the layout trial
+        // posts the NOTIFICATION arm (notify_row exercises the live routing
+        // for a real row).
+        factory.postIfPermitted(id, factory.build(spec, prefs, com.antivocale.app.ui.ReadingMode.NOTIFICATION))
         return JSONObject().put("op", OP_NOTIFY_TEXT).put("id", id).toString()
+    }
+
+    /**
+     * TASK-912: op=notify_row, value=&lt;row id&gt;: re-post the RESULT
+     * notification for a REAL History row through the production factory
+     * (build + postIfPermitted + the reserved-band id allocator), the same
+     * posting path notify_text rides but with the row's own transcript
+     * instead of a synthetic text. The body derives through the TASK-598
+     * pair over the TASK-1122 parts seam exactly as the History preview
+     * does (annotatedOrStored(fullTextOf, fullCuesOf)), and the row's
+     * status facts (partial, failed chunks, detected language, save
+     * outcome) ride along; the signature resolves through
+     * [com.antivocale.app.util.TranscriptSignature.effectiveSpec] like
+     * postResult. Run-context facts the row does not carry (confidence,
+     * refinement, repetition) stay at their defaults. The voice-note
+     * sender-title arm is deliberately not derived: the row cannot say the
+     * notification came from an auto-detected note, and guessing it would
+     * render a title class the run never had. Layout trials re-post under a
+     * FRESH reserved-band id (the reserved-range contract keeps the re-post
+     * from displacing another surface's notification).
+     */
+    private suspend fun notifyRow(id: String?): String {
+        if (id.isNullOrBlank()) throw IllegalArgumentException("missing 'value' extra (the row id)")
+        val context = requireContext(OP_NOTIFY_ROW)
+        val row = dao.getById(id) ?: throw IllegalArgumentException("no row with id '$id'")
+        val annotated = com.antivocale.app.util.SubtitleFormatter.annotatedOrStored(
+            partsStore.fullTextOf(row.taskId),
+            com.antivocale.app.data.local.TimedSegmentsConverter.fromJson(
+                partsStore.fullCuesOf(row.taskId)))
+        val prefs = com.antivocale.app.data.PerAppPreferencesManager(context)
+            .prefsOrDefault(row.sourcePackageName)
+        val factory = com.antivocale.app.service.ResultNotificationFactory(context)
+        val notificationId = com.antivocale.app.service.ResultNotificationFactory.nextNotificationId()
+        val sig = com.antivocale.app.util.TranscriptSignature.effectiveSpec(
+            preferences, context.getString(com.antivocale.app.R.string.signature_default_text))
+        val spec = com.antivocale.app.service.ResultNotificationSpec(
+            transcriptionText = annotated,
+            signatureText = sig.text,
+            signaturePosition = sig.position,
+            taskId = row.taskId,
+            sourcePackage = row.sourcePackageName,
+            confidence = null,
+            detectedLanguage = row.detectedLanguage,
+            isPartial = row.isPartial,
+            failedChunkCount = row.failedChunkCount,
+            notificationId = notificationId,
+            savedFolderName = row.savedFolderName,
+            savedFileName = row.savedFileName,
+            saveFailureReason = row.saveFailureReason,
+        )
+        factory.postIfPermitted(notificationId, factory.build(
+            spec, prefs, com.antivocale.app.ui.ReadingMode.fromName(preferences.readingMode.first())))
+        return JSONObject()
+            .put("op", OP_NOTIFY_ROW)
+            .put("id", notificationId)
+            .put("taskId", row.taskId)
+            .toString()
+    }
+
+    /**
+     * TASK-1124 spike: post a minimal but production-shaped bubble
+     * notification. The three API requirements the docs name are all here:
+     * MessagingStyle with a Person, a published long-lived conversation
+     * shortcut the metadata references, and BubbleMetadata whose expanded
+     * activity is the manifest entry carrying resizeableActivity +
+     * allowEmbedded. desiredHeight is the maintainer pick: 62% of the
+     * screen's short edge in dp. autoExpandBubble is set although the
+     * system ignores it for background posts (the docs restrict it to
+     * user-action contexts): when the bubble IS honored expanded, it opens
+     * at the pick's height, which is what the maintainer chose to see.
+     */
+    private fun bubbleSpike(text: String?): String {
+        val context = requireContext(OP_BUBBLE_SPIKE)
+        val message = text?.takeIf { it.isNotBlank() }
+            ?: "Allora: partiamo sabato mattina verso le nove, passo io a prenderti."
+        val sender = "Marco"
+        val shortcutId = "spike-bubble-chat"
+
+        val person = androidx.core.app.Person.Builder()
+            .setName(sender)
+            .setImportant(true)
+            .build()
+
+        // The conversation shortcut must be published BEFORE the notification
+        // references it, or the metadata silently does not apply. Person +
+        // long-lived + setIsConversation are what make it a CONVERSATION
+        // shortcut on API 31+: without the conversation flag the ranking never
+        // creates a conversation channel (dumpsys notification showed
+        // mConversationId=null) and the bubble metadata stays inert: the record
+        // carries flag BUBBLE but no head ever materializes (phone + emulator,
+        // 2026-12-10).
+        val shortcut = androidx.core.content.pm.ShortcutInfoCompat.Builder(context, shortcutId)
+            .setShortLabel(sender)
+            .setLongLived(true)
+            .setPerson(person)
+            .setIsConversation()
+            .setIntent(android.content.Intent(android.content.Intent.ACTION_DEFAULT))
+            .build()
+        androidx.core.content.pm.ShortcutManagerCompat.pushDynamicShortcut(context, shortcut)
+
+        // The formula's one owner is BubbleConversations (the debug spike
+        // and the production factory must not drift).
+        val desiredHeightDp = com.antivocale.app.service.BubbleConversations
+            .bubbleDesiredHeightDp(context)
+
+        // FLAG_MUTABLE is not optional here: the system attaches bubble
+        // launch extras to this PendingIntent and rejects an immutable one
+        // with "Not posted. PendingIntents attached to bubbles must be
+        // mutable" (device evidence, RMX3853, 2026-12-10).
+        // The activity lives in the DEBUG source set (a release APK ships
+        // no spike), so it is addressed by class name, not a compile-time
+        // reference: release builds never run this op (no receiver there)
+        // and debug builds resolve the name through the merged manifest.
+        val bubbleIntent = android.app.PendingIntent.getActivity(
+            context, 0,
+            android.content.Intent().setClassName(context, "com.antivocale.app.ui.BubbleSpikeActivity"),
+            android.app.PendingIntent.FLAG_MUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val bubbleData = androidx.core.app.NotificationCompat.BubbleMetadata
+            .Builder(
+                bubbleIntent,
+                androidx.core.graphics.drawable.IconCompat.createWithAdaptiveBitmap(
+                    (android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888)).also { b ->
+                        android.graphics.Canvas(b).drawColor(android.graphics.Color.rgb(0x2F, 0x6F, 0x4F))
+                    }),
+            )
+            .setDesiredHeight(desiredHeightDp)
+            .setAutoExpandBubble(true)
+            .build()
+
+        val style = androidx.core.app.NotificationCompat.MessagingStyle(person)
+            .addMessage(message, System.currentTimeMillis(), person)
+
+        val id = com.antivocale.app.service.ResultNotificationFactory.nextNotificationId()
+        val notification = androidx.core.app.NotificationCompat.Builder(
+            context,
+            com.antivocale.app.util.AppNotificationChannel.TRANSCRIPTION_RESULT.id,
+        )
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(sender)
+            .setContentText(message)
+            .setStyle(style)
+            .setShortcutId(shortcutId)
+            .addPerson(person)
+            .setBubbleMetadata(bubbleData)
+            .setCategory(androidx.core.app.NotificationCompat.CATEGORY_MESSAGE)
+            .setAutoCancel(true)
+            .build()
+
+        val factory = com.antivocale.app.service.ResultNotificationFactory(context)
+        factory.postIfPermitted(id, notification)
+        return JSONObject().put("op", OP_BUBBLE_SPIKE)
+            .put("id", id)
+            .put("desiredHeightDp", desiredHeightDp)
+            .toString()
     }
 
     /**
@@ -1960,6 +2334,223 @@ internal class TestSpiOps(
             .put("dir", downloader.getModelPath(context, variantName) ?: JSONObject.NULL)
             .toString()
     }
+
+    /**
+     * The shared filename gate of the backup ops (TASK-1173): one path
+     * segment resolved inside the app's OWN filesDir, never a traversal
+     * (a "../x" or "sub/x" name would write or read outside the lane the
+     * op documents). Rejects before any file is touched; the error names
+     * the constraint so a script self-corrects.
+     */
+    private fun backupArchiveFile(op: String, value: String?): File {
+        val context = requireContext(op)
+        if (value.isNullOrBlank()) {
+            throw IllegalArgumentException(
+                "missing 'value' extra (the archive filename, one path segment)")
+        }
+        if (value == "." || value == ".." || value.contains('/') || value.contains('\\')) {
+            throw IllegalArgumentException(
+                "'$value' is not a single path segment (the op reads and writes " +
+                    "only inside the app's files dir)")
+        }
+        return File(context.filesDir, value)
+    }
+
+    /**
+     * TASK-1173: drives the Settings 'Backup and transfer' history archive
+     * EXPORT through the SAME production path SettingsViewModel.exportBackup
+     * runs (portable settings + BackupArchiveCodec.writeSettingsEntries +
+     * BackupHistoryCodec.writeHistoryEntry over the TranscriptTextStore
+     * parts seam), writing to a caller-selected file in the app's own
+     * filesDir instead of the SAF document picker (the picker is the one
+     * gesture this lane genuinely needs, which is what made it
+     * unscriptable; the TASK-1035 probe could only verify the read paths by
+     * equivalence). value = the archive filename (one path segment); the
+     * reply carries the absolute path so a `run-as cat` pulls the archive
+     * (filesDir is not adb-pullable directly). An EXISTING target name is
+     * refused (the op never truncates a file it did not write; remove it
+     * with run-as rm first), and a failed export deletes its partial file
+     * so the lane never holds a truncated archive a later import would
+     * trust. The reply also reports the counts the flow touches: the
+     * settings keys carried, the history rows written (counted at the
+     * page seam), and bytes on disk. The codec reports no spill counts of
+     * its own, so none are fabricated. outcome names the string resource
+     * the Settings flow reports (backup_export_done /
+     * backup_export_failed), resolved from R.string so the reply cannot
+     * drift from the real outcome, with the failure reason verbatim
+     * beside it. Runs SYNCHRONOUSLY inside the broadcast window, like
+     * bundle_export: a marathon-class history (the TASK-1122 repetition
+     * rows) can outrun the ~300s receiver window the asyncImportScope
+     * KDoc documents (the TASK-984 am_kill class), so keep an eye on
+     * large devices until the async lane lands. Null-under-fakes:
+     * requires the app context and the transcript text store, exactly
+     * like the bundle lane's ops.
+     */
+    private suspend fun backupExport(value: String?): String {
+        val op = OP_BACKUP_EXPORT
+        val out = backupArchiveFile(op, value)
+        val store = partsStore
+        // The lane never truncates a file it did not write: an existing
+        // target is refused so a script cannot clobber a files-dir file
+        // that happens to share the name (a re-export runs after a
+        // run-as rm; the docs row says so).
+        if (out.exists()) {
+            throw IllegalArgumentException(
+                "'${out.name}' already exists in the files dir; remove it first " +
+                    "(adb shell run-as com.antivocale.app.debug rm files/${out.name})")
+        }
+        // Use an invocation-owned sibling. Linking the completed inode fails
+        // atomically if another export has already published this name.
+        val tmp = File.createTempFile("backup-", ".tmp", out.parentFile)
+        var rows = 0
+        return try {
+            val values = preferences.exportPortableSettings()
+            java.io.FileOutputStream(tmp).use { fileOut ->
+                java.util.zip.ZipOutputStream(fileOut).use { zip ->
+                    com.antivocale.app.data.BackupArchiveCodec.writeSettingsEntries(
+                        zip, values, com.antivocale.app.BuildConfig.VERSION_NAME,
+                        System.currentTimeMillis())
+                    com.antivocale.app.data.BackupHistoryCodec.writeHistoryEntry(
+                        zip,
+                        pageFetcher = { before, limit ->
+                            store.pageExportRows(before, limit).also { rows += it.size }
+                        },
+                        fullTextOf = { row -> store.fullTextOf(row.taskId) },
+                        fullCuesOf = { row -> store.fullCuesOf(row.taskId) })
+                }
+            }
+            java.nio.file.Files.createLink(out.toPath(), tmp.toPath())
+            tmp.delete()
+            JSONObject()
+                .put("op", op)
+                .put("path", out.absolutePath)
+                .put("bytes", out.length())
+                .put("settingsKeys", values.size)
+                .put("rows", rows)
+                .put("outcome", outcomeName(op, com.antivocale.app.R.string.backup_export_done))
+                .toString()
+        } catch (e: CancellationException) {
+            tmp.delete()
+            throw e
+        } catch (e: Exception) {
+            // A failed export leaves no archive behind: a partial zip in
+            // the same lane backup_import reads from would half-apply or
+            // count its missing tail as malformed drops on a later import.
+            tmp.delete()
+            JSONObject()
+                .put("op", op)
+                .put("outcome", outcomeName(op, com.antivocale.app.R.string.backup_export_failed))
+                .put("error", e.message ?: e.javaClass.simpleName)
+                .toString()
+        }
+    }
+
+    /**
+     * TASK-1173: drives the Settings history archive IMPORT through the
+     * SAME production path SettingsViewModel.importBackup runs, with the
+     * SAME semantics: a settings pass first (an unreadable archive applies
+     * NOTHING), the settings applied in one portable-keys write, then the
+     * history streamed chunk-by-chunk with the run-scoped taskId dedup
+     * (duplicates drop and count, malformed lines drop and count, REPLACE
+     * on id keeps a re-import idempotent). value = the archive filename in
+     * the same filesDir backup_export writes. The reply reports the
+     * outcome as the string resource the Settings flow reports
+     * (backup_import_done / backup_import_failed /
+     * backup_import_history_failed, resolved from R.string) with the
+     * imported/dropped counts the flow counts; a history write failure
+     * after the settings applied reports its own outcome, and the retry
+     * stays idempotent exactly as the flow documents. Missing filename,
+     * a non-segment name, and a missing file answer the error envelope
+     * (the arms the Settings flow cannot reach). One deliberate
+     * divergence from the ViewModel, recorded by review: this op
+     * RETHROWS CancellationException where SettingsViewModel's
+     * catches currently fold it into Failed; aligning them rides
+     * the shared-core extraction (TASK-1174). Null-under-fakes story
+     * as backupExport.
+     */
+    private suspend fun backupImport(value: String?): String {
+        val op = OP_BACKUP_IMPORT
+        val file = backupArchiveFile(op, value)
+        val store = partsStore
+        if (!file.isFile) {
+            return JSONObject()
+                .put("op", op)
+                .put("error", "no archive at '${file.absolutePath}'")
+                .toString()
+        }
+        return try {
+            val settings = file.inputStream().use {
+                com.antivocale.app.data.BackupArchiveCodec.readSettings(it)
+            }
+            if (settings == null) {
+                return JSONObject()
+                    .put("op", op)
+                    .put("outcome", outcomeName(op, com.antivocale.app.R.string.backup_import_failed))
+                    .put(
+                        "error",
+                        "unreadable archive (not a zip, no manifest, or a newer format version)")
+                    .toString()
+            }
+            preferences.importPortableSettings(settings)
+            try {
+                var imported = 0
+                // The flow's run-scoped bijection guard (TASK-1131): the
+                // FIRST line per taskId of THIS import wins; the store's
+                // own importRows guard pins one batch. A blank taskId
+                // (legacy/foreign lines missing the key) never claims the
+                // namespace (importRows mints each its own), so only real
+                // ids dedup here. The flow's comment, carried over.
+                val seenTaskIds = HashSet<String>()
+                var duplicateDropped = 0
+                var malformedDropped = 0
+                file.inputStream().use { stream ->
+                    com.antivocale.app.data.BackupArchiveCodec.openHistoryReader(stream)?.let { reader ->
+                        malformedDropped = com.antivocale.app.data.BackupHistoryCodec
+                            .readHistoryEntryChunked(reader) { chunk ->
+                                val fresh = chunk.filter { it.taskId.isBlank() || seenTaskIds.add(it.taskId) }
+                                duplicateDropped += chunk.size - fresh.size
+                                imported += fresh.size
+                                store.importRows(fresh)
+                            }
+                    }
+                }
+                JSONObject()
+                    .put("op", op)
+                    .put("outcome", outcomeName(op, com.antivocale.app.R.string.backup_import_done))
+                    .put("settingsKeys", settings.size)
+                    .put("imported", imported)
+                    .put("duplicatesDropped", duplicateDropped)
+                    .put("malformedDropped", malformedDropped)
+                    .put("dropped", duplicateDropped + malformedDropped)
+                    .toString()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                JSONObject()
+                    .put("op", op)
+                    .put("outcome", outcomeName(op, com.antivocale.app.R.string.backup_import_history_failed))
+                    .put("error", e.message ?: e.javaClass.simpleName)
+                    .put("note", "settings applied; the retry is idempotent")
+                    .toString()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            JSONObject()
+                .put("op", op)
+                .put("outcome", outcomeName(op, com.antivocale.app.R.string.backup_import_failed))
+                .put("error", e.message ?: e.javaClass.simpleName)
+                .toString()
+        }
+    }
+
+    /**
+     * The backup ops' outcome values are the R.string ENTRY NAMES the
+     * Settings flow reports, resolved live so a renamed resource fails
+     * compilation here instead of drifting into a reply literal.
+     */
+    private fun outcomeName(op: String, res: Int): String =
+        requireContext(op).resources.getResourceEntryName(res)
 
     /**
      * TASK-625 trial tool: posts the production memory-failure error
@@ -2254,6 +2845,12 @@ internal class TestSpiOps(
         const val OP_BUNDLE_IMPORT = "bundle_import"
         /** TASK-931: read-side variant presence (see modelPresent). */
         const val OP_MODEL_PRESENT = "model_present"
+        /** TASK-1173: the SETTINGS history-archive export without the SAF
+         *  picker (see backupExport; distinct from the model-bundle lane). */
+        const val OP_BACKUP_EXPORT = "backup_export"
+        /** TASK-1173: the SETTINGS history-archive import from a filesDir
+         *  name (see backupImport; same lane distinction). */
+        const val OP_BACKUP_IMPORT = "backup_import"
         const val OP_VOICE_NOTE_STATE = "voice_note_state"
         /** TASK-911: value=<query> mode=literal|similar, the History search
          *  without UI (similar is the TranscriptFuzzySearch arm). */
@@ -2274,6 +2871,12 @@ internal class TestSpiOps(
         /** TASK-912: value=<text>, entry=<sourcePackage optional>; a result
          *  notification through the production factory. */
         const val OP_NOTIFY_TEXT = "notify_text"
+        /** TASK-1124: value=<text optional, defaults to a sample>; posts the
+         *  bubble spike notification (MessagingStyle + long-lived shortcut +
+         *  BubbleMetadata, expanded activity = BubbleSpikeActivity, desired
+         *  height 62% of the screen per the maintainer pick). The device
+         *  verdict (does ColorOS render the bubble?) lands in the task. */
+        const val OP_BUBBLE_SPIKE = "bubble_spike"
         /** TASK-1079: value=<row id>, entry=<token index or "mid">; the
          * History word-tap flow without the click, driving the real seek. */
         const val OP_WORD_TAP = "word_tap"
@@ -2281,6 +2884,20 @@ internal class TestSpiOps(
         const val OP_PLAYBACK_STATE = "playback_state"
         /** TASK-1079: pause+release the SPI playback controller. */
         const val OP_PLAYBACK_STOP = "playback_stop"
+        /** TASK-912: value=<row id>; the History play button's toggle on the
+         * SPI playback controller (start/pause/resume per call). */
+        const val OP_PLAYBACK_TOGGLE = "playback_toggle"
+        /** TASK-912: value=<row id>; re-post the row's result notification
+         * through the production factory (real-row notify_text). */
+        const val OP_NOTIFY_ROW = "notify_row"
+        /** TASK-912: value=<entry id or external:<id>>, entry=<variant
+         * optional>; the benchmark button's dispatch through the shared
+         * coordinator. Async: poll benchmark_state. */
+        const val OP_BENCHMARK = "benchmark"
+        /** TASK-912: the benchmark run state read (idle/running/complete/error). */
+        const val OP_BENCHMARK_STATE = "benchmark_state"
+        /** TASK-912: the benchmark Cancel button's own call. */
+        const val OP_BENCHMARK_CANCEL = "benchmark_cancel"
         const val OP_HELP = "help"
         const val OP_DECODE_PROBE = "decode_probe"
         /** TASK-1037 device investigation: the async long-file probe + its state op. */
@@ -2326,7 +2943,7 @@ internal class TestSpiOps(
          * both are intercepted receiver-side before handle() runs, so they
          * live in the receiver's own table.
          */
-        val OPS = listOf(OP_GET, OP_SET, OP_RECORDS, OP_RECORD_DELETE, OP_IDENTITY_CACHE, OP_IMPORT, OP_IMPORT_STATE, OP_IMPORT_CANCEL, OP_IMPORT_RETRY, OP_NOTIFY_MEMORY_ERROR, OP_CLIPBOARD, OP_NOTIFICATIONS, OP_RAM_TIER, OP_UNLOAD, OP_VOICE_NOTE_STATE, OP_MODEL_DOWNLOAD, OP_CLEAR_ORPHANED, OP_BUNDLE_EXPORT, OP_BUNDLE_IMPORT, OP_MODEL_PRESENT, OP_SEARCH, OP_LOG, OP_LOG_READ, OP_LOG_DELETE, OP_VOICE_NOTE_WATERMARK_RESET, OP_VOICE_NOTE_SIMULATE, OP_NOTIFY_TEXT, OP_DECODE_PROBE, OP_DECODE_PROBE2, OP_DECODE_PROBE2_STATE, OP_SESSION_STATE, OP_SESSION_RESUME, OP_SESSION_PAUSE, OP_SESSION_CANCEL, OP_TRANSCRIBE_FILE, OP_EMBED_FILE, OP_WORD_TAP, OP_PLAYBACK_STATE, OP_PLAYBACK_STOP, OP_HELP)
+        val OPS = listOf(OP_GET, OP_SET, OP_RECORDS, OP_RECORD_DELETE, OP_IDENTITY_CACHE, OP_IMPORT, OP_IMPORT_STATE, OP_IMPORT_CANCEL, OP_IMPORT_RETRY, OP_NOTIFY_MEMORY_ERROR, OP_CLIPBOARD, OP_NOTIFICATIONS, OP_RAM_TIER, OP_UNLOAD, OP_VOICE_NOTE_STATE, OP_MODEL_DOWNLOAD, OP_CLEAR_ORPHANED, OP_BUNDLE_EXPORT, OP_BUNDLE_IMPORT, OP_MODEL_PRESENT, OP_BACKUP_EXPORT, OP_BACKUP_IMPORT, OP_SEARCH, OP_LOG, OP_LOG_READ, OP_LOG_DELETE, OP_VOICE_NOTE_WATERMARK_RESET, OP_VOICE_NOTE_SIMULATE, OP_NOTIFY_TEXT, OP_NOTIFY_ROW, OP_BUBBLE_SPIKE, OP_DECODE_PROBE, OP_DECODE_PROBE2, OP_DECODE_PROBE2_STATE, OP_SESSION_STATE, OP_SESSION_RESUME, OP_SESSION_PAUSE, OP_SESSION_CANCEL, OP_TRANSCRIBE_FILE, OP_EMBED_FILE, OP_WORD_TAP, OP_PLAYBACK_TOGGLE, OP_PLAYBACK_STATE, OP_PLAYBACK_STOP, OP_BENCHMARK, OP_BENCHMARK_STATE, OP_BENCHMARK_CANCEL, OP_HELP)
         /** clipboard op cap: keeps the result string far under the binder limit (TASK-506 class). */
         const val CLIPBOARD_TEXT_CAP = 64 * 1024
 

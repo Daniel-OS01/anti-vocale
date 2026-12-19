@@ -1,5 +1,6 @@
 package com.antivocale.app.service
 
+import com.antivocale.app.util.onFailureRethrowingCancel
 import com.antivocale.app.data.local.LogDao
 import android.app.NotificationManager
 import android.content.Context
@@ -15,7 +16,9 @@ import com.antivocale.app.util.AppNotificationChannel
 import com.antivocale.app.util.ClipboardWriter
 import com.antivocale.app.util.SubtitleFormatter
 import com.antivocale.app.util.TranscriptSignature
+import com.antivocale.app.util.MarkdownExport
 import com.antivocale.app.util.TranscriptFileSaver
+import com.antivocale.app.util.ExportFileNamer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -124,7 +127,7 @@ class TranscriptionNotificationListener(
         coroutineScope.launch {
             val saveResult =
                 if (isShareRequest || !isPartial) {
-                    saveTranscriptToFileIfEnabled(resultText, sourcePackage, segments, failedChunkCount)
+                    saveTranscriptToFileIfEnabled(taskId, resultText, sourcePackage, segments, failedChunkCount)
                 } else {
                     TranscriptFileSaver.SaveResult.NotConfigured
                 }
@@ -223,6 +226,7 @@ class TranscriptionNotificationListener(
     /** @return the auto-save [TranscriptFileSaver.SaveResult] for the result
      *  notification (the InferenceService twin's contract). */
     private suspend fun saveTranscriptToFileIfEnabled(
+        taskId: String,
         text: String,
         sourcePackage: String?,
         segments: List<TimedSegment>,
@@ -232,6 +236,19 @@ class TranscriptionNotificationListener(
             // ONE resolution, same torn-read guard as the service twin.
             val sig = TranscriptSignature.effectiveSpec(
                 preferencesManager, appContext.getString(R.string.signature_default_text))
+            // GH #223 (TASK-1195): the naming gate twin; this twin has no
+            // in-memory request, so the row's filePath rides the lean
+            // single-column read. OFF (the default) keeps today's names.
+            val sourceFileName = if (preferencesManager.autoSaveSourceNames.first()) {
+                runCatching { ExportFileNamer.realSourceName(logDao.filePathByTaskId(taskId)) }
+                    .onFailureRethrowingCancel { Log.w(TAG, "Using default export filename", it) }.getOrNull()
+            } else null
+            // GH #211: the Markdown spec twin of the service save site; the
+            // summary column rides the log row the orchestrator wrote first.
+            val markdown = MarkdownExport.specFor(appContext, preferencesManager) {
+                runCatching { logDao.summaryByTaskId(taskId) }
+                    .onFailureRethrowingCancel { Log.w(TAG, "Exporting without summary", it) }.getOrNull()
+            }
             TranscriptFileSaver.saveAuto(
                 appContext,
                 preferencesManager.outputFolderUri.first(),
@@ -239,6 +256,8 @@ class TranscriptionNotificationListener(
                 text, segments, failedChunkCount, sourcePackage,
                 signature = sig.text,
                 signaturePosition = sig.position,
+                markdown = markdown,
+                sourceFileName = sourceFileName,
             )
         }
     }

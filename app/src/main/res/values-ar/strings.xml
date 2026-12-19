@@ -82,6 +82,10 @@
     <string name="speaker_skipped_native_labels">تم تخطي تسميات المتحدثين: النص المفرّغ يتضمن تسميات متحدثين بالفعل.</string>
     <string name="speaker_skipped_memory_budget">تم تخطي تسميات المتحدثين: هذا التسجيل طويل جداً لتحليله على هذا الجهاز.</string>
     <string name="speaker_skipped_resumed_stint">تم تخطي تسميات المتحدثين: الاستئناف لا يعيد بناء الخط الزمني الصوتي.</string>
+    <string name="refinement_skipped_load_failed">تم تخطي التنقيح: فشل تحميل النموذج المحدد؛ تم تسليم نص النموذج السريع.</string>
+    <string name="refinement_skipped_inference_failed">فشل التنقيح: لم ينتج النموذج المحدد نصا؛ تم تسليم نص النموذج السريع.</string>
+    <string name="refinement_skipped_loop">تم تخطي التنقيح: وقع النموذج المحدد في حلقة؛ تم تسليم نص النموذج السريع.</string>
+    <string name="refinement_skipped_collapse">تم تخطي التنقيح: انهار ناتج النموذج المحدد؛ تم تسليم نص النموذج السريع.</string>
     <string name="summary_partial_note">(تعذّر تلخيص بعض أجزاء النص)</string>
     <string name="copy_summary">نسخ الملخص</string>
     <string name="copy_original">نسخ الأصل</string>
@@ -106,6 +110,9 @@
     <string name="tour_title_models">احصل على نموذج</string>
     <string name="tour_body_welcome">تتم عملية النسخ بالكامل على هذا الهاتف، ولا يخرج الصوت منه أبدًا. ثلاث نصائح سريعة قبل أن تبدأ.</string>
     <string name="tour_title_welcome">مرحبًا بك في Anti-Vocale</string>
+    <string name="tour_title_reading_mode">كيف تُفتح النتائج؟</string>
+    <string name="tour_body_reading_mode">عند اكتمال النص، يمكن أن يفتح النقر على الإشعار النص في لوحة تغطي نصف الشاشة فوق التطبيق الذي كنت تستخدمه، أو في فقاعة عائمة، أو في قائمة التطبيق كما كان من قبل. اختر ما تفضله؛ يمكنك تغييره في أي وقت من الإعدادات.</string>
+    <string name="tour_bubble_caveat">على بعض الهواتف (ColorOS) تُفتح الفقاعة موسّعة مرة واحدة ولا تترك رأساً عائماً بعد ذلك.</string>
     <string name="voice_message_duration">رسالة صوتية</string>
     <string name="source_was_video">المصدر: ملف فيديو</string>
     <string name="processed_in">تمت المعالجة خلال %1$s</string>
@@ -138,6 +145,8 @@
     <string name="parakeet_stock_description">~%1$dMB • %2$d لغة • الخيار الافتراضي: أسرع خيار متعدد اللغات</string>
     <string name="whisper_title">Whisper</string>
     <string name="whisper_description">التعرف على الكلام متعدد اللغات</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • ASR متعدد اللغات • أفضل جودة على الجهاز</string>
     <string name="whisper_small_title">Whisper Small</string>
     <string name="whisper_small_description">~%1$dMB • دقة أقل، خاصة مع الصوت المشوش • كشف تلقائي غير موثوق به للغة (يلجأ افتراضيًا إلى لغة التطبيق) • للأجهزة ضعيفة المواصفات فقط</string>
     <string name="whisper_turbo_title">Whisper Turbo</string>
@@ -349,6 +358,20 @@
     <string name="add_in_settings">أضفه في الإعدادات</string>
     <string name="recommended">موصى به</string>
     <string name="best_italian_badge">الأفضل للإيطالية</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">الدقة</string>
+    <string name="metric_speed_label">السرعة</string>
+    <string name="metric_awards_provenance">تصنيفات الجوائز تأتي من مقارنة النماذج المقاسة في التطبيق.</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">منخفضة جدًا</string>
+    <string name="metric_speed_level_2">منخفضة</string>
+    <string name="metric_speed_level_3">متوسطة</string>
+    <string name="metric_speed_level_4">عالية</string>
+    <string name="metric_speed_level_5">عالية جدًا</string>
+    <string name="metric_award_accuracy">الأكثر دقة</string>
+    <string name="metric_award_speed">الأسرع</string>
+    <string name="metric_award_compactness">الأكثر اكتنازًا</string>
+    <string name="metric_award_languages">أكثر اللغات</string>
     <string name="downloading">جارٍ التنزيل…</string>
     <string name="connecting_to_huggingface">جارٍ الاتصال بـ HuggingFace…</string>
     <string name="cancel_download">إلغاء التنزيل</string>
@@ -458,6 +481,11 @@
     <string name="save">حفظ</string>
     <string name="auto_copy_title">النسخ التلقائي</string>
     <string name="auto_copy_description">نسخ النص المكتمل إلى الحافظة. ويظل النسخ اليدوي من الإشعار متاحًا.</string>
+    <string name="reading_mode_title">فتح النتائج من الإشعارات</string>
+    <string name="reading_mode_description">اللوحة تعرض النص في نافذة تغطي نصف الشاشة فوق التطبيق الذي كنت تستخدمه. الفقاعة تعرض النص في فقاعة دردشة تطفو فوق المحادثة. التطبيق يفتح قائمة النصوص كما كان من قبل. على بعض الهواتف (ColorOS) تُفتح الفقاعة موسّعة مرة واحدة ولا تترك رأساً عائماً بعد ذلك.</string>
+    <string name="reading_mode_option_sheet">لوحة فوق التطبيق الحالي</string>
+    <string name="reading_mode_option_notification">فتح التطبيق</string>
+    <string name="reading_mode_option_bubble">فقاعة عائمة</string>
     <string name="output_folder_title">الحفظ التلقائي في مجلد</string>
     <string name="output_folder_description">تُحفظ كل عملية نسخ في ملف .txt منفصل في المجلد الذي تختاره (مثل Drive أو Syncthing).</string>
     <string name="output_folder_choose">اختيار مجلد</string>
@@ -498,9 +526,11 @@
     <string name="summary_preset_summary">ملخص</string>
     <string name="summary_preset_action_items">بنود المهام</string>
     <string name="summary_preset_meeting_minutes">محضر الاجتماع</string>
+    <string name="summary_preset_clean_text">نص منقّح</string>
     <string name="summary_preset_custom">مخصص</string>
     <string name="summary_preset_action_items_prompt">اسرد بنود المهام من هذا التفريغ في قائمة قصيرة، بند واحد في كل سطر، بلغة التفريغ. اذكر المسؤولين والمواعيد النهائية عند ذكرها. أخرج القائمة فقط.</string>
     <string name="summary_preset_meeting_minutes_prompt">اكتب محضر اجتماع من هذا التفريغ: المواضيع المطروحة والقرارات المتخذة وبنود المهام مع مسؤوليها، بلغة التفريغ. حافظ على الأسماء والأرقام. أخرج المحضر فقط.</string>
+    <string name="summary_preset_clean_text_prompt">أعد النص المنقّح للقراءة: احذف الترددات وحشو الكلام الذي لا يضيف شيئا (إم، يعني، أقصد كحشو خالص) ووصّل الجمل بسلاسة، واحتفظ بمرخّمات الجزم والآراء (ربما، قد يكون، أعتقد) وبكل ما قاله المتحدث، وطبّق تصحيحات المتحدث لنفسه مع الاحتفاظ بالقيمة المصححة فقط. لا تضف أو تحذف أو تترجم محتوى؛ ابق بلغة النص. أعد النص المنقّح فقط.</string>
 
     <string name="punctuation_default_prompt">أضف علامات الترقيم والأحرف الكبيرة إلى هذا النص المنسوخ. احتفظ بكل كلمة كما كُتبت تمامًا؛ ولا تصلح أو تترجم أو تضيف أو تحذف أي شيء. أخرِج النص المصحّح فقط.</string>
     <string name="punctuation_default_prompt_conservative">أضف علامات الترقيم والأحرف الكبيرة وفواصل الفقرات إلى هذا النص المنسوخ. لا تترجم ولا تلخّص، ولا تضف أو تحذف أو تعيد ترتيب أو تصحّح أي كلمة: يجب أن يبقى تسلسل الكلمات كما كُتب تمامًا. أخرِج النص المنسّق فقط.</string>
@@ -528,6 +558,7 @@
     <string name="share_format_no_cues">لا توجد طوابع زمنية محفوظة لهذا العنصر؛ ستستخدم الخيارات الزمنية نصًا عاديًا عند المشاركة.</string>
     <string name="share_format_txt_file_audio_name">ملف نصي باسم الملف الصوتي (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">ملف نصي باسم الملف الصوتي مع التاريخ (%1$s)</string>
+    <string name="share_format_txt_timed_file_audio_name">ملف نصي بطوابع زمنية باسم الصوت (%1$s)</string>
     <string name="share_format_original_audio">الصوت الأصلي</string>
     <string name="share_audio">مشاركة الصوت</string>
     <string name="saved_to_folder_nameless">تم الحفظ في %1$s</string>
@@ -779,6 +810,7 @@
     <string name="interrupted_runs_title">عمليات النسخ المقاطعة</string>
     <string name="interrupted_run_notifications_title">إشعارات العمليات المقاطعة</string>
     <string name="interrupted_run_notifications_description">إظهار إشعار في بدء التشغيل التالي عند إغلاق العمليات التي تمت مقاطعتها بسبب إعادة تشغيل التطبيق.</string>
+    <string name="notifications_permission_grant_hint">الإشعارات معطّلة. انقر لفتح إعدادات التطبيق وتمكينها؛ تصل النسخ المكتملة كإشعارات.</string>
     <string name="action_dismiss">تجاهل</string>
     <string name="model_info_title">معلومات النموذج</string>
     <string name="model_info_section_languages">اللغات المدعومة</string>
@@ -817,6 +849,8 @@
     <string name="model_info_best_for_nemotron">نسخ متدفق للصوت الطويل</string>
     <string name="model_info_notes_nemotron">محوّل تدفق بزمن استجابة منخفض. اكتشاف تلقائي متعدد اللغات مع خيار تحديد لغة لكل بث.</string>
     <string name="model_info_best_for_gemma">نموذج لغوي كبير متعدد الوسائط لمهام النصوص والصوت</string>
+    <string name="model_info_best_for_cohere_transcribe">أفضل جودة مقاسة على الجهاز لهذه اللغة (~%1$d MB)</string>
+    <string name="model_info_notes_cohere">يفك الترميز بلغته فقط؛ يعالج المشغل المدمج المقطع كاملا بنوافذ من 30 ثانية؛ إعداد الخيوط في التطبيق لا ينطبق هنا</string>
     <string name="model_info_notes_gemma">غير محسَّن لتعرّف الكلام البحت؛ استخدمه للميزات المتقدمة مثل فهم الصوت مقترنًا بتوليد النصوص.</string>
     <string name="model_info_benchmark_wer">معدل خطأ الكلمات (الإيطالية): %.1f%%</string>
     <string name="benchmark_busy">يجري نسخ على %1$s؛ شغّل قياس الأداء مجددًا عندما يخلو هذا النموذج</string>
@@ -833,6 +867,7 @@
     <string name="share_target_gemma">Anti-Vocale (Gemma)</string>
     <string name="share_target_nemotron">Anti-Vocale (Nemotron)</string>
     <string name="share_target_gigaam">Anti-Vocale (GigaAM)</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_external">Anti-Vocale (خارجي)</string>
     <string name="share_shortcut_transcribe_with">نسخ باستخدام %1$s</string>
     <string name="external_none_imported">لم يتم استيراد أي نماذج خارجية</string>
@@ -854,6 +889,14 @@
     <string name="external_importing_file">جارٍ استيراد %1$s (%2$d من %3$d)…</string>
     <string name="external_import_cancelled">تم إلغاء التنزيل</string>
     <string name="external_import_failed">فشل الاستيراد: %1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="zero">لا توجد مجلدات نماذج sherpa-onnx في هذا المستودع.</item>
+        <item quantity="one">يحتوي هذا المستودع على مجلد نماذج sherpa-onnx واحد. افتح على Hugging Face مجلد اللغة التي تريدها، وانسخ عنوانه والصقه هنا.</item>
+        <item quantity="two">يحتوي هذا المستودع على مجلدي نماذج sherpa-onnx. افتح على Hugging Face مجلد اللغة التي تريدها، وانسخ عنوانه والصقه هنا.</item>
+        <item quantity="few">يحتوي هذا المستودع على %1$d مجلدات نماذج sherpa-onnx. افتح على Hugging Face مجلد اللغة التي تريدها، وانسخ عنوانه والصقه هنا.</item>
+        <item quantity="many">يحتوي هذا المستودع على %1$d مجلدًا من نماذج sherpa-onnx. افتح على Hugging Face مجلد اللغة التي تريدها، وانسخ عنوانه والصقه هنا.</item>
+        <item quantity="other">يحتوي هذا المستودع على %1$d مجلد نماذج sherpa-onnx. افتح على Hugging Face مجلد اللغة التي تريدها، وانسخ عنوانه والصقه هنا.</item>
+    </plurals>
     <string name="external_imported">تم استيراد %1$s</string>
     <!-- TASK-924: the builtin-restore arm of the offline bundle transfer -->
     <string name="bundle_restored_builtin">تم استعادة %1$s</string>
@@ -982,11 +1025,20 @@
     <string name="subtitle_timeout_description">مدة انتظار إشعار الاختيار الخاص بفيديو يحتوي على نصوص ترجمة قبل بدء النسخ تلقائيًا.</string>
     <string name="transcript_export_format_title">تنسيق ملف الحفظ التلقائي</string>
     <string name="transcript_export_format_description">تنسيق الملفات المحفوظة في مجلد الحفظ التلقائي. لا تُكتب التنسيقات ذات الطوابع الزمنية إلا عندما ينتج عن النسخ بيانات توقيت.</string>
+    <string name="auto_save_source_names_title">تسمية الملفات باسم الصوت الأصلي</string>
+    <string name="auto_save_source_names_description">تحصل الملفات المحفوظة تلقائيًا على اسم ملف الصوت الأصلي (Voice-Note.opus يصبح Voice-Note.txt، Voice-Note_timed.txt، Voice-Note.srt). الإيقاف يحافظ على الاسم الحالي مع التاريخ والكلمات الأولى.</string>
     <string name="transcript_export_format_txt">نص عادي</string>
     <string name="transcript_export_format_txt_timed">نص بطوابع زمنية (تجريبي)</string>
     <string name="transcript_export_format_srt">نصوص ترجمة SRT (تجريبي)</string>
     <string name="transcript_export_format_srt_word">نصوص ترجمة SRT بتوقيت الكلمات (تجريبي)</string>
     <string name="transcript_export_format_vtt">نصوص ترجمة WebVTT (تجريبي)</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">محتوى ملف Markdown</string>
+    <string name="markdown_export_content_transcript">النسخ فقط</string>
+    <string name="markdown_export_content_summary">ملخص الذكاء الاصطناعي فقط</string>
+    <string name="markdown_export_content_both">النسخ وملخص الذكاء الاصطناعي</string>
+    <string name="markdown_heading_transcript">النسخ</string>
+    <string name="markdown_heading_summary">ملخص الذكاء الاصطناعي</string>
     <string name="partial_transcript_label">نص جزئي</string>
     <string name="decoded_of_total">تم فك ترميز %1$s من %2$s</string>
     <string name="decoded_so_far">تم فك ترميز %1$s</string>
@@ -1318,6 +1370,11 @@
     <string name="voice_note_watched_folder_card_desc">لقراءة الرسائل، امنح مرة واحدة الوصول إلى المجلد الذي يحفظ فيه التطبيق الآخر رسائله (أي مجلد في مساحة تخزين هذا الجهاز):</string>
     <string name="voice_note_watched_folder_sheet_step2">افتح المجلد الذي يحفظ فيه التطبيق الآخر الرسائل الصوتية (مثل Music › Signal):</string>
     <string name="voice_note_watched_folder_sheet_step3">مع تحديد ذلك المجلد (دون فتحه)، انقر استخدام هذا المجلد ثم السماح.</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">الرسائل الصوتية المستلمة فقط</string>
+    <string name="voice_note_incoming_only_description">لقراءة النصوص على الساعة: يتخطى الرسائل الصوتية التي تسجلها وترسلها بنفسك، فلا تُكتب نصيًا إلا الرسائل المستلمة من الآخرين. يتم التعرف على الرسالة المستلمة من خلال إشعارها، لذا قد تفوت رسالة تصل مع إيقاف التنزيل التلقائي للوسائط، أو أثناء فتح محادثتها على الشاشة، أو من محادثة مكتمتة، فتُتخطى؛ يعمل هذا الخيار على أفضل وجه مع تفعيل التنزيل التلقائي للوسائط في واتساب. تُقرأ الرسالة المتخطاة فقط لقياس مدتها ثم يتم حذفها. يتطلب التعرف على المرسل والوصول إلى الإشعارات.</string>
+    <string name="voice_note_incoming_only_disabled_hint">لاستخدام هذا، فعّل التعرف على مرسلي الرسائل الصوتية (أدناه) وامنح الوصول إلى الإشعارات.</string>
+    <string name="voice_note_incoming_only_skipped_count">الرسائل الصوتية المرسلة التي تم تخطيها: %1$d</string>
     <string name="bundle_restore_download_active">لا يزال تنزيل هذا النموذج قيد التقدم. انتظر انتهاءه أو ألغِه ثم استورد الحزمة مرة أخرى.</string>
     <string name="model_download_restore_active">تتم استعادة هذا النموذج الآن. انتظر انتهاءها ثم نزّله مرة أخرى.</string>
 

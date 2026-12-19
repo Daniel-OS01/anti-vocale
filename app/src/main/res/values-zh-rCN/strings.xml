@@ -80,6 +80,10 @@
     <string name="speaker_skipped_native_labels">已跳过说话人标签:转写文本已带有说话人标签。</string>
     <string name="speaker_skipped_memory_budget">已跳过说话人标签:此录音太长,无法在此设备上分析。</string>
     <string name="speaker_skipped_resumed_stint">已跳过说话人标签:续跑不会重建语音时间线。</string>
+    <string name="refinement_skipped_load_failed">已跳过精修：所选模型加载失败；已交付快速模型的文本。</string>
+    <string name="refinement_skipped_inference_failed">精修失败：所选模型未产出文本；已交付快速模型的文本。</string>
+    <string name="refinement_skipped_loop">已跳过精修：所选模型陷入循环；已交付快速模型的文本。</string>
+    <string name="refinement_skipped_collapse">已跳过精修：所选模型输出崩塌；已交付快速模型的文本。</string>
     <string name="summary_partial_note">（转写文本的某些部分无法被摘要）</string>
     <string name="copy_summary">复制摘要</string>
     <string name="copy_original">复制原文</string>
@@ -103,6 +107,9 @@
     <string name="tour_title_models">获取模型</string>
     <string name="tour_body_welcome">转写完全在这部手机上运行；您的音频不会离开手机。三个快速要点，马上开始。</string>
     <string name="tour_title_welcome">欢迎使用 Anti-Vocale</string>
+    <string name="tour_title_reading_mode">转写结果要如何打开？</string>
+    <string name="tour_body_reading_mode">转写完成后，点按通知可以在你正在使用的应用上方以半屏浮层打开文字，也可以用悬浮气泡，或者像以前一样在应用的列表中打开。选择你偏好的方式；之后随时可以在设置中更改。</string>
+    <string name="tour_bubble_caveat">部分手机（ColorOS）上气泡只会以展开状态打开一次，之后不会留下悬浮气泡。</string>
     <string name="voice_message_duration">语音消息</string>
     <string name="source_was_video">来源：视频文件</string>
     <string name="processed_in">处理用时 %1$s</string>
@@ -133,6 +140,8 @@
     <string name="parakeet_stock_description">约%1$dMB • %2$d 种语言 • 默认：最快的多语言</string>
     <string name="whisper_title">Whisper</string>
     <string name="whisper_description">多语言语音识别</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • 多语言 ASR • 设备上最佳质量</string>
     <string name="whisper_small_title">Whisper Small</string>
     <string name="whisper_small_description">约%1$dMB • 准确度较低（嘈杂音频尤甚） • 语言自动检测不可靠（默认为应用语言）</string>
     <string name="whisper_turbo_title">Whisper Turbo</string>
@@ -319,6 +328,20 @@
     <string name="add_in_settings">在设置中添加</string>
     <string name="recommended">推荐</string>
     <string name="best_italian_badge">意大利语最佳</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">准确度</string>
+    <string name="metric_speed_label">速度</string>
+    <string name="metric_awards_provenance">奖项排名来自应用内实测的模型对比。</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">很低</string>
+    <string name="metric_speed_level_2">低</string>
+    <string name="metric_speed_level_3">中等</string>
+    <string name="metric_speed_level_4">高</string>
+    <string name="metric_speed_level_5">很高</string>
+    <string name="metric_award_accuracy">最准确</string>
+    <string name="metric_award_speed">最快</string>
+    <string name="metric_award_compactness">最紧凑</string>
+    <string name="metric_award_languages">语言最多</string>
     <string name="downloading">正在下载…</string>
     <string name="connecting_to_huggingface">正在连接 HuggingFace…</string>
     <string name="cancel_download">取消下载</string>
@@ -424,6 +447,11 @@
     <string name="save">保存</string>
     <string name="auto_copy_title">自动复制</string>
     <string name="auto_copy_description">把完成的文本复制到剪贴板。仍可从通知手动复制。</string>
+    <string name="reading_mode_title">从通知打开结果</string>
+    <string name="reading_mode_description">浮层会在你正在使用的应用上方以半屏形式显示转写内容。气泡会在会话上方以聊天气泡形式显示转写内容。应用则会像以前一样打开转写列表。部分手机（ColorOS）上气泡只会以展开状态打开一次，之后不会留下悬浮气泡。</string>
+    <string name="reading_mode_option_sheet">在当前应用上方显示浮层</string>
+    <string name="reading_mode_option_notification">打开应用</string>
+    <string name="reading_mode_option_bubble">在当前应用上方显示气泡</string>
     <string name="output_folder_title">自动保存到文件夹</string>
     <string name="output_folder_description">每条转写都保存为您所选文件夹中的独立 .txt 文件（例如“下载”）。</string>
     <string name="output_folder_choose">选择文件夹</string>
@@ -709,6 +737,7 @@
     <string name="interrupted_runs_title">被中断的转写</string>
     <string name="interrupted_run_notifications_title">被中断任务通知</string>
     <string name="interrupted_run_notifications_description">因应用重启被中断的任务在下次启动时关闭时显示通知。</string>
+    <string name="notifications_permission_grant_hint">通知已关闭。点按可打开应用设置并启用；完成的转写会以通知形式送达。</string>
     <string name="action_dismiss">关闭</string>
     <string name="model_info_title">模型信息</string>
     <string name="model_info_section_languages">支持的语言</string>
@@ -758,6 +787,7 @@
     <string name="share_target_gemma">Anti-Vocale（Gemma）</string>
     <string name="share_target_nemotron">Anti-Vocale（Nemotron）</string>
     <string name="share_target_gigaam">Anti-Vocale（GigaAM）</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_external">Anti-Vocale（外部）</string>
     <string name="share_shortcut_transcribe_with">用 %1$s 转写</string>
     <string name="external_none_imported">尚未导入外部模型</string>
@@ -769,6 +799,10 @@
     <string name="external_importing">正在导入模型…</string>
     <string name="external_importing_file">正在导入 %1$s（%2$d/%3$d）…</string>
     <string name="external_import_failed">导入失败：%1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="one">此仓库包含 %1$d 个 sherpa-onnx 模型文件夹。请在 Hugging Face 上打开所需语言的文件夹，复制其地址并粘贴到此处。</item>
+        <item quantity="other">此仓库包含 %1$d 个 sherpa-onnx 模型文件夹。请在 Hugging Face 上打开所需语言的文件夹，复制其地址并粘贴到此处。</item>
+    </plurals>
     <string name="external_imported">已导入 %1$s</string>
     <string name="external_delete_confirm">删除外部模型 %1$s？</string>
     <string name="external_deleted">%1$s 已删除</string>
@@ -859,10 +893,19 @@
     <string name="subtitle_timeout_description">带字幕视频的选择通知在自动转写音频前等待的时长。</string>
     <string name="transcript_export_format_title">自动保存文件格式</string>
     <string name="transcript_export_format_description">保存到自动保存文件夹的文件格式。带时间戳的格式每行写入时间。</string>
+    <string name="auto_save_source_names_title">以源音频命名文件</string>
+    <string name="auto_save_source_names_description">自动保存的文件沿用源音频文件的名称（Voice-Note.opus 变为 Voice-Note.txt、Voice-Note_timed.txt、Voice-Note.srt）。关闭时保留当前名称（含日期和开头文字）。</string>
     <string name="transcript_export_format_txt">纯文本</string>
     <string name="transcript_export_format_txt_timed">带时间戳的文本（实验性）</string>
     <string name="transcript_export_format_srt">SRT 字幕（实验性）</string>
     <string name="transcript_export_format_vtt">WebVTT 字幕（实验性）</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">Markdown 文件内容</string>
+    <string name="markdown_export_content_transcript">仅转写</string>
+    <string name="markdown_export_content_summary">仅 AI 摘要</string>
+    <string name="markdown_export_content_both">转写和 AI 摘要</string>
+    <string name="markdown_heading_transcript">转写</string>
+    <string name="markdown_heading_summary">AI 摘要</string>
     <string name="partial_transcript_label">部分转写</string>
     <string name="decoded_of_total">已解码 %1$s / %2$s</string>
     <string name="decoded_so_far">已解码 %1$s</string>
@@ -1067,6 +1110,8 @@
     <string name="whistle_description">约%1$dMB • 非常快 • %2$d 种语言，自动检测</string>
     <string name="benchmark_unsupported_engine">此引擎不支持基准测试</string>
     <string name="model_info_best_for_whistle">最快的本地启动：%1$d MB，%2$d 种语言，即时出字</string>
+    <string name="model_info_best_for_cohere_transcribe">此语言在设备上测得的最佳质量（约%1$d MB）</string>
+    <string name="model_info_notes_cohere">仅以自身语言解码；内置运行器以30秒窗口处理整段音频；应用的线程设置不适用</string>
     <string name="model_info_notes_whistle">意大利语上 Whistle 的单词准确度落后于 Parakeet；音乐可能被转写为文本（引擎将音调视为单词）</string>
     <string name="device_tier_line">设备内存：%1$d GB，%2$s</string>
     <string name="device_tier_constrained">入门级</string>
@@ -1098,12 +1143,15 @@
     <string name="summary_preset_summary">摘要</string>
     <string name="summary_preset_action_items">行动项</string>
     <string name="summary_preset_meeting_minutes">会议纪要</string>
+    <string name="summary_preset_clean_text">净化文本</string>
     <string name="summary_preset_custom">自定义</string>
     <string name="summary_preset_action_items_prompt">将此转写中的行动项列为简短的项目列表，每行一项</string>
     <string name="summary_preset_meeting_minutes_prompt">根据此转写编写会议纪要：讨论的话题、做出的决定、与会者的后续事项</string>
+    <string name="summary_preset_clean_text_prompt">返回经过清理、适合阅读的转写文本：删去不增加信息的犹豫和口头语（嗯、就是说之类纯填充词）并流畅衔接句子，保留缓和词和观点（可能、也许、我觉得）以及说话人的每一条陈述，应用说话人的自我纠正并只保留修正后的值。不要增加、删减或翻译内容；保持转写的原语言。只输出清理后的文本。</string>
     <string name="share_format_srt_word">词级时间轴字幕（.srt）</string>
     <string name="share_format_txt_file_audio_name">以音频命名的文本文件（%1$s）</string>
     <string name="share_format_txt_file_audio_name_date">以音频和日期命名的文本文件（%1$s）</string>
+    <string name="share_format_txt_timed_file_audio_name">以源音频命名的带时间戳文本文件（%1$s）</string>
     <string name="share_format_original_audio">原始录音</string>
     <string name="share_audio">分享录音</string>
     <string name="app_icon_scope_note">此变体仅应用于启动器图标；通知和分享面板保持原样</string>
@@ -1133,6 +1181,11 @@
     <string name="voice_note_watched_folder_card_desc">要读取留言，请授予一次其他应用保存留言的文件夹的访问权限</string>
     <string name="voice_note_watched_folder_sheet_step2">打开其他应用保存语音留言的文件夹（例如 Music › Signal）</string>
     <string name="voice_note_watched_folder_sheet_step3">选中该文件夹（不要打开）后，点按使用此文件夹，然后点按允许。</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">仅转写收到的语音消息</string>
+    <string name="voice_note_incoming_only_description">便于在手表上阅读转写文字：会跳过您自己录制并发出的语音消息，只转写从其他人那里收到的消息。收到的消息依靠其通知来识别，因此在媒体自动下载关闭、其聊天正打开在屏幕上或来自静音聊天时，消息可能被漏掉并跳过；在 WhatsApp 开启媒体自动下载时效果最好。被跳过的消息只会为测量时长而读取，随后即被舍弃。需要发件人识别和通知访问权限。</string>
+    <string name="voice_note_incoming_only_disabled_hint">要使用此功能，请开启下方的语音消息发件人识别并授予通知访问权限。</string>
+    <string name="voice_note_incoming_only_skipped_count">已跳过的发出语音消息数：%1$d</string>
     <string name="word_tap_seek_title">点按单词跳转</string>
     <string name="word_tap_seek_description">在展开的转写中，点按单词会将音频播放移至该单词。关闭后点按仅用于选择</string>
     <string name="external_bundles_pick_title">发现多个捆绑包</string>

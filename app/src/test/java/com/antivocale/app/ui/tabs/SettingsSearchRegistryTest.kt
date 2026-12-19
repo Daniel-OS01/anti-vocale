@@ -168,7 +168,8 @@ class SettingsSearchRegistryTest {
                 SettingsSearchId.SUMMARIZE, SettingsSearchId.SUMMARY_PROMPT,
                 SettingsSearchId.DEFAULT_PROMPT),
             SettingsSearchGroup.OUTPUT to listOf(
-                SettingsSearchId.AUTO_COPY, SettingsSearchId.EXPORT_SETTINGS, SettingsSearchId.SIGNATURE),
+                SettingsSearchId.AUTO_COPY, SettingsSearchId.READING_MODE,
+                SettingsSearchId.EXPORT_SETTINGS, SettingsSearchId.SIGNATURE),
             SettingsSearchGroup.LOOK_AND_FEEL to listOf(
                 SettingsSearchId.THEME, SettingsSearchId.APP_ICON, SettingsSearchId.APP_LANGUAGE),
             SettingsSearchGroup.HISTORY to listOf(
@@ -240,6 +241,7 @@ class SettingsSearchRegistryTest {
                 SettingsSearchId.KEYWORD_BIASING,
                 SettingsSearchId.DIARIZATION_HUB,
                 SettingsSearchId.AUTO_COPY,
+                SettingsSearchId.READING_MODE,
                 SettingsSearchId.EXPORT_SETTINGS,
                 SettingsSearchId.SIGNATURE,
                 SettingsSearchId.INTERRUPTED_RUN_NOTIFICATIONS,
@@ -248,12 +250,14 @@ class SettingsSearchRegistryTest {
             visibleIds(SettingsSearchSection.TRANSCRIPTION, state()),
         )
         // TASK-993: the preset names joined the summary-prompt card's
-        // vocabulary (an "action items" query must land on the picker).
+        // vocabulary (an "action items" query must land on the picker);
+        // TASK-1165: clean_text joins the set.
         assertEquals(
             listOf(
                 R.string.summary_prompt_title, R.string.summary_prompt_description,
                 R.string.summary_preset_summary, R.string.summary_preset_action_items,
-                R.string.summary_preset_meeting_minutes, R.string.summary_preset_custom),
+                R.string.summary_preset_meeting_minutes, R.string.summary_preset_clean_text,
+                R.string.summary_preset_custom),
             res(SettingsSearchId.SUMMARY_PROMPT, state(gemmaConfigured = true, summarizeOn = true)),
         )
     }
@@ -274,6 +278,7 @@ class SettingsSearchRegistryTest {
                 SettingsSearchId.KEYWORD_BIASING,
                 SettingsSearchId.DIARIZATION_HUB,
                 SettingsSearchId.AUTO_COPY,
+                SettingsSearchId.READING_MODE,
                 SettingsSearchId.EXPORT_SETTINGS,
                 SettingsSearchId.SIGNATURE,
                 SettingsSearchId.INTERRUPTED_RUN_NOTIFICATIONS,
@@ -306,6 +311,7 @@ class SettingsSearchRegistryTest {
                 SettingsSearchId.KEYWORD_BIASING,
                 SettingsSearchId.DIARIZATION_HUB,
                 SettingsSearchId.AUTO_COPY,
+                SettingsSearchId.READING_MODE,
                 SettingsSearchId.EXPORT_SETTINGS,
                 SettingsSearchId.SIGNATURE,
                 SettingsSearchId.INTERRUPTED_RUN_NOTIFICATIONS,
@@ -521,6 +527,10 @@ class SettingsSearchRegistryTest {
         assertTrue(vocab.contains(R.string.voice_note_model_title))
         assertTrue(vocab.contains(R.string.voice_note_model_default))
         assertTrue(vocab.contains(R.string.voice_note_model_single_pass_hint))
+        // TASK-1187: the received-only toggle's vocabulary rides the hub
+        // too (it lives inside the detection sections).
+        assertTrue(vocab.contains(R.string.voice_note_incoming_only_title))
+        assertTrue(vocab.contains(R.string.voice_note_incoming_only_description))
     }
 
     @Test

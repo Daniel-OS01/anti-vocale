@@ -95,6 +95,9 @@
     <string name="tour_title_models">Baixe um modelo</string>
     <string name="tour_body_welcome">A transcrição acontece inteiramente neste telefone; seu áudio nunca sai dele. Três dicas rápidas antes de começar.</string>
     <string name="tour_title_welcome">Boas-vindas ao Anti-Vocale</string>
+    <string name="tour_title_reading_mode">Como os resultados devem abrir?</string>
+    <string name="tour_body_reading_mode">Quando uma transcrição termina, tocar a notificação pode abrir o texto em um painel de meia tela sobre o app que você estava usando, em um balão flutuante, ou na lista do app, como antes. Escolha o que preferir; você pode mudar isso a qualquer momento nas configurações.</string>
+    <string name="tour_bubble_caveat">Em alguns aparelhos (ColorOS), o balão abre expandido uma vez e não deixa um balão flutuante depois.</string>
     <string name="voice_message_duration">mensagem de voz</string>
     <string name="source_was_video">Origem: arquivo de vídeo</string>
     <string name="processed_in">Processado em %1$s</string>
@@ -127,6 +130,8 @@
     <string name="parakeet_stock_description">~%1$d MB • %2$d idiomas • Padrão: a opção multilíngue mais rápida</string>
     <string name="whisper_title">Whisper</string>
     <string name="whisper_description">Reconhecimento de fala multilíngue</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • ASR multilíngue • melhor qualidade no dispositivo</string>
     <string name="whisper_small_title">Whisper Small</string>
     <string name="whisper_small_description">~%1$d MB • Menor precisão, especialmente com ruído • Detecção automática de idioma pouco confiável (padrão: idioma do aplicativo) • Apenas para dispositivos modestos</string>
     <string name="whisper_turbo_title">Whisper Turbo</string>
@@ -347,6 +352,20 @@
     <string name="add_in_settings">Adicionar nas Configurações</string>
     <string name="recommended">Recomendado</string>
     <string name="best_italian_badge">Melhor italiano</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">Precisão</string>
+    <string name="metric_speed_label">Velocidade</string>
+    <string name="metric_awards_provenance">As classificações dos prêmios vêm da comparação de modelos medida do app.</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">Muito baixa</string>
+    <string name="metric_speed_level_2">Baixa</string>
+    <string name="metric_speed_level_3">Média</string>
+    <string name="metric_speed_level_4">Alta</string>
+    <string name="metric_speed_level_5">Muito alta</string>
+    <string name="metric_award_accuracy">Mais preciso</string>
+    <string name="metric_award_speed">Mais rápido</string>
+    <string name="metric_award_compactness">Mais compacto</string>
+    <string name="metric_award_languages">Mais idiomas</string>
     <string name="downloading">Baixando…</string>
     <string name="connecting_to_huggingface">Conectando ao HuggingFace…</string>
     <string name="cancel_download">Cancelar download</string>
@@ -459,6 +478,11 @@
     <string name="save">Salvar</string>
     <string name="auto_copy_title">Cópia automática</string>
     <string name="auto_copy_description">Copia o texto pronto para a área de transferência. A cópia manual pela notificação continua disponível.</string>
+    <string name="reading_mode_title">Abrir resultados das notificações</string>
+    <string name="reading_mode_description">Painel mostra a transcrição em uma sobreposição de meia tela sobre o app que você estava usando. Bubble mostra a transcrição em um balão de chat sobre a conversa. App abre a lista de transcrições, como antes. Em alguns aparelhos (ColorOS), o balão abre expandido uma vez e não deixa um balão flutuante depois.</string>
+    <string name="reading_mode_option_sheet">Painel sobre o app atual</string>
+    <string name="reading_mode_option_notification">Abrir o app</string>
+    <string name="reading_mode_option_bubble">Balão sobre o app atual</string>
     <string name="output_folder_title">Salvamento automático em pasta</string>
     <string name="output_folder_description">Cada transcrição é salva como arquivo .txt separado na pasta escolhida (ex. Drive ou Syncthing).</string>
     <string name="output_folder_choose">Escolher pasta</string>
@@ -486,9 +510,11 @@
     <string name="summary_preset_summary">Resumo</string>
     <string name="summary_preset_action_items">Itens de ação</string>
     <string name="summary_preset_meeting_minutes">Ata da reunião</string>
+    <string name="summary_preset_clean_text">Texto limpo</string>
     <string name="summary_preset_custom">Personalizado</string>
     <string name="summary_preset_action_items_prompt">Liste os itens de ação desta transcrição como uma lista curta, uma linha por item, no idioma da transcrição. Inclua responsáveis e prazos quando mencionados. Retorne apenas a lista.</string>
     <string name="summary_preset_meeting_minutes_prompt">Escreva a ata desta transcrição: temas discutidos, decisões tomadas e itens de ação com responsáveis, no idioma da transcrição. Mantenha nomes e números. Retorne apenas a ata.</string>
+    <string name="summary_preset_clean_text_prompt">Devolva a transcrição limpa para leitura: remova hesitações e vícios de linguagem que não acrescentam nada (é, tipo, digo como puro preenchimento) unindo as frases com fluidez, mantenha as ressalvas e as opiniões (provavelmente, talvez, acho) e cada afirmação do falante, aplique as autocorreções do falante mantendo apenas o valor corrigido. Não adicione, remova ou traduza conteúdo; permaneça no idioma da transcrição. Devolva apenas o texto limpo.</string>
 
     <string name="punctuation_default_prompt">Adicione pontuação e maiúsculas a esta transcrição. Mantenha cada palavra exatamente como escrita; não corrija, traduza, adicione nem remova nada. Retorne apenas a transcrição corrigida.</string>
     <!-- Settings Tab - Smart Summary (TASK-121.4) -->
@@ -517,6 +543,7 @@
     <string name="share_format_no_cues">Esta entrada não tem marcações de tempo salvas; as opções com tempo compartilharão texto simples.</string>
     <string name="share_format_txt_file_audio_name">Arquivo de texto com o nome do áudio (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Arquivo de texto com o nome do áudio, com data (%1$s)</string>
+    <string name="share_format_txt_timed_file_audio_name">Arquivo de texto com marcações de tempo com o nome do áudio (%1$s)</string>
     <string name="share_format_original_audio">Áudio original</string>
     <string name="share_audio">Compartilhar áudio</string>
     <string name="default_prompt_title">Prompt padrão</string>
@@ -797,6 +824,7 @@
     </plurals>
     <string name="interrupted_run_notifications_title">Notificações de transcrições interrompidas</string>
     <string name="interrupted_run_notifications_description">Mostra uma notificação quando transcrições interrompidas por um reinício do app são fechadas no início seguinte.</string>
+    <string name="notifications_permission_grant_hint">As notificações estão desligadas. Toque para abrir as configurações do app e ativá-las; as transcrições concluídas chegam como notificações.</string>
     <string name="action_dismiss">Dispensar</string>
     <string name="model_info_title">Informações do modelo</string>
     <string name="model_info_section_languages">Idiomas suportados</string>
@@ -843,6 +871,8 @@
     <string name="model_info_best_for_nemotron">Transcrição em streaming para áudio longo</string>
     <string name="model_info_notes_nemotron">Transductor em streaming de baixa latência. Detecção multilíngue com opção de idioma por fluxo.</string>
     <string name="model_info_best_for_gemma">LLM multimodal para tarefas de texto + áudio</string>
+    <string name="model_info_best_for_cohere_transcribe">Melhor qualidade medida no dispositivo para este idioma (~%1$d MB)</string>
+    <string name="model_info_notes_cohere">Decodifica apenas no próprio idioma; o runner incluído processa o clipe inteiro em janelas de 30 segundos; a configuração de threads do app não se aplica</string>
     <string name="model_info_notes_gemma">Não otimizado para ASR puro. Use para recursos avançados: compreensão de áudio combinada com geração de texto.</string>
     <string name="model_info_benchmark_wer">Taxa de erro de palavras (italiano): %.1f%%</string>
     <string name="benchmark_busy">Uma transcrição está em execução em %1$s; execute o benchmark novamente quando estiver ocioso</string>
@@ -859,6 +889,7 @@
     <string name="share_target_gemma">Anti-Vocale (Gemma)</string>
     <string name="share_target_nemotron">Anti-Vocale (Nemotron)</string>
     <string name="share_target_gigaam">Anti-Vocale (GigaAM)</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_external">Anti-Vocale (External)</string>
     <string name="share_shortcut_transcribe_with">Transcrever com %1$s</string>
     <string name="external_none_imported">Nenhum modelo externo importado</string>
@@ -871,6 +902,10 @@
     <string name="external_importing_file">Importando %1$s (%2$d de %3$d)…</string>
     <string name="external_import_cancelled">Download cancelado</string>
     <string name="external_import_failed">Falha na importação: %1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="one">Este repositório contém %1$d pasta de modelos sherpa-onnx. Abra no Hugging Face a pasta do idioma desejado, copie o endereço dela e cole aqui.</item>
+        <item quantity="other">Este repositório contém %1$d pastas de modelos sherpa-onnx. Abra no Hugging Face a pasta do idioma desejado, copie o endereço dela e cole aqui.</item>
+    </plurals>
     <string name="external_imported">%1$s importado</string>
     <!-- TASK-924: the builtin-restore arm of the offline bundle transfer -->
     <string name="bundle_restored_builtin">%1$s restaurado</string>
@@ -950,6 +985,11 @@
     <string name="voice_note_watched_folder_card_desc">Para ler as mensagens, conceda uma vez acesso à pasta onde o outro app as salva (qualquer pasta no armazenamento do dispositivo):</string>
     <string name="voice_note_watched_folder_sheet_step2">Abra a pasta onde o outro app salva as mensagens de voz (por exemplo Music › Signal):</string>
     <string name="voice_note_watched_folder_sheet_step3">Com essa pasta selecionada (sem abri-la), toque em USAR ESTA PASTA e depois em PERMITIR.</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">Apenas notas de voz recebidas</string>
+    <string name="voice_note_incoming_only_description">Para ler transcrições no relógio: ignora as notas de voz que você mesmo grava e envia, de modo que apenas as notas recebidas de outras pessoas sejam transcritas. Uma nota recebida é reconhecida pela notificação dela, então uma nota que chega com o download automático de mídia desativado, enquanto a conversa dela está aberta na tela, ou de uma conversa silenciada, pode ser perdida e ignorada; isso funciona melhor com o download automático de mídia do WhatsApp ativado. Uma nota ignorada é lida apenas para medir a duração e depois é descartada. Requer reconhecimento de remetente e acesso às notificações.</string>
+    <string name="voice_note_incoming_only_disabled_hint">Para usar isso, ative o reconhecimento de remetente das notas de voz (abaixo) e conceda acesso às notificações.</string>
+    <string name="voice_note_incoming_only_skipped_count">Notas de voz enviadas e ignoradas: %1$d</string>
     <string name="share_targets_description">Cada modelo baixado aparece como item separado no menu do sistema. O áudio é processado pelo modelo selecionado.</string>
     <string name="advanced_sharing_toggle">Mostrar modelos baixados</string>
     <string name="share_targets_models_info">Cada modelo baixado aparecerá como item no menu Compartilhar. Excluir um modelo remove-o do menu.</string>
@@ -1010,6 +1050,10 @@
     <string name="speaker_skipped_native_labels">Rótulos de falantes ignorados: a transcrição já contém rótulos de falantes.</string>
     <string name="speaker_skipped_memory_budget">Rótulos de falantes ignorados: esta gravação é longa demais para ser analisada neste dispositivo.</string>
     <string name="speaker_skipped_resumed_stint">Rótulos de falantes ignorados: uma retomada não reconstrói a linha de tempo de voz.</string>
+    <string name="refinement_skipped_load_failed">Refinamento ignorado: o modelo selecionado não carregou; o texto do modelo rápido foi entregue.</string>
+    <string name="refinement_skipped_inference_failed">O refinamento falhou: o modelo selecionado não produziu texto; o texto do modelo rápido foi entregue.</string>
+    <string name="refinement_skipped_loop">Refinamento ignorado: o modelo selecionado entrou em loop; o texto do modelo rápido foi entregue.</string>
+    <string name="refinement_skipped_collapse">Refinamento ignorado: a saída do modelo selecionado colapsou; o texto do modelo rápido foi entregue.</string>
     <string name="summary_partial_note">(algumas partes da transcrição não puderam ser resumidas)</string>
     <string name="copy_summary">Copiar resumo</string>
     <string name="copy_original">Copiar original</string>
@@ -1043,11 +1087,20 @@
     <string name="subtitle_timeout_description">Quanto tempo a notificação de escolha de um vídeo com legendas espera antes de transcrever sozinha.</string>
     <string name="transcript_export_format_title">Formato de salvamento automático</string>
     <string name="transcript_export_format_description">Formato dos arquivos salvos na pasta de salvamento automático. Os formatos com carimbo de tempo só são gravados quando a transcrição gerou dados de tempo.</string>
+    <string name="auto_save_source_names_title">Nomear arquivos pelo áudio de origem</string>
+    <string name="auto_save_source_names_description">Os arquivos salvos automaticamente recebem o nome do arquivo de áudio de origem (Voice-Note.opus vira Voice-Note.txt, Voice-Note_timed.txt, Voice-Note.srt). Desativado mantém o nome atual com a data e as primeiras palavras.</string>
     <string name="transcript_export_format_txt">Texto simples</string>
     <string name="transcript_export_format_txt_timed">Texto com marcações de tempo (experimental)</string>
     <string name="transcript_export_format_srt">Legendas SRT (experimental)</string>
     <string name="transcript_export_format_srt_word">Legendas SRT com tempo por palavra (experimental)</string>
     <string name="transcript_export_format_vtt">Legendas WebVTT (experimental)</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">Conteúdo do arquivo Markdown</string>
+    <string name="markdown_export_content_transcript">Somente transcrição</string>
+    <string name="markdown_export_content_summary">Somente resumo da IA</string>
+    <string name="markdown_export_content_both">Transcrição e resumo da IA</string>
+    <string name="markdown_heading_transcript">Transcrição</string>
+    <string name="markdown_heading_summary">Resumo da IA</string>
     <string name="settings_search_hint">Pesquisar configurações…</string>
     <plurals name="settings_search_matches">
         <item quantity="one">%1$d correspondência</item>

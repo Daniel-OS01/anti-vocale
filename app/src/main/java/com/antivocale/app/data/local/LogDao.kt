@@ -377,7 +377,7 @@ interface LogDao {
      *  unchanged (the terminal writes' id subquery mirrors them). */
     @Query("SELECT id, timestamp, taskId, type, status, prompt, result, errorMessage, durationMs, " +
         "filePath, audioDurationSeconds, sourcePackageName, isPartial, failedChunkCount, " +
-        "senderName, modelName, summary, summarySkipReason, speakerSkipReason, failureContext, processingContext, detectedLanguage, languagePin, savedFolderName, savedFileName, saveFailureReason, contentHash, switchedToSibling, sourceKind, sourceFolderKey, sourceFolderName, sourceSubPath, originTimestampMs, resultInParts, segmentsInParts FROM logs WHERE taskId = :taskId LIMIT 1")
+        "senderName, modelName, summary, summarySkipReason, speakerSkipReason, failureContext, processingContext, detectedLanguage, languagePin, savedFolderName, savedFileName, saveFailureReason, contentHash, switchedToSibling, sourceKind, sourceFolderKey, sourceFolderName, sourceSubPath, originTimestampMs, resultInParts, segmentsInParts FROM logs WHERE taskId = :taskId ORDER BY id LIMIT 1")
     suspend fun getByTaskId(taskId: String): LogEntity?
 
     /** The bulk redo's read of the selected rows, by row id. One query per
@@ -398,6 +398,31 @@ interface LogDao {
     @Query("SELECT id FROM logs WHERE sourceFolderKey = :folderKey")
     suspend fun getIdsByFolderKey(folderKey: String): List<String>
 
+    /** TASK-1207: the reading hosts' refresh probe needs only the state
+     *  columns (a marathon row's result prefix reaches ~900KB and a live
+     *  poll must not drag it; length(result) is the text-change signal the
+     *  preview landing writes, capped with the preview itself so it tracks
+     *  exactly what the reading surface can render). First-match LIMIT 1
+     *  semantics as [getByTaskId]; the status maps through
+     *  [parseLogStatus]. */
+    @Query("SELECT status, length(result) AS resultLength FROM logs WHERE taskId = :taskId ORDER BY id LIMIT 1")
+    suspend fun probeRefreshStateByTaskId(taskId: String): RefreshProbe?
+
+    /** TASK-1207: the refresh probe's two columns, no payload. */
+    data class RefreshProbe(val status: String, val resultLength: Long)
+
+    /** GH #211: the Markdown auto-save needs exactly one column of the row
+     *  the completion just wrote; the entity projection above would drag the
+     *  whole transcript along for it. */
+    @Query("SELECT summary FROM logs WHERE taskId = :taskId LIMIT 1")
+    suspend fun summaryByTaskId(taskId: String): String?
+
+    /** GH #223 (TASK-1195): the auto-save's source-audio naming, the worker
+     *  twin's lean read of the same row (the service twin reads the path off
+     *  its in-memory request instead). */
+    @Query("SELECT filePath FROM logs WHERE taskId = :taskId LIMIT 1")
+    suspend fun filePathByTaskId(taskId: String): String?
+
     /** TASK-912: the SPI log_read op reads one row without a run-as DB pull.
      *  Same lean projection as the list queries: the heavy segments,
      *  firstPassTranscript and rawTranscript blobs stay out of the row
@@ -412,6 +437,23 @@ interface LogDao {
     /** TASK-912: the SPI log_delete sweep (marker parameterized; the SPI owns the literal). */
     @Query("DELETE FROM logs WHERE modelName = :modelName")
     suspend fun deleteByModelName(modelName: String): Int
+
+    /**
+     * TASK-1201: the live conversation-key set (the reading-bubble
+     * shortcut prune's input). Two nullable columns, no payloads.
+     */
+    @Query("SELECT DISTINCT senderName, sourcePackageName FROM logs")
+    suspend fun distinctConversationKeys(): List<ConversationKeyProjection>
+
+    /** TASK-1201: [distinctConversationKeys]'s row shape. */
+    data class ConversationKeyProjection(
+        val senderName: String?,
+        val sourcePackageName: String?,
+    )
+
+    /** TASK-1201 device fix: the live task ids for bubble-shortcut pruning. */
+    @Query("SELECT taskId FROM logs")
+    suspend fun allTaskIds(): List<String>
 
     /** Records which model handled a task (GH #45); written as soon as the backend is loaded. */
     @Query("UPDATE logs SET modelName = :modelName WHERE taskId = :taskId")
@@ -456,7 +498,7 @@ interface LogDao {
      * survived. Guarded to PAUSED: every other close keeps its own arms.
      */
     @Query("UPDATE logs SET status = 'ERROR', errorMessage = :errorMessage, isPartial = 1 WHERE taskId = :taskId AND status = 'PAUSED'")
-    suspend fun closePausedAsError(taskId: String, errorMessage: String)
+    suspend fun closePausedAsError(taskId: String, errorMessage: String): Int
 
     /** Fails a single non-terminal row (cancellation / interruption paths). */
     @Query("UPDATE logs SET status = 'ERROR', errorMessage = :errorMessage, durationMs = :durationMs WHERE taskId = :taskId AND status IN ('QUEUED', 'PROCESSING', 'PENDING')")
@@ -475,6 +517,11 @@ interface LogDao {
      */
     @Query("UPDATE logs SET status = 'ERROR', errorMessage = :reason WHERE status IN ('QUEUED', 'PROCESSING', 'PENDING')")
     suspend fun failAllNonTerminal(reason: String): Int
+
+    /** A failed park leaves resumable work for the next recovery pass. */
+    @Query("UPDATE logs SET status = 'ERROR', errorMessage = :reason " +
+        "WHERE status IN ('QUEUED', 'PROCESSING', 'PENDING') AND taskId NOT IN (:excludedTaskIds)")
+    suspend fun failAllNonTerminalExcept(reason: String, excludedTaskIds: List<String>): Int
 
     /**
      * TASK-684: the orphaned rows the cold-start pass classifies. Same
@@ -520,7 +567,7 @@ interface LogDao {
      * count, 0 means the row is gone and stays gone.
      */
     @Query("UPDATE logs SET result = :result, isPartial = 1, resultInParts = :resultInParts " +
-        "WHERE taskId = :taskId AND id = (SELECT id FROM logs WHERE taskId = :taskId LIMIT 1)")
+        "WHERE taskId = :taskId AND id = (SELECT id FROM logs WHERE taskId = :taskId ORDER BY id LIMIT 1)")
     suspend fun updateInterimResultFlagged(taskId: String, result: String, resultInParts: Boolean): Int
 
     /**
@@ -581,7 +628,7 @@ interface LogDao {
         "segmentsInParts = :segmentsInParts, " +
         "processingContext = :processingContext, firstPassTranscript = :firstPassTranscript, " +
         "detectedLanguage = :detectedLanguage, languagePin = :languagePin " +
-        "WHERE taskId = :taskId AND id = (SELECT id FROM logs WHERE taskId = :taskId LIMIT 1)")
+        "WHERE taskId = :taskId AND id = (SELECT id FROM logs WHERE taskId = :taskId ORDER BY id LIMIT 1)")
     suspend fun updateRunTerminalRaw(
         taskId: String,
         status: String,

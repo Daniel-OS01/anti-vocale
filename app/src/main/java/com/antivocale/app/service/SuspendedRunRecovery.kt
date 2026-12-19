@@ -1,5 +1,6 @@
 package com.antivocale.app.service
 
+import com.antivocale.app.util.onFailureRethrowingCancel
 import android.app.ApplicationExitInfo
 import android.app.NotificationManager
 import android.content.Context
@@ -224,12 +225,17 @@ object SuspendedRunRecovery {
             }
         }.onFailure { e -> Log.w(TAG, "Paused-session expiry sweep failed", e) }
 
-        val parkedTaskIds = mutableSetOf<String>()
+        val failedParks = mutableListOf<String>()
         val pausedCauses = mutableMapOf<String, PausedSessionNotifier.PausedCause>()
-        val activeSessions = runCatching { sessionDao.getActiveSessions() }.getOrElse { e ->
-            Log.w(TAG, "Active-session read failed; no sessions parked", e)
-            emptyList()
-        }
+        val activeSessions = runCatching { sessionDao.getActiveSessions() }
+            .onFailureRethrowingCancel { Log.w(TAG, "Retrying active-session read", it) }
+            .recoverCatching {
+                kotlinx.coroutines.delay(100)
+                sessionDao.getActiveSessions()
+            }.onFailureRethrowingCancel().getOrElse { e ->
+                Log.w(TAG, "Active-session read failed; deferring interrupted-run cleanup", e)
+                return
+            }
         for (session in activeSessions) {
             val causeLine: String?
             val batteryLink: Boolean
@@ -253,26 +259,27 @@ object SuspendedRunRecovery {
                 }
             }
             val crashed = verdict is SuspendedRunClassifier.Verdict.NativeCrashLineage
-            var parked = false
+            // Park both rows in one transaction. If it fails, protect the
+            // still-active session for the next cold-start sweep.
+            val parkedState = if (session.state == TranscriptionSessionEntity.STATE_COMPLETING) {
+                TranscriptionSessionEntity.STATE_PAUSED_COMPLETING
+            } else {
+                TranscriptionSessionEntity.STATE_PAUSED_SYSTEM
+            }
             runCatching {
-                sessionDao.upsertSession(session.copy(
-                    state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM,
+                sessionDao.parkIfLive(session.copy(
+                    state = parkedState,
                     crashAtOffsetCount =
                         if (crashed) session.crashAtOffsetCount + 1 else session.crashAtOffsetCount,
                     updatedAtMs = System.currentTimeMillis(),
-                ))
-                logDao.parkProcessingAsPaused(session.taskId, errorMessage = causeLine)
-                parked = true
+                ), errorMessage = causeLine)
             }.onFailure { e ->
+                failedParks.add(session.taskId)
                 Log.w(TAG, "Failed to park session ${session.taskId}", e)
-            }
-            // Review round 2: bookkeeping only on successful writes; a
-            // partially-parked task must fall through to the suspension
-            // arm below instead of being skipped on a false belief.
-            if (parked) {
-                parkedTaskIds.add(session.taskId)
+            }.onSuccess { parked ->
+                if (!parked) return@onSuccess
                 pausedCauses[session.taskId] = PausedSessionNotifier.PausedCause(causeLine, batteryLink)
-                Log.i(TAG, "Session ${session.taskId} parked as PAUSED_SYSTEM " +
+                Log.i(TAG, "Session ${session.taskId} parked as $parkedState " +
                     "(verdict=$verdict, crashAtOffsetCount=" +
                     "${if (crashed) session.crashAtOffsetCount + 1 else session.crashAtOffsetCount})")
             }
@@ -283,7 +290,9 @@ object SuspendedRunRecovery {
                 // TASK-1037: a session row was already parked above; the
                 // paused notification (with the same verdict cause and the
                 // battery link) replaces the suspension notice here.
-                if (parkedTaskIds.contains(v.taskId)) {
+                if (v.taskId in failedParks) {
+                    Log.w(TAG, "Deferring suspension close for a recoverable session")
+                } else if (v.taskId in pausedCauses) {
                     Log.i(TAG, "Suspended verdict for ${v.taskId} owns a session; the paused notification replaces the suspension notice")
                 } else {
                     val row = rows.firstOrNull { it.taskId == v.taskId }
@@ -344,7 +353,11 @@ object SuspendedRunRecovery {
         } else {
             "Interrupted by app restart"
         }
-        val genericCount = logDao.failAllNonTerminal(reason)
+        val genericCount = if (failedParks.isEmpty()) {
+            logDao.failAllNonTerminal(reason)
+        } else {
+            logDao.failAllNonTerminalExcept(reason, failedParks)
+        }
         // TASK-684 (GH #109, maintainer decision): the generic class gets a
         // quiet summary notification too, gated by [notifyGenericInterrupted]
         // (the caller owns the preference read; this object has no DI). The

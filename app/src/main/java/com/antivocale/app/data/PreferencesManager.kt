@@ -26,6 +26,17 @@ interface PreferencesManager {
     val textScalePreference: Flow<String>
     suspend fun saveTextScale(value: String)
 
+    /**
+     * TASK-1200 (TASK-1123 1/2): what a tap on the result notification
+     * opens (a [com.antivocale.app.ui.ReadingMode] name). Default
+     * NOTIFICATION (maintainer decision 2026-12-17: the new reading
+     * surfaces are opt-in, the settings-guard philosophy; 1.19.0 shipped
+     * SHEET as the default): the main-app History launch. SHEET is the
+     * translucent transcript sheet over the source app.
+     */
+    val readingMode: Flow<String>
+    suspend fun saveReadingMode(value: String)
+
     /** GH #43: two-pass transcription (fast streaming preview, then refine). */
     val refinementEnabled: Flow<Boolean>
 
@@ -148,6 +159,18 @@ interface PreferencesManager {
     val outputFolderUri: Flow<String?>
     /** GH #92: auto-save file format, a [SubtitleFormatter.Format] name. Default TXT. */
     val transcriptExportFormat: Flow<String>
+    /** GH #211: what a Markdown auto-save carries, a
+     *  [com.antivocale.app.util.MarkdownExport.Content] name. Default TRANSCRIPT.
+     *  Read only when the export format is MD. */
+    val markdownExportContent: Flow<String>
+    /**
+     * GH #223 (TASK-1195): auto-save file names follow the SOURCE AUDIO's
+     * own name when the log row knows it (voice-note PTT names, benchmark
+     * paths). OFF (the default) keeps the legacy
+     * {source}_{date}_{preview} scheme byte-for-byte: folder automations
+     * may key on today's names.
+     */
+    val autoSaveSourceNames: Flow<Boolean>
     val vadEnabled: Flow<Boolean>
 
     /**
@@ -284,6 +307,39 @@ interface PreferencesManager {
     val voiceNoteWatchedDetectionEnabled: Flow<Boolean>
     suspend fun saveVoiceNoteWatchedDetectionEnabled(enabled: Boolean)
 
+    /**
+     * TASK-1187 (GH #222): only transcribe RECEIVED voice notes for this
+     * client. Off by default; while off the whole incoming gate is
+     * unreachable and the pipeline behaves exactly as before. The
+     * watched-folder source has NO arm by design (no notification source
+     * exists there; [VoiceNoteSource]'s accessor answers false for it).
+     */
+    val voiceNoteIncomingOnly: Flow<Boolean>
+    val voiceNoteBusinessIncomingOnly: Flow<Boolean>
+    suspend fun saveVoiceNoteIncomingOnly(enabled: Boolean)
+    suspend fun saveVoiceNoteBusinessIncomingOnly(enabled: Boolean)
+
+    /**
+     * TASK-1187: the settings-page trace for the incoming-only gate, one
+     * cumulative count per client ("how many notes has this skipped").
+     * Bump-only (the watermark precedent): the skip ledger is the one
+     * writer, inside its own serialized record; nothing ever sets an
+     * absolute count.
+     */
+    val voiceNoteIncomingSkipCount: Flow<Int>
+    val voiceNoteBusinessIncomingSkipCount: Flow<Int>
+    suspend fun bumpVoiceNoteIncomingSkipCount()
+    suspend fun bumpVoiceNoteBusinessIncomingSkipCount()
+
+    /**
+     * TASK-1187: the skip ledger's persisted JSON array (a bounded FIFO of
+     * task ids the incoming-only gate skipped; see VoiceNoteSkipLedger).
+     * Raw storage only: read and write go through the ledger, which owns
+     * the shape and the bound.
+     */
+    val voiceNoteSkippedLedgerJson: Flow<String?>
+    suspend fun saveVoiceNoteSkippedLedgerJson(json: String?)
+
     /** TASK-966: the watched-folder source's SAF tree grant URI. */
     val voiceNoteWatchedTreeUri: Flow<String?>
     suspend fun saveVoiceNoteWatchedTreeUri(uri: String?)
@@ -411,6 +467,10 @@ interface PreferencesManager {
     suspend fun saveOutputFolderUri(uri: String?)
     /** GH #92: see [transcriptExportFormat]. */
     suspend fun saveTranscriptExportFormat(format: String)
+    /** GH #223 (TASK-1195): see [autoSaveSourceNames]. */
+    suspend fun saveAutoSaveSourceNames(enabled: Boolean)
+    /** GH #211: see [markdownExportContent]. */
+    suspend fun saveMarkdownExportContent(content: String)
     suspend fun saveVadEnabled(enabled: Boolean)
     suspend fun saveFreezeProtectionEnabled(enabled: Boolean)
     suspend fun saveVadAdvisoryDismissed(dismissed: Boolean)
@@ -624,6 +684,10 @@ interface PreferencesManager {
 
         /** GH #92: plain .txt is the default; timed formats are strictly opt-in. */
         const val DEFAULT_TRANSCRIPT_EXPORT_FORMAT = "TXT"
+        /** GH #223 (TASK-1195): the source-audio naming is opt-in; see [autoSaveSourceNames]. */
+        const val DEFAULT_AUTO_SAVE_SOURCE_NAMES = false
+        /** GH #211: the .md body keeps the .txt behavior until the user chooses otherwise. */
+        const val DEFAULT_MARKDOWN_EXPORT_CONTENT = "TRANSCRIPT"
         const val DEFAULT_VAD_ENABLED = false
         /** GH #67: opt-in; see [freezeProtectionEnabled]. */
         const val DEFAULT_FREEZE_PROTECTION_ENABLED = false
@@ -653,6 +717,8 @@ interface PreferencesManager {
         const val DEFAULT_THEME = "DEFAULT"
         const val DEFAULT_THEME_MODE = "SYSTEM"
         const val DEFAULT_TEXT_SCALE = "SYSTEM"
+        /** TASK-1200: the in-place reading sheet is the shipped default. */
+        const val DEFAULT_READING_MODE = "NOTIFICATION"
         const val DEFAULT_TRANSCRIPTION_BACKEND = "sherpa-onnx"
 
         // Backend id for user-imported sherpa-onnx transducer models (Strada B sideload).
@@ -694,6 +760,8 @@ interface PreferencesManager {
 
         /** TASK-271: detection ships off; the runtime permission is the second gate. */
         const val DEFAULT_VOICE_NOTE_DETECTION_ENABLED = false
+        /** TASK-1187: the received-only gate ships off; off means zero pipeline change. */
+        const val DEFAULT_VOICE_NOTE_INCOMING_ONLY = false
         /** TASK-681: LAN offload is opt-in; off, no audio ever leaves the device. */
         const val DEFAULT_REMOTE_OMNIVOICE_ENABLED = false
         /** TASK-670: speaker identities are off until the maintainer signs the

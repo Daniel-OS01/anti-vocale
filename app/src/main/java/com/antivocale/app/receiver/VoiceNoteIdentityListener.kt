@@ -7,11 +7,14 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.antivocale.app.data.PreferencesManager
 import com.antivocale.app.di.ApplicationScope
+import com.antivocale.app.work.AutomationPause
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
@@ -42,12 +45,12 @@ class VoiceNoteIdentityListener : NotificationListenerService() {
     private var prefJob: Job? = null
 
     override fun onListenerConnected() {
+        stopCollecting()
         // The collector keeps the check in onNotificationPosted cheap and
         // current; default false until the first emission says otherwise.
         // One collector at a time: a reconnect cancels the previous one
         // (review: an eternal collect per reconnect into the app scope
         // accumulates).
-        prefJob?.cancel()
         // No synchronous read: these callbacks arrive on the service's MAIN
         // looper, and runBlocking there parks the thread on a DataStore disk
         // read at every rebind (Oplus rebinds aggressively). The collector's
@@ -55,9 +58,16 @@ class VoiceNoteIdentityListener : NotificationListenerService() {
         // in that window stays unlabeled, which is the honest default
         // (unlabeled beats mislabeled) and strictly better than a stall.
         prefJob = scope.launch {
-            preferencesManager.voiceNoteIdentityEnabled.collect {
-                enabled = it
-                cache.accepting = it
+            combine(preferencesManager.voiceNoteIdentityEnabled, AutomationPause.paused) { optedIn, paused ->
+                optedIn && !paused
+            }.collect { active ->
+                synchronized(cache) {
+                    ensureActive()
+                    enabled = active
+                    cache.accepting = active
+                    // Only time spent continuously listening counts toward the incoming gate.
+                    cache.listenerConnectedAtMs = if (active) System.currentTimeMillis() else null
+                }
             }
         }
         Log.i(TAG, "connected; enabled=$enabled (pref collector armed)")
@@ -68,21 +78,28 @@ class VoiceNoteIdentityListener : NotificationListenerService() {
         // skip onListenerDisconnected (kill, access revoked while unbound)
         // would leave THIS instance's eternal collector in the app scope
         // holding a dead service (review).
-        prefJob?.cancel()
-        prefJob = null
+        stopCollecting()
         super.onDestroy()
     }
 
-    override fun onListenerDisconnected() {
+    private fun stopCollecting() {
         prefJob?.cancel()
         prefJob = null
+        synchronized(cache) {
+            enabled = false
+            cache.listenerConnectedAtMs = null
+        }
+    }
+
+    override fun onListenerDisconnected() {
+        stopCollecting()
         // One line, same as the spike: an unbind (an Oplus specialty) stays
         // distinguishable from silence.
         Log.w(TAG, "disconnected; identities after this line are missing, not absent")
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        if (!enabled || com.antivocale.app.work.AutomationPause.paused.value) return
+        if (!enabled || AutomationPause.paused.value) return
         sbn ?: return
         val n = sbn.notification ?: return
         // Group summaries carry the GROUP name in the title, never a sender.
@@ -134,9 +151,22 @@ class VoiceNoteIdentityCache @Inject constructor() {
      * 6s note matched the 5s note's notification from 54s earlier; same
      * sender by luck). Pruned with the entries; RAM only, like them.
      */
-    private val consumed = mutableSetOf<Pair<String, Long>>()
+    private val consumed = mutableMapOf<Pair<String, Long>, String?>()
 
     @Volatile internal var accepting = false
+
+    /**
+     * TASK-1187: the moment the cache's evidence became CONTINUOUS, null
+     * while it is not. The incoming-only gate reads it for its blindness
+     * rule: a notification posted BEFORE this stamp can be missing from
+     * the cache (process death, a rebind, the off window of an
+     * identity-toggle cycle that emptied it), so a detection whose
+     * lookback reaches past the stamp must fail open. Set by the listener
+     * at connect; [clear] invalidates it (the off window dropped
+     * everything older) and the next onListenerConnected restamps: null
+     * is the conservative answer (blind = transcribe).
+     */
+    @Volatile internal var listenerConnectedAtMs: Long? = null
 
     /**
      * TASK-736 device debugging: a read-only snapshot for the TEST_SPI
@@ -180,22 +210,45 @@ class VoiceNoteIdentityCache @Inject constructor() {
 
     /** Marks [note] as having labeled an automatic detection. */
     @Synchronized
-    fun markConsumed(note: VoiceNoteIdentityExtractor.VoiceNote) {
-        if (entries.any { keyOf(it) == keyOf(note) }) consumed += keyOf(note)
+    fun markConsumed(note: VoiceNoteIdentityExtractor.VoiceNote, taskId: String? = null): Boolean {
+        val key = keyOf(note)
+        if (key in consumed || entries.none { keyOf(it) == key }) return false
+        consumed[key] = taskId
+        return true
+    }
+
+    // A failed dispatch may reuse its own match until the cache clears or expires.
+    @Synchronized
+    internal fun pendingSender(taskId: String): String? {
+        prune(System.currentTimeMillis())
+        return entries.firstOrNull { consumed[keyOf(it)] == taskId }?.sender
+    }
+
+    @Synchronized
+    internal fun dispatched(taskId: String) {
+        consumed.entries.firstOrNull { it.value == taskId }?.setValue(null)
     }
 
     @Synchronized
     fun clear() {
         entries.clear()
         consumed.clear()
+        // TASK-1187 (code review): an emptied cache has no continuous
+        // evidence, whatever the listener's connect time says; the gate
+        // must fail open until the next connect restamps.
+        listenerConnectedAtMs = null
     }
 
     private fun keyOf(note: VoiceNoteIdentityExtractor.VoiceNote) = note.packageName to note.postedAtMs
 
     private fun prune(nowMs: Long) {
-        while (entries.size > MAX_ENTRIES) entries.removeFirst()
+        while (entries.size > MAX_ENTRIES) {
+            // A busy cache can lose a notification inside the gate's inclusive lookback.
+            val removed = entries.removeFirst()
+            listenerConnectedAtMs = listenerConnectedAtMs?.coerceAtLeast(removed.postedAtMs + 1)
+        }
         entries.removeAll { nowMs - it.postedAtMs > TTL_MS }
-        consumed.retainAll(entries.mapTo(HashSet()) { keyOf(it) })
+        consumed.keys.retainAll(entries.mapTo(HashSet()) { keyOf(it) })
     }
 
     private companion object {

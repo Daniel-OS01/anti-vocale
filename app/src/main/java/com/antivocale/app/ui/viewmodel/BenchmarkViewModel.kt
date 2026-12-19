@@ -2,168 +2,46 @@ package com.antivocale.app.ui.viewmodel
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.antivocale.app.R
-import com.antivocale.app.transcription.BuiltInBackendIds
-import com.antivocale.app.benchmark.BenchmarkManager
+import com.antivocale.app.benchmark.BenchmarkCoordinator
 import com.antivocale.app.benchmark.BenchmarkState
-import com.antivocale.app.data.PreferencesManager
-import com.antivocale.app.data.catalog.BundledCatalog
-import com.antivocale.app.transcription.BackendConfig
-import com.antivocale.app.transcription.InferenceProvider
-import com.antivocale.app.transcription.TranscriptionBackendManager
-import com.antivocale.app.transcription.TranscriptionLanguagePolicy
-import com.antivocale.app.transcription.preferredLanguageFor
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import javax.inject.Inject
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * ViewModel for the Model tab's benchmark dialog (TASK-260).
  *
- * Owns the benchmark run state and the backend-id to [BackendConfig] mapping;
- * the measurement itself (timing, memory, result persistence) lives in
- * [BenchmarkManager].
+ * TASK-912: a thin relay over [BenchmarkCoordinator], the ONE benchmark
+ * engine (gates, config assembly, the Cohere exec lane, the cancel race)
+ * the test SPI's benchmark op also drives. The measurement itself (timing,
+ * memory, result persistence) still lives in
+ * [com.antivocale.app.benchmark.BenchmarkManager]; this class binds the
+ * engine's state to the dialog's lifetime (viewModelScope) and nothing
+ * else, so button and op cannot drift apart.
  */
 @HiltViewModel
 class BenchmarkViewModel @Inject constructor(
-    private val benchmarkManager: BenchmarkManager,
-    private val backendManager: TranscriptionBackendManager,
-    private val preferencesManager: PreferencesManager,
-    // 2026-10-08: the external-record benchmark branch resolves the record
-    // from the store the same way the orchestrator's load path does.
-    private val externalModelStore: com.antivocale.app.data.ExternalModelStore,
-    // TASK-547: the phone-locale pin needs the DEVICE locale; the benchmark
-    // must resolve it exactly like the orchestrator load path does.
-    @dagger.hilt.android.qualifiers.ApplicationContext private val appContext: android.content.Context,
+    private val coordinator: BenchmarkCoordinator,
 ) : ViewModel() {
 
-    private data class BenchmarkTarget(
-        val backendId: String,
-        val modelPath: String,
-        val displayName: String
-    )
+    val benchmarkState: StateFlow<BenchmarkState> = coordinator.state
+    val benchmarkTargetName: StateFlow<String> = coordinator.targetName
 
-    private val _benchmarkState = MutableStateFlow<BenchmarkState>(BenchmarkState.Idle)
-    val benchmarkState: StateFlow<BenchmarkState> = _benchmarkState.asStateFlow()
+    fun startBenchmark(backendId: String, modelPath: String, displayName: String) =
+        coordinator.startBenchmark(backendId, modelPath, displayName, viewModelScope)
 
-    private val _benchmarkTargetName = MutableStateFlow("")
-    val benchmarkTargetName: StateFlow<String> = _benchmarkTargetName.asStateFlow()
+    fun rerunBenchmark() = coordinator.rerunBenchmark(viewModelScope)
 
-    private var benchmarkJob: Job? = null
-    private var lastBenchmarkTarget: BenchmarkTarget? = null
+    // Returns whether a run was actually cancelled (review R3); the dialog
+    // ignores it, the SPI op reports it.
+    fun cancelBenchmark() = coordinator.cancelBenchmark()
 
-    fun startBenchmark(backendId: String, modelPath: String, displayName: String) {
-        benchmarkJob?.cancel()
-        lastBenchmarkTarget = BenchmarkTarget(backendId, modelPath, displayName)
-        _benchmarkTargetName.value = displayName
-        _benchmarkState.value = BenchmarkState.Idle
-
-        val backend = backendManager.getBackend(backendId) ?: run {
-            _benchmarkState.value = BenchmarkState.Error(
-                appContext.getString(R.string.benchmark_unknown_backend, backendId))
-            return
-        }
-        // TASK-853: the harness builds a SHERPA config; whistle (its own
-        // engine) is rejected HERE, at the root, so any future entry
-        // point cannot re-open the unload-then-fail trap.
-        if (BuiltInBackendIds.isWhistle(backendId)) {
-            _benchmarkState.value = BenchmarkState.Error(
-                appContext.getString(R.string.benchmark_unsupported_engine))
-            return
-        }
-
-        benchmarkJob = viewModelScope.launch(Dispatchers.IO) {
-            val threadCount = preferencesManager.threadCount.first()
-            val providerPref = preferencesManager.inferenceProvider.first()
-            val resolvedProvider = InferenceProvider.resolve(providerPref)
-
-            // Same language resolution as the orchestrator's load path: the
-            // benchmark must measure what transcription would actually run
-            // with, and the "system" default must never reach the recognizer
-            // as a literal language code.
-            val config = if (backendId.startsWith(com.antivocale.app.data.ExternalModelRecord.BACKEND_ID_PREFIX)) {
-                // 2026-10-08: external records load through ExternalConfig
-                // (the record carries family/modelType/options); the old
-                // SherpaOnnxConfig path only resolved bundled-catalog ids.
-                val record = externalModelStore.byId(
-                    backendId.removePrefix(com.antivocale.app.data.ExternalModelRecord.BACKEND_ID_PREFIX))
-                    ?: run {
-                        _benchmarkState.value = BenchmarkState.Error(
-                            appContext.getString(R.string.benchmark_model_folder_missing, backendId))
-                        return@launch
-                    }
-                // KEEP IN SYNC with the orchestrator's loadExternalBackend
-                // config assembly (same prefix strip, byId, language
-                // resolution): the benchmark must measure what transcription
-                // would actually run with.
-                BackendConfig.ExternalConfig(
-                    record = record,
-                    numThreads = threadCount,
-                    languageOverride = TranscriptionLanguagePolicy.externalOverride(
-                        record,
-                        preference = preferencesManager.preferredLanguageFor {
-                            TranscriptionLanguagePolicy.offeredLanguagesForExternal(record)
-                        },
-                        phoneLanguage = com.antivocale.app.util.LocaleManager.phoneLanguage(appContext),
-                    ),
-                    provider = resolvedProvider,
-                )
-            } else {
-                val entry = BundledCatalog.byId(backendId) ?: run {
-                    _benchmarkState.value = BenchmarkState.Error(
-                        appContext.getString(R.string.benchmark_unsupported_engine))
-                    return@launch
-                }
-                BackendConfig.SherpaOnnxConfig(
-                    modelDir = modelPath,
-                    numThreads = threadCount,
-                    language = TranscriptionLanguagePolicy.resolveForEntry(
-                        phoneLanguage = com.antivocale.app.util.LocaleManager.phoneLanguage(appContext),
-                        entry = entry,
-                        preference = preferencesManager.preferredLanguageFor {
-                            TranscriptionLanguagePolicy.offeredLanguages(modelPath, entry)
-                        },
-                    ),
-                    provider = resolvedProvider
-                )
-            }
-
-            val result = benchmarkManager.runBenchmark(backend, config) { progress ->
-                _benchmarkState.value = BenchmarkState.Running(progress)
-            }
-            _benchmarkState.value = result.fold(
-                onSuccess = { BenchmarkState.Complete(it) },
-                onFailure = { BenchmarkState.Error(it.message
-                    ?: appContext.getString(R.string.benchmark_failed)) }
-            )
-        }
-    }
-
-    fun rerunBenchmark() {
-        val target = lastBenchmarkTarget ?: return
-        startBenchmark(target.backendId, target.modelPath, target.displayName)
-    }
-
-    fun cancelBenchmark() {
-        benchmarkJob?.cancel()
-        benchmarkJob = null
-        _benchmarkState.value = BenchmarkState.Idle
-    }
-
-    fun dismissBenchmark() {
-        _benchmarkState.value = BenchmarkState.Idle
-        _benchmarkTargetName.value = ""
-    }
+    fun dismissBenchmark() = coordinator.dismissBenchmark(viewModelScope)
 
     override fun onCleared() {
         super.onCleared()
-        benchmarkJob?.cancel()
+        // The dialog's scope is gone: cancel this scope's own run (never an
+        // async-lane run the SPI started) and clear the presentation state.
+        coordinator.ownerCleared(viewModelScope)
     }
-
 }

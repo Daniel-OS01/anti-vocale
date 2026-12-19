@@ -108,6 +108,22 @@ internal class FakePreferencesManager : PreferencesManager {
     // TASK-966: the watched-folder source's pair, default off like the rest.
     val _voiceNoteWatchedDetectionEnabled = MutableStateFlow(PreferencesManager.DEFAULT_VOICE_NOTE_DETECTION_ENABLED)
     val _voiceNoteWatchedTreeUri = MutableStateFlow<String?>(null)
+    // TASK-1187: the received-only pair, the counters and the ledger.
+    val _voiceNoteIncomingOnly = MutableStateFlow(PreferencesManager.DEFAULT_VOICE_NOTE_INCOMING_ONLY)
+    val _voiceNoteBusinessIncomingOnly = MutableStateFlow(PreferencesManager.DEFAULT_VOICE_NOTE_INCOMING_ONLY)
+    val _voiceNoteIncomingSkipCount = MutableStateFlow(0)
+    val _voiceNoteBusinessIncomingSkipCount = MutableStateFlow(0)
+    val _voiceNoteSkippedLedgerJson = MutableStateFlow<String?>(null)
+    override val voiceNoteIncomingOnly: Flow<Boolean> get() = _voiceNoteIncomingOnly
+    override val voiceNoteBusinessIncomingOnly: Flow<Boolean> get() = _voiceNoteBusinessIncomingOnly
+    override val voiceNoteIncomingSkipCount: Flow<Int> get() = _voiceNoteIncomingSkipCount
+    override val voiceNoteBusinessIncomingSkipCount: Flow<Int> get() = _voiceNoteBusinessIncomingSkipCount
+    override val voiceNoteSkippedLedgerJson: Flow<String?> get() = _voiceNoteSkippedLedgerJson
+    override suspend fun saveVoiceNoteIncomingOnly(enabled: Boolean) { _voiceNoteIncomingOnly.value = enabled }
+    override suspend fun saveVoiceNoteBusinessIncomingOnly(enabled: Boolean) { _voiceNoteBusinessIncomingOnly.value = enabled }
+    override suspend fun bumpVoiceNoteIncomingSkipCount() { _voiceNoteIncomingSkipCount.value += 1 }
+    override suspend fun bumpVoiceNoteBusinessIncomingSkipCount() { _voiceNoteBusinessIncomingSkipCount.value += 1 }
+    override suspend fun saveVoiceNoteSkippedLedgerJson(json: String?) { _voiceNoteSkippedLedgerJson.value = json }
     // TASK-681: the LAN-offload (OmniVoice) gate and its config triple.
     val _remoteOmnivoiceEnabled = MutableStateFlow(PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_ENABLED)
     val _remoteOmnivoiceEndpoint = MutableStateFlow(PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_ENDPOINT)
@@ -159,6 +175,13 @@ internal class FakePreferencesManager : PreferencesManager {
     override val outputFolderUri: Flow<String?> get() = _outputFolderUri
     private val _transcriptExportFormat = MutableStateFlow(PreferencesManager.DEFAULT_TRANSCRIPT_EXPORT_FORMAT)
     override val transcriptExportFormat: Flow<String> get() = _transcriptExportFormat
+    private val _markdownExportContent = MutableStateFlow(PreferencesManager.DEFAULT_MARKDOWN_EXPORT_CONTENT)
+    override val markdownExportContent: Flow<String> get() = _markdownExportContent
+    // GH #223 (TASK-1195): the interface member is abstract like its
+    // siblings, so every implementer must override it; this fake does, for
+    // tests that flip the knob.
+    private val _autoSaveSourceNames = MutableStateFlow(PreferencesManager.DEFAULT_AUTO_SAVE_SOURCE_NAMES)
+    override val autoSaveSourceNames: Flow<Boolean> get() = _autoSaveSourceNames
     override val vadEnabled: Flow<Boolean> get() = _vadEnabled
     override val vadAdvisoryDismissed: Flow<Boolean> get() = _vadAdvisoryDismissed
     private val _onboardingCompleted = MutableStateFlow(false)
@@ -204,6 +227,7 @@ internal class FakePreferencesManager : PreferencesManager {
     override val voiceNoteBusinessTreeUri: Flow<String?> get() = _voiceNoteBusinessTreeUri
     override val voiceNoteWatchedDetectionEnabled: Flow<Boolean> get() = _voiceNoteWatchedDetectionEnabled
     override val voiceNoteWatchedTreeUri: Flow<String?> get() = _voiceNoteWatchedTreeUri
+    // (the TASK-1187 members live with their backing fields above)
     override val remoteOmnivoiceEnabled: Flow<Boolean> get() = _remoteOmnivoiceEnabled
     override val remoteOmnivoiceEndpoint: Flow<String> get() = _remoteOmnivoiceEndpoint
     override val remoteOmnivoiceApiKey: Flow<String> get() = _remoteOmnivoiceApiKey
@@ -262,6 +286,8 @@ internal class FakePreferencesManager : PreferencesManager {
     override suspend fun saveSignaturePosition(position: String) { _signaturePosition.value = position }
     override suspend fun saveOutputFolderUri(uri: String?) { _outputFolderUri.value = uri }
     override suspend fun saveTranscriptExportFormat(format: String) { _transcriptExportFormat.value = format }
+    override suspend fun saveMarkdownExportContent(content: String) { _markdownExportContent.value = content }
+    override suspend fun saveAutoSaveSourceNames(enabled: Boolean) { _autoSaveSourceNames.value = enabled }
     override suspend fun saveVadEnabled(enabled: Boolean) { _vadEnabled.value = enabled }
     override suspend fun saveVadAdvisoryDismissed(dismissed: Boolean) { _vadAdvisoryDismissed.value = dismissed }
     override suspend fun saveOnboardingCompleted(completed: Boolean) { _onboardingCompleted.value = completed }
@@ -408,6 +434,13 @@ internal class FakePreferencesManager : PreferencesManager {
     override val textScalePreference: Flow<String> = _textScale
     override suspend fun saveTextScale(value: String) {
         _textScale.value = value
+    }
+
+    // TASK-1200
+    val _readingMode = MutableStateFlow(PreferencesManager.DEFAULT_READING_MODE)
+    override val readingMode: Flow<String> = _readingMode
+    override suspend fun saveReadingMode(value: String) {
+        _readingMode.value = value
     }
 
     override suspend fun clearAllBenchmarkResults() {

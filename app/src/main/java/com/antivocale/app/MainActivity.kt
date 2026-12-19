@@ -20,6 +20,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.content.ContextCompat
 import com.antivocale.app.data.PreferencesManager
 import com.antivocale.app.data.ShareShortcutManager
@@ -210,14 +212,24 @@ class MainActivity : AppCompatActivity() {
 
             // Observe transcription state and update PiP auto-enter params
             LaunchedEffect(Unit) {
-                InferenceService.isTranscribing.collect { isTranscribing ->
-                    updatePipParams(isTranscribing)
+                InferenceService.pipEligibleTranscribing.collect { pipEligible ->
+                    updatePipParams(pipEligible)
                 }
             }
 
             AntiVocaleTheme(brand = theme, mode = themeMode, textScale = textScale) {
                 Surface(
-                    modifier = Modifier.fillMaxSize(),
+                    // TASK-1159: debug-only, so uiautomator dumps can
+                    // address testTagged nodes as resource ids. The whole
+                    // semantics modifier is gated (not just the flag inside
+                    // it): release composes no empty config node either.
+                    // Dialog windows compose their own semantics roots, so
+                    // a future dialog tag needs its own flag there.
+                    modifier = if (BuildConfig.DEBUG) {
+                        Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
                     color = MaterialTheme.colorScheme.background
                 ) {
                     DisclosurePreferencesProvider(preferencesManager, applicationScope) {
@@ -282,7 +294,7 @@ class MainActivity : AppCompatActivity() {
         // On API 26-30 (before setAutoEnterEnabled), manually enter PiP during transcription
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
             Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
-            InferenceService.isTranscribing.value
+            InferenceService.pipEligibleTranscribing.value
         ) {
             enterPipMode()
         }

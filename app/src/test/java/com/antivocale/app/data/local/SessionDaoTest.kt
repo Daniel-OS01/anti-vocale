@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -58,6 +59,50 @@ class SessionDaoTest {
 
     private fun chunk(taskId: String, start: Long, end: Long, text: String = "text@$start") =
         SessionChunkEntity(taskId = taskId, startSample = start, endSample = end, text = text)
+
+    @Test
+    fun liveTransitionsCannotRecreateClearedOrTerminalWork() = runBlocking {
+        val active = session("t1")
+        val paused = active.copy(state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM)
+        val part = chunk("t1", 0, 10)
+        val row = LogEntity(id = "id1", taskId = "t1", type = "AUDIO", timestamp = 1L, status = "PROCESSING")
+        assertFalse(dao.createIfLive(active))
+        db.logDao().insert(row)
+        assertTrue(dao.createIfLive(active))
+        dao.deleteSession("t1")
+        assertFalse(dao.updateIfLive(active))
+        assertFalse(dao.checkpointIfLive(active, part))
+        assertFalse(dao.parkIfLive(paused, null))
+        assertTrue(dao.getChunks("t1").isEmpty())
+        assertEquals("PROCESSING", db.logDao().getByTaskId("t1")!!.status)
+
+        assertTrue(dao.createIfLive(active))
+        db.logDao().failNonTerminal("t1", "interrupted", 0L)
+        assertFalse(dao.checkpointIfLive(active, part))
+        assertFalse(dao.parkIfLive(paused, null))
+        assertEquals(active, dao.getSession("t1"))
+        assertEquals("ERROR", db.logDao().getByTaskId("t1")!!.status)
+        db.logDao().deleteById("id1")
+        assertFalse(dao.updateIfLive(active))
+        assertFalse(dao.parkIfLive(paused, null))
+    }
+
+    @Test
+    fun completingPauseKeepsHistoryChunksAndAudioTogether() = runBlocking {
+        db.logDao().insert(LogEntity(id = "id1", taskId = "t1", type = "AUDIO", timestamp = 1L, status = "PROCESSING"))
+        val active = session("t1")
+        val paused = active.copy(state = TranscriptionSessionEntity.STATE_PAUSED_COMPLETING)
+        val part = chunk("t1", 0, 10)
+        assertTrue(dao.createIfLive(active))
+        assertTrue(dao.checkpointIfLive(active, part))
+        assertTrue(dao.parkIfLive(paused, "paused"))
+        assertEquals(listOf(paused), dao.getPausedSessions())
+        assertEquals(listOf(active.filePath), dao.getLiveSourcePaths())
+        assertEquals(listOf(part), dao.getChunks("t1"))
+        val row = db.logDao().getByTaskId("t1")!!
+        assertEquals("PAUSED", row.status)
+        assertEquals("paused", row.errorMessage)
+    }
 
     @Test
     fun `upsertSession inserts and a re-upsert replaces the row`() = runBlocking {

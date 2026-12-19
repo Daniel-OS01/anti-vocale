@@ -80,6 +80,7 @@ class VoiceNoteDetectorTest {
         assertFalse("a double event 999ms later is the same arrival", arrivals.observe(pathHash, 1_999L))
         assertFalse("even one straddling the old bucket boundary", arrivals.observe(pathHash, 2_001L))
         assertTrue("a re-copy past the window is a new arrival", arrivals.observe(pathHash, 60_000L))
+        assertFalse("an older sweep is not another arrival", arrivals.observe(pathHash, 1_000L))
         assertFalse("the re-copy's own double event collapses", arrivals.observe(pathHash, 60_999L))
         assertTrue("a different file is always independent",
             arrivals.observe("other.m4a".hashCode().toLong(), 1_050L))

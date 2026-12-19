@@ -94,6 +94,10 @@
     <string name="speaker_skipped_native_labels">Puhujien tunnisteet ohitettiin: transkriptio sisältää jo puhujien tunnisteet.</string>
     <string name="speaker_skipped_memory_budget">Puhujien tunnisteet ohitettiin: tallenne on liian pitkä analysoitavaksi tällä laitteella.</string>
     <string name="speaker_skipped_resumed_stint">Puhujien tunnisteet ohitettiin: jatkettu ajo ei rakenna ääniaikajanaa uudelleen.</string>
+    <string name="refinement_skipped_load_failed">Viimeistely ohitettiin: valittu malli ei latautunut; toimitettiin nopean mallin teksti.</string>
+    <string name="refinement_skipped_inference_failed">Viimeistely epäonnistui: valittu malli ei tuottanut tekstiä; toimitettiin nopean mallin teksti.</string>
+    <string name="refinement_skipped_loop">Viimeistely ohitettiin: valittu malli jäi silmukkaan; toimitettiin nopean mallin teksti.</string>
+    <string name="refinement_skipped_collapse">Viimeistely ohitettiin: valitun mallin tuloste romahti; toimitettiin nopean mallin teksti.</string>
     <string name="summary_partial_note">(osaa transkriptiosta ei voitu tiivistää)</string>
     <string name="copy_summary">Kopioi tiivistelmä</string>
     <string name="copy_original">Kopioi alkuperäinen</string>
@@ -122,6 +126,9 @@
     <string name="tour_title_models">Hanki malli</string>
     <string name="tour_body_welcome">Transkriptio tapahtuu kokonaan tässä puhelimessa; äänitesi ei koskaan lähde siitä mihinkään. Kolme pikavinkkiä ennen kuin aloitat.</string>
     <string name="tour_title_welcome">Tervetuloa Anti-Vocaleen</string>
+    <string name="tour_title_reading_mode">Miten tulokset avataan?</string>
+    <string name="tour_body_reading_mode">Kun transkriptio valmistuu, ilmoitusta napauttamalla tekstin voi avata puolen näytön ikkunana sen sovelluksen päällä, jota käytit, leijuvana kuplana tai kuten ennen sovelluksen listassa. Valitse oma suosikkisi; voit vaihtaa sen milloin tahansa asetuksista.</string>
+    <string name="tour_bubble_caveat">Joillakin puhelimilla (ColorOS) kupla avautuu laajennettuna kerran eikä jätä leijuvaa kuplapäätä näkyviin.</string>
     <string name="voice_message_duration">ääniviesti</string>
     <string name="source_was_video">Lähde: videotiedosto</string>
     <string name="processed_in">Käsitelty ajassa %1$s</string>
@@ -154,6 +161,8 @@
     <string name="parakeet_stock_description">n. %1$d Mt • %2$d kieltä • Oletus: nopein monikielinen vaihtoehto</string>
     <string name="whisper_title">Whisper</string>
     <string name="whisper_description">Monikielinen puheentunnistus</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • Monikielinen ASR • paras laatu laitteella</string>
     <string name="whisper_small_title">Whisper Small</string>
     <string name="whisper_small_description">n. %1$d Mt • Pienempi tarkkuus erityisesti meluisalla äänellä • Kielen automaattinen tunnistus epäluotettava (oletuksena sovelluksen kieli) • Vain heikkotehoisille laitteille</string>
     <string name="whisper_turbo_title">Whisper Turbo</string>
@@ -373,6 +382,20 @@
     <string name="add_in_settings">Lisää Asetuksista</string>
     <string name="recommended">Suositeltu</string>
     <string name="best_italian_badge">Paras italian kielellä</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">Tarkkuus</string>
+    <string name="metric_speed_label">Nopeus</string>
+    <string name="metric_awards_provenance">Palkintojen sijoitukset tulevat sovelluksen mitatusta mallivertailusta.</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">Erittäin hidas</string>
+    <string name="metric_speed_level_2">Hidas</string>
+    <string name="metric_speed_level_3">Kohtalainen</string>
+    <string name="metric_speed_level_4">Nopea</string>
+    <string name="metric_speed_level_5">Erittäin nopea</string>
+    <string name="metric_award_accuracy">Tarkin</string>
+    <string name="metric_award_speed">Nopein</string>
+    <string name="metric_award_compactness">Kompaktein</string>
+    <string name="metric_award_languages">Eniten kieliä</string>
     <string name="downloading">Ladataan…</string>
     <string name="connecting_to_huggingface">Yhdistetään HuggingFaceen…</string>
     <string name="cancel_download">Peruuta lataus</string>
@@ -486,6 +509,11 @@
     <string name="save">Tallenna</string>
     <string name="auto_copy_title">Automaattinen kopiointi</string>
     <string name="auto_copy_description">Kopioi valmis teksti leikepöydälle. Ilmoituksesta voi kopioida edelleen käsin.</string>
+    <string name="reading_mode_title">Avaa tulokset ilmoituksista</string>
+    <string name="reading_mode_description">Ikkuna näyttää transkription puolen näytön kokoisena kerroksena sen sovelluksen päällä, jota käytit. Kupla näyttää transkription keskustelun päällä leijuvana chat-kuplana. Sovellus avaa transkriptilistan kuten ennen. Joillakin puhelimilla (ColorOS) kupla avautuu laajennettuna kerran eikä jätä leijuvaa kuplapäätä näkyviin.</string>
+    <string name="reading_mode_option_sheet">Ikkuna nykyisen sovelluksen päällä</string>
+    <string name="reading_mode_option_notification">Avaa sovellus</string>
+    <string name="reading_mode_option_bubble">Kupla nykyisen sovelluksen päällä</string>
     <string name="output_folder_title">Automaattinen tallennus kansioon</string>
     <string name="output_folder_description">Jokainen transkriptio tallennetaan erilliseen .txt-tiedostoon valitsemaasi kansioon (esim. Drive tai Syncthing).</string>
     <string name="output_folder_choose">Valitse kansio</string>
@@ -526,9 +554,11 @@
     <string name="summary_preset_summary">Tiivistelmä</string>
     <string name="summary_preset_action_items">Toimenpiteet</string>
     <string name="summary_preset_meeting_minutes">Kokouksen muistio</string>
+    <string name="summary_preset_clean_text">Siistitty teksti</string>
     <string name="summary_preset_custom">Mukautettu</string>
     <string name="summary_preset_action_items_prompt">Listaa tämän tekstin toimenpiteet lyhyenä luettelona, yksi rivi per kohta, tekstin kielellä. Sisällytä vastuuhenkilöt ja määräajat, kun ne mainitaan. Palauta vain luettelo.</string>
     <string name="summary_preset_meeting_minutes_prompt">Kirjoita tästä tekstistä kokouksen muistio: käsitellyt aiheet, tehdyt päätökset ja toimenpiteet vastuuhenkilöineen, tekstin kielellä. Säilytä nimet ja numerot. Palauta vain muistio.</string>
+    <string name="summary_preset_clean_text_prompt">Palauta transkriptio siistityssä luettavassa muodossa: poista epäröinnit ja täytesanat, jotka eivät lisää mitään (öö, niinku, tarkotan kun pelkkää täytettä), ja yhdistä lauseet sujuvasti; säilytä varovaisuusilmaukset ja mielipiteet (ehkä, kai, luulisin) ja jokainen puhujan väite; soveltaa puhujan itsensä korjauksia ja pidä vain korjattu arvo. Älä lisää, poista tai käännä sisältöä; pysy transkription kielessä. Palauta vain siistitty teksti.</string>
 
     <string name="punctuation_default_prompt">Lisää tähän transkriptioon välimerkit ja suuraakkostuksen. Säilytä jokainen sana täsmälleen sellaisenaan; älä korjaa, käännä, lisää tai poista mitään. Tulosta vain korjattu transkriptio.</string>
     <string name="punctuation_default_prompt_conservative">Lisää tähän transkriptioon välimerkit, suuraakkostuksen ja kappalejaot. Älä käännä, älä tee yhteenvetoa äläkä lisää, poista, järjestele uudelleen tai korjaa yhtään sanaa: sanajärjestyksen on pysyttävä täsmälleen kirjoitetussa muodossa. Tulosta vain muotoiltu transkriptio.</string>
@@ -556,6 +586,7 @@
     <string name="share_format_no_cues">Tästä merkinnästä ei ole tallennettu aikaleimoja; aikaleimalliset vaihtoehdot jakavat pelkän tekstin.</string>
     <string name="share_format_txt_file_audio_name">Tekstitiedosto äänen tiedostonimellä (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Tekstitiedosto äänen tiedostonimellä ja päivämäärällä (%1$s)</string>
+    <string name="share_format_txt_timed_file_audio_name">Lähdeäänen nimellä tallennettu aikaleimoitettu tekstitiedosto (%1$s)</string>
     <string name="share_format_original_audio">Alkuperäinen ääni</string>
     <string name="share_audio">Jaa ääni</string>
     <string name="saved_to_folder_nameless">Tallennettu kohteeseen %1$s</string>
@@ -835,6 +866,7 @@
     </plurals>
     <string name="interrupted_run_notifications_title">Ilmoitukset keskeytyneistä suorituksista</string>
     <string name="interrupted_run_notifications_description">Näytä ilmoitus, kun sovelluksen uudelleenkäynnistyksen keskeyttämät suoritukset suljetaan seuraavalla käynnistyskerralla.</string>
+    <string name="notifications_permission_grant_hint">Ilmoitukset ovat pois päältä. Napauta avataksesi sovelluksen asetukset ja ottaaksesi ne käyttöön; valmiit transkriptiot saapuvat ilmoituksina.</string>
     <string name="action_dismiss">Hylkää</string>
     <string name="model_info_title">Mallin tiedot</string>
     <string name="model_info_section_languages">Tuetut kielet</string>
@@ -881,6 +913,8 @@
     <string name="model_info_best_for_nemotron">Suoratoistotranskriptio pitkille äänille</string>
     <string name="model_info_notes_nemotron">Matalan viiveen suoratoistotransduceri. Monikielinen automaattitunnistus suoratoistokohtaisella kielivalinnalla.</string>
     <string name="model_info_best_for_gemma">Multimodaalinen suuri kielimalli teksti- ja äänitehtäviin</string>
+    <string name="model_info_best_for_cohere_transcribe">Paras laitteella mitattu laatu tälle kielelle (~%1$d MB)</string>
+    <string name="model_info_notes_cohere">Dekoodaa vain omalla kielellään; mukana tuleva runner käsittelee koko leikkeen 30 sekunnin ikkunoissa; sovelluksen säikeasetus ei päde tässä</string>
     <string name="model_info_notes_gemma">Ei optimoitu pelkkään puheentunnistukseen. Käytä edistyneisiin ominaisuuksiin, kuten äänen ymmärtämiseen yhdistettynä tekstin tuottamiseen.</string>
     <string name="model_info_benchmark_wer">Sanavirheaste (italia): %.1f%%</string>
     <string name="benchmark_busy">%1$s on parhaillaan transkriptiossa; aja suorituskykytesti uudelleen, kun malli on vapaa</string>
@@ -897,6 +931,7 @@
     <string name="share_target_gemma">Anti-Vocale (Gemma)</string>
     <string name="share_target_nemotron">Anti-Vocale (Nemotron)</string>
     <string name="share_target_gigaam">Anti-Vocale (GigaAM)</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_external">Anti-Vocale (Ulkoinen)</string>
     <string name="share_shortcut_transcribe_with">Transkriboi mallilla %1$s</string>
     <string name="external_none_imported">Ulkoisia malleja ei ole tuotu</string>
@@ -918,6 +953,10 @@
     <string name="external_importing_file">Tuodaan %1$s (%2$d/%3$d)…</string>
     <string name="external_import_cancelled">Lataus peruutettu</string>
     <string name="external_import_failed">Tuonti epäonnistui: %1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="one">Tämä repositorio sisältää %1$d sherpa-onnx-mallikansion. Avaa Hugging Facessa haluamasi kielen kansio, kopioi sen osoite ja liitä se tähän.</item>
+        <item quantity="other">Tämä repositorio sisältää %1$d sherpa-onnx-mallikansiota. Avaa Hugging Facessa haluamasi kielen kansio, kopioi sen osoite ja liitä se tähän.</item>
+    </plurals>
     <string name="external_imported">Tuotu: %1$s</string>
     <!-- TASK-924: the builtin-restore arm of the offline bundle transfer -->
     <string name="bundle_restored_builtin">Palautettu: %1$s</string>
@@ -1050,11 +1089,20 @@
     <string name="subtitle_timeout_description">Kuinka kauan tekstitytetyn videon valinta-ilmoitus odottaa, ennen kuin transkriptio käynnistyy itsestään.</string>
     <string name="transcript_export_format_title">Automaattitallennuksen tiedostomuoto</string>
     <string name="transcript_export_format_description">Automaattitallennuskansioon tallennettavien tiedostojen muoto. Aikaleimalliset muodot kirjoitetaan vain, kun transkriptio tuotti ajoitustietoja.</string>
+    <string name="auto_save_source_names_title">Nimeä tiedostot lähdeäänen mukaan</string>
+    <string name="auto_save_source_names_description">Automaattisesti tallennettavat tiedostot saavat lähdeäänitiedoston nimen (Voice-Note.opus muuttuu muotoon Voice-Note.txt, Voice-Note_timed.txt, Voice-Note.srt). Pois käytöstä säilyttää nykyisen nimen päiväyksellä ja ensimmäisillä sanoilla.</string>
     <string name="transcript_export_format_txt">Pelkkä teksti</string>
     <string name="transcript_export_format_txt_timed">Aikaleimallinen teksti (kokeellinen)</string>
     <string name="transcript_export_format_srt">SRT-tekstitys (kokeellinen)</string>
     <string name="transcript_export_format_srt_word">SRT-tekstitys sanojen ajoituksella (kokeellinen)</string>
     <string name="transcript_export_format_vtt">WebVTT-tekstitys (kokeellinen)</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">Markdown-tiedoston sisältö</string>
+    <string name="markdown_export_content_transcript">Vain transkriptio</string>
+    <string name="markdown_export_content_summary">Vain tekoälytiivistelmä</string>
+    <string name="markdown_export_content_both">Transkriptio ja tekoälytiivistelmä</string>
+    <string name="markdown_heading_transcript">Transkriptio</string>
+    <string name="markdown_heading_summary">Tekoälytiivistelmä</string>
     <string name="partial_transcript_label">Osittainen transkriptio</string>
     <string name="decoded_of_total">Dekoodattu %1$s / %2$s</string>
     <string name="decoded_so_far">Dekoodattu %1$s</string>
@@ -1237,6 +1285,11 @@
     <string name="voice_note_watched_folder_card_desc">Lukeaksesi viestit, myönnä kerran käyttöoikeus kansioon, johon toinen sovellus tallentaa ne (mikä tahansa kansio tämän laitteen tallennustilassa):</string>
     <string name="voice_note_watched_folder_sheet_step2">Avaa kansio, johon toinen sovellus tallentaa ääniviestit (esimerkiksi Music › Signal):</string>
     <string name="voice_note_watched_folder_sheet_step3">Kun tämä kansio on valittuna (älä avaa sitä), napauta KÄYTÄ TÄTÄ KANSIOTA ja sitten SALLI.</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">Vain vastaanotetut ääniviestit</string>
+    <string name="voice_note_incoming_only_description">Tekstien lukemiseen kellossa: ohittaa itse äänittämäsi ja lähettämäsi ääniviestit, joten vain muilta vastaanotetut viestit transkriboidaan. Vastaanotettu viesti tunnistetaan ilmoituksestaan, joten viesti, joka saapuu median automaattisen latauksen ollessa pois päältä, keskustelun ollessa auki näytöllä tai mykistetystä keskustelusta, voi jäädä huomaamatta ja ohittua; tämä toimii parhaiten, kun WhatsAppin median automaattinen lataus on päällä. Ohitettu viesti luetaan vain pituuden mittaamiseksi, minkä jälkeen se poistetaan. Vaatii lähettäjän tunnistuksen ja ilmoitusoikeuden.</string>
+    <string name="voice_note_incoming_only_disabled_hint">Ota käyttöön ääniviestien lähettäjän tunnistus (alla) ja myönnä ilmoitusoikeus.</string>
+    <string name="voice_note_incoming_only_skipped_count">Ohitetut lähetetyt ääniviestit: %1$d</string>
     <string name="bundle_restore_download_active">Tämän mallin lataus on vielä käynnissä. Odota sen valmistumista tai peruuta se ja tuo paketti sitten uudelleen.</string>
     <string name="model_download_restore_active">Tämän mallin palautus on käynnissä. Odota sen valmistumista ja lataa se sitten uudelleen.</string>
 

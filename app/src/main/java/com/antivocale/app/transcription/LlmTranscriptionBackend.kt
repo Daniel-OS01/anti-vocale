@@ -16,6 +16,17 @@ class LlmTranscriptionBackend @Inject constructor(
         const val BACKEND_ID = "llm"
 
         /**
+         * The litertlm bundle FILE inside a variant directory (the downloader
+         * resolves the dir, the LiteRT config needs the file). First match
+         * wins: a variant directory carries exactly one bundle by catalog
+         * contract. One owner for the walk - the orchestrator's Cohere load
+         * and the benchmark coordinator both resolve this way.
+         */
+        fun litertlmBundleIn(dir: java.io.File): java.io.File? =
+            dir.takeIf { it.isDirectory }?.walkTopDown()
+                ?.firstOrNull { it.isFile && it.name.endsWith(".litertlm") }
+
+        /**
          * The encoder takes ~30s per pass; the orchestrator splits longer inputs at
          * this size and concatenates (same contract as Whisper/Qwen3 chunking).
          * Public so the model-card label (GH #49, TASK-370/#371) and tests derive
@@ -43,7 +54,14 @@ class LlmTranscriptionBackend @Inject constructor(
     }
 
     override val id: String = BACKEND_ID
-    override val maxChunkDurationSeconds: Int = AUDIO_CHUNK_SECONDS
+    // TASK-1161 review: the OMNI_RUNNER lane is whole-file (the runner
+    // segments internally); chunking would reload the model per chunk.
+    override val maxChunkDurationSeconds: Int
+        get() = if (llmManager.getCurrentBackend() == LlmManager.Backend.OMNI_RUNNER) {
+            Int.MAX_VALUE
+        } else {
+            AUDIO_CHUNK_SECONDS
+        }
 
     // TASK-370: the audio encoder is far more boundary-sensitive than the ASR
     // decoders (mid-word 30s cuts garble Gemma chunks); VAD-aligned segmentation
@@ -60,22 +78,43 @@ class LlmTranscriptionBackend @Inject constructor(
     // (TranscriptionBackendManager.gateInputsFor, TASK-873), so this getter
     // serves them only when no selection is known; the orchestrator consumes
     // it on the initialized backend.
+    // TASK-1161 review: the OMNI_RUNNER lane is whole-file (the runner
+    // segments internally); VAD-aligned chunking would fight the runner's
+    // own window boundaries and reload the model per chunk.
     override val requiresVadAlignedChunking: Boolean
-        get() = requiresVadAlignedChunkingFor(llmManager.getModelPath())
+        get() = if (llmManager.getCurrentBackend() == LlmManager.Backend.OMNI_RUNNER) {
+            false
+        } else {
+            requiresVadAlignedChunkingFor(llmManager.getModelPath())
+        }
 
     // TASK-872 gate-round: the model's own "Speaker N:" lines ARE the
     // diarization; the GH #83 post-pass would double-label every cue.
     override val emitsNativeSpeakerLabels: Boolean
         get() = isVibeVoiceModel(llmManager.getModelPath())
 
-    override val displayName: String = "Gemma (LiteRT-LM)"
+    // TASK-1161: lane-aware, so the active-model row names the engine that
+    // is actually serving: a Cohere speech2text bundle routes to the
+    // omni_runner exec lane and would otherwise advertise "Gemma" while
+    // running Cohere.
+    override val displayName: String
+        get() = if (llmManager.getCurrentBackend() == LlmManager.Backend.OMNI_RUNNER) {
+            "Cohere Transcribe 2 (omni_runner)"
+        } else {
+            "Gemma (LiteRT-LM)"
+        }
     override val supportsAudio: Boolean = true
-    override val supportsText: Boolean = true
+    // TASK-1161 review: on the OMNI_RUNNER lane text generation always
+    // fails; supportsText must read the lane so the clean refusal path
+    // fires instead of a raw exception reaching the user.
+    override val supportsText: Boolean
+        get() = llmManager.getCurrentBackend() != LlmManager.Backend.OMNI_RUNNER
 
     override suspend fun initialize(context: Context, config: BackendConfig): Result<Unit> {
         val llmConfig = config as? BackendConfig.LiteRTConfig
             ?: return Result.failure(IllegalArgumentException("Invalid config type for LlmTranscriptionBackend"))
 
+        appContext = context.applicationContext // TASK-1161: captured for the exec lane
         val result = llmManager.initialize(context, llmConfig.modelPath)
         if (result.isSuccess && isVibeVoiceModel(llmConfig.modelPath)) {
             Log.i(TAG, "VibeVoice model detected at ${llmConfig.modelPath}; transcription routed to the multi-turn 3.47s-window path")
@@ -84,6 +123,13 @@ class LlmTranscriptionBackend @Inject constructor(
     }
 
     override suspend fun transcribeAudio(samples: FloatArray, sampleRate: Int, prompt: String): Result<TranscriptionResult> {
+        // TASK-1161: the omni_runner exec lane (Cohere speech2text bundles).
+        // The runner is a whole-file CLI: the in-memory samples are written to
+        // a temp WAV and the file path goes to the executor. The runner
+        // handles window segmentation internally; no chunking here.
+        if (llmManager.getCurrentBackend() == LlmManager.Backend.OMNI_RUNNER) {
+            return transcribeViaRunner(samples, sampleRate)
+        }
         if (isVibeVoiceModel(llmManager.getModelPath())) {
             // TASK-872: the VibeVoice multi-turn path; each 3.47s window is one
             // conversation turn, and the model emits "Speaker N: text" per turn.
@@ -97,6 +143,32 @@ class LlmTranscriptionBackend @Inject constructor(
             .mapLegacyNotInitialized()
             .map { text -> TranscriptionResult(text = text) }
     }
+
+    /**
+     * TASK-1161: the omni_runner exec lane. The samples are written to a
+     * temp WAV file (the runner is file-based, the backend interface is
+     * PCM-based) and the file goes to [LlmManager.transcribeViaRunner].
+     * The temp file is always cleaned up.
+     */
+    private suspend fun transcribeViaRunner(samples: FloatArray, sampleRate: Int): Result<TranscriptionResult> {
+        val context = appContext ?: return Result.failure(
+            TranscriptionException.NotInitialized())
+        val modelPath = llmManager.getModelPath() ?: return Result.failure(
+            TranscriptionException.NotInitialized())
+        val durationMs = (samples.size.toLong() * 1000L) / sampleRate
+        val tempWav = kotlin.io.path.createTempFile(
+            prefix = "omni_runner_", suffix = ".wav").toFile()
+        return try {
+            tempWav.writeBytes(WavUtils.floatSamplesToWav(samples, sampleRate))
+            llmManager.transcribeViaRunner(context, tempWav.absolutePath, durationMs)
+                .map { text -> TranscriptionResult(text = text) }
+        } finally {
+            tempWav.delete()
+        }
+    }
+
+    /** The application context, captured at initialize time for the exec lane. */
+    private var appContext: android.content.Context? = null
 
     /**
      * TASK-1108 review: LlmManager surfaces a dead engine as a plain

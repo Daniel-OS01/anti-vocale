@@ -1,6 +1,6 @@
 # Plural rules for values-fi
 
-Extracted from values/strings.xml (1243 strings, 35 plural keys).
+Extracted from values/strings.xml (1290 strings, 36 plural keys).
 
 CLDR cardinal categories for fi: **one, other**
 
@@ -20,6 +20,7 @@ Every plural key in the package must supply exactly these quantities:
 - `interrupted_runs_oom_text`: `one`, `other`
 - `model_info_languages_count`: `one`, `other`
 - `model_info_max_audio_seconds`: `one`, `other`
+- `external_import_ambiguous_sherpa_subtree`: `one`, `other`
 - `conversation_group_count`: `one`, `other`
 - `subtitle_import_skipped_cues`: `one`, `other`
 - `folder_watch_transcribe_existing`: `one`, `other`

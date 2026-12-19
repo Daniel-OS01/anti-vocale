@@ -46,6 +46,7 @@ import com.antivocale.app.service.AudioRequestIntent
 import com.antivocale.app.service.BulkRedoReport
 import com.antivocale.app.service.HistoryBulkRedo
 import com.antivocale.app.service.PreparedBatch
+import com.antivocale.app.service.BubbleConversations
 import com.antivocale.app.service.InferenceEnqueue
 import com.antivocale.app.service.InferenceService
 import com.antivocale.app.service.LongAudioDecider
@@ -201,7 +202,7 @@ data class LogEntry(
 
     /** A final transcript (the collapsed preview and Share gate on it). */
     val hasCompletedResult: Boolean
-        get() = status == Status.SUCCESS && result.isNotEmpty()
+        get() = hasCompletedResult(status, result)
 
     /**
      * TASK-711 (GH #123): a transcript exists and Copy delivers it, final or
@@ -214,9 +215,23 @@ data class LogEntry(
      * affordance; the menu/swipe gates key on delivery, not salvage).
      */
     val hasCopyableResult: Boolean
-        get() = result.isNotEmpty() &&
-            (status == Status.SUCCESS || status == Status.PROCESSING || status == Status.PAUSED)
+        get() = hasCopyableResult(status, result)
 }
+
+/**
+ * The Share-gate law over (status, text): a final, non-empty transcript.
+ * TASK-1207: the reading surfaces (sheet/bubble) share this with the
+ * History gates instead of re-expressing it inline; the text operand is
+ * whatever rendered form the caller holds (raw result or the TASK-598
+ * annotated transcript; the annotation preserves non-emptiness).
+ */
+fun hasCompletedResult(status: LogEntry.Status, text: String): Boolean =
+    status == LogEntry.Status.SUCCESS && text.isNotEmpty()
+
+/** The TASK-711 copy law over (status, text); see [LogEntry.hasCopyableResult]. */
+fun hasCopyableResult(status: LogEntry.Status, text: String): Boolean =
+    text.isNotEmpty() && (status == LogEntry.Status.SUCCESS ||
+        status == LogEntry.Status.PROCESSING || status == LogEntry.Status.PAUSED)
 
 /**
  * A partial-transcription state younger than this is treated as an IN-FLIGHT transcription
@@ -226,6 +241,13 @@ data class LogEntry(
  * mid-transcription) → a genuine interruption worth offering to recover.
  */
 private const val RECOVERY_STALE_THRESHOLD_MS = 15_000L
+
+/** A parked transcript is a fallback when no work is active or queued. */
+internal fun selectActiveTranscription(rows: List<LogEntry>): LogEntry? =
+    rows.firstOrNull { it.status == LogEntry.Status.PROCESSING && it.result.isNotEmpty() }
+        ?: rows.firstOrNull { it.status == LogEntry.Status.PROCESSING }
+        ?: rows.firstOrNull { it.status == LogEntry.Status.QUEUED }
+        ?: rows.firstOrNull { it.status == LogEntry.Status.PAUSED }
 
 @HiltViewModel
 class LogsViewModel @Inject constructor(
@@ -394,15 +416,8 @@ class LogsViewModel @Inject constructor(
             }.map { entities -> entities.map { it.toLogEntry() } }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /**
-     * The currently active transcription entry (PROCESSING, falling back to QUEUED).
-     * Prioritises entries that already have interim text from progressive transcription.
-     * Used by the PiP view to efficiently observe only the relevant entry.
-     */
-    val activeTranscription: StateFlow<LogEntry?> = logs.map { logList ->
-        logList.firstOrNull { (it.status == LogEntry.Status.PROCESSING || it.status == LogEntry.Status.PAUSED) && it.result.isNotEmpty() }
-            ?: logList.firstOrNull { it.status == LogEntry.Status.PROCESSING || it.status == LogEntry.Status.QUEUED || it.status == LogEntry.Status.PAUSED }
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+    val activeTranscription: StateFlow<LogEntry?> = logs.map { selectActiveTranscription(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     /**
      * TASK-1037 phase 4: the task id owning the live, pausable session
@@ -904,13 +919,14 @@ class LogsViewModel @Inject constructor(
 
     fun deleteLog(id: String) {
         evictRow(id)
-        viewModelScope.launch {
+        appScope.launch(ioDispatcher) {
             val entity = logDao.getById(id)
             logDao.deleteByIdWithParts(id)
             // TASK-1037 phase 4 review: a PAUSED row's session must not
             // outlive its row (the paused notification would stay posted
             // with nothing behind it).
             entity?.let { orchestrator.discardSession(it.taskId, appContext) }
+            pruneReadingBubbleShortcuts()
         }
     }
 
@@ -1197,7 +1213,24 @@ class LogsViewModel @Inject constructor(
             logDao.deleteAllWithParts()
             // TASK-1037 phase 4 review: the wipe takes the sessions too.
             orchestrator.discardAllSessions(appContext)
+            pruneReadingBubbleShortcuts()
         }
+    }
+
+    /**
+     * TASK-1201: the reading-bubble conversation shortcuts age out with
+     * their rows. Recomputed from the live row set after every deletion
+     * wave (single row and wipe alike); a prune failure must never break
+     * the deletion that triggered it, so BubbleConversations.pruneStale's
+     * runCatching owns the error containment.
+     */
+    private suspend fun pruneReadingBubbleShortcuts() {
+        // TASK-1201 device fix: shortcuts are per-task (each result gets its
+        // own bubble), so the live set is every row's taskId derivation.
+        val live = logDao.allTaskIds().mapTo(mutableSetOf()) { taskId ->
+            BubbleConversations.shortcutIdFor(null, null, taskId)
+        }
+        BubbleConversations.pruneStale(appContext, live)
     }
 
     fun logRequest(

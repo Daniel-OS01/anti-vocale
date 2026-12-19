@@ -66,16 +66,17 @@ class LogsViewModelActiveTranscriptionTest : ViewModelTeardownTest() {
         sourcePackageName = null
     )
 
-    /**
-     * Tests the selection logic used by activeTranscription.
-     * This mirrors the exact map function from LogsViewModel.
-     */
-    private fun selectActive(entities: List<LogEntity>): LogEntry? {
-        val logList = entities.map { it.toLogEntry() }
-        return logList.firstOrNull {
-            it.status == LogEntry.Status.PROCESSING && it.result.isNotEmpty()
-        } ?: logList.firstOrNull { it.status == LogEntry.Status.PROCESSING }
-            ?: logList.firstOrNull { it.status == LogEntry.Status.QUEUED }
+    private fun selectActive(entities: List<LogEntity>): LogEntry? =
+        selectActiveTranscription(entities.map { it.toLogEntry() })
+
+    @Test
+    fun parkedTextDoesNotHideRunningOrQueuedWork() {
+        val parked = makeEntity("parked", status = "PAUSED", result = "partial")
+        val queued = makeEntity("queued", status = "QUEUED")
+        val running = makeEntity("running", status = "PROCESSING")
+        assertEquals("running", selectActive(listOf(parked, queued, running))?.taskId)
+        assertEquals("queued", selectActive(listOf(parked, queued))?.taskId)
+        assertEquals("parked", selectActive(listOf(parked))?.taskId)
     }
 
     @Test

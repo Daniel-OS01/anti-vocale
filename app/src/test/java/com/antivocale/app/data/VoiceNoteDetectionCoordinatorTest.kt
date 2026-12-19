@@ -52,6 +52,8 @@ class VoiceNoteDetectionCoordinatorTest {
         val enqueuedCatchups = mutableListOf<Boolean>()
         val enqueuedUris = mutableListOf<String?>()
         val enqueuedGates = mutableListOf<com.antivocale.app.util.SharedAudioHandler.PreCopyDurationGate?>()
+        // TASK-1187: the received-only gate's forwarded value per enqueue.
+        val enqueuedIncomingOnly = mutableListOf<Boolean>()
         val preferences = FakePreferencesManager()
         val treeGrant = mockk<VoiceNoteTreeGrant>()
         /** TASK-1135: the batch gate resolves through this mock's own
@@ -70,12 +72,13 @@ class VoiceNoteDetectionCoordinatorTest {
             com.antivocale.app.transcription.staticRegistry(),
             treeGrant,
             mockk<VoiceNoteAutoTranscriber> {
-                coEvery { enqueue(any(), any(), any(), any(), any(), any()) } coAnswers {
+                coEvery { enqueue(any(), any(), any(), any(), any(), any(), any()) } coAnswers {
                     enqueued += firstArg<String>()
                     enqueuedUris += thirdArg<String?>()
                     enqueuedCatchups += arg<Boolean>(4)
                     firstEnqueue.complete(firstArg<String>())
                     enqueuedGates.add(args[5] as com.antivocale.app.util.SharedAudioHandler.PreCopyDurationGate?)
+                    enqueuedIncomingOnly += arg<Boolean>(6)
                     if (enqueuedGates.size == 3) thirdGateRecorded.complete(Unit)
                     VoiceNoteAutoTranscriber.EnqueueOutcome.ENQUEUED
                 }
@@ -512,6 +515,36 @@ class VoiceNoteDetectionCoordinatorTest {
         val atDisarm = resolutions
         delay(250)
         assertEquals("disarm stops the backstop too", atDisarm, resolutions)
+        h.scope.cancel()
+    }
+
+    /**
+     * TASK-1187: the received-only gate's forwarding seam. The live value
+     * (written by the preference's own collector in production, set here
+     * directly like rearmIntervalMs) must reach EVERY enqueue call: a
+     * note queued behind a mid-burst toggle rides the latest value.
+     */
+    @Test
+    fun `the received-only gate's live value reaches the enqueue`() = runBlocking {
+        val h = Harness({ true })
+        h.coordinator.reconcile(prefEnabled = true, treeUri = TREE_URI)
+        h.coordinator.liveIncomingOnly = true
+        withTimeout(5_000) {
+            while (h.enqueued.size < 1) {
+                h.detections.tryEmit(entry("/voice/PTT-gate.opus").copy(id = 42L)); delay(10)
+            }
+        }
+        assertEquals(true, h.enqueuedIncomingOnly.first())
+        h.coordinator.liveIncomingOnly = false
+        withTimeout(5_000) {
+            while (h.enqueued.size < 2) {
+                h.detections.tryEmit(entry("/voice/PTT-after.opus").copy(id = 43L)); delay(10)
+            }
+        }
+        // First/last (not an exact list): the re-emit loop can land a
+        // duplicate of the second entry, which carries the same value.
+        assertEquals(true, h.enqueuedIncomingOnly.first())
+        assertEquals("the latest value applies to the next note", false, h.enqueuedIncomingOnly.last())
         h.scope.cancel()
     }
 }
