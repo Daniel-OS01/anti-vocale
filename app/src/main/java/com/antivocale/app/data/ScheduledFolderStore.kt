@@ -253,8 +253,15 @@ object ScheduledFoldersJson {
         .put("periodHours", periodHours)
         .put("recursiveBaselined", recursiveBaselined)
         .put("snapshot", JSONArray(snapshot.map { snap ->
-            JSONObject().put("name", snap.name).put("size", snap.size)
+            val o = JSONObject().put("name", snap.name).put("size", snap.size)
                 .put("enqueuedAt", snap.enqueuedAt ?: JSONObject.NULL)
+            // Written only when set: refused entries are the rare tail, and
+            // the retention-1000 worst case should not carry a null key per
+            // entry (the size contract above).
+            if (snap.refusedBy != null) o.put("refusedBy", snap.refusedBy)
+            // Same rare-tail rule as refusedBy (the llm row's model key).
+            if (snap.refusedByModel != null) o.put("refusedByModel", snap.refusedByModel)
+            o
         }))
         .apply { recursiveBaselineCutoff?.let { put("recursiveBaselineCutoff", it) } }
         // R6: written only when set, so a record without profiles keeps
@@ -283,7 +290,13 @@ object ScheduledFoldersJson {
                         val s = snaps.getJSONObject(i)
                         val name = s.optString("name")
                         if (name.isBlank()) continue
-                        add(FileSnapshot(name, s.optLong("size", 0), enqueuedAt(s)))
+                        // refusedBy is absent on every pre-field entry and
+                        // on normal enqueues; blank reads as null.
+                        val refusedBy = s.optString("refusedBy").ifBlank { null }
+                        // The llm row's model key: same absent-means-null
+                        // treatment as refusedBy.
+                        val refusedByModel = s.optString("refusedByModel").ifBlank { null }
+                        add(FileSnapshot(name, s.optLong("size", 0), enqueuedAt(s), refusedBy, refusedByModel))
                     }
                 },
                 // A missing key is a pre-recursion record: false makes the

@@ -8,6 +8,7 @@ import com.antivocale.app.ui.AppNavigation
 import com.antivocale.app.manager.EngineWedgeTimeoutException
 import com.antivocale.app.util.DecodedOfTotalFormat
 import com.antivocale.app.util.SubtitleParser
+import com.antivocale.app.util.onFailureRethrowingCancel
 import com.antivocale.app.audio.AudioDurationPolicy
 import com.antivocale.app.audio.AudioPreprocessor
 import com.antivocale.app.audio.BlankDecodeSpeechProbe
@@ -103,6 +104,10 @@ class TranscriptionOrchestrator @Inject constructor(
     // TASK-1037 (GH #190) phase 3: the resumable-session store the pipeline
     // checkpoints into and the resume path rehydrates from.
     private val sessionDao: SessionDao,
+    // TASK-1122 (GH #190): the transcript-parts seam the terminal landing
+    // rides (inline below threshold, prefix + parts above; the reader law's
+    // one owner).
+    private val transcriptTextStore: com.antivocale.app.data.local.TranscriptTextStore,
 ) {
     private suspend fun globalLanguage(backendId: String): String =
         preferencesManager.preferredLanguageFor {
@@ -304,9 +309,9 @@ class TranscriptionOrchestrator @Inject constructor(
      * seed. The run-level heartbeat ticks only when this is set, so a run
      * that never seeds (subtitle import/extract, text LLM) costs no ticks,
      * and - the correctness half - a STALE seed left by an earlier crashed
-     * run is NOT refreshed by an unrelated later run: the tick's re-save
-     * would keep the dead run's recovery offer past the staleness gate
-     * forever. Reset at [processRequest] entry; set by the two seed-write
+     * run is NOT refreshed by an unrelated later run: the tick's timestamp
+     * refresh would keep the dead run's recovery offer past the staleness
+     * gate forever. Reset at [processRequest] entry; set by the two seed-write
      * sites ([updateInterimResult]'s throttled save and the first-pass
      * outcome save). Racy-by-design-adjacent: the serial service queue owns
      * runs, and the SubtitleChoiceTimeoutWorker concurrency is the
@@ -384,6 +389,36 @@ class TranscriptionOrchestrator @Inject constructor(
         java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap())
 
     /**
+     * TASK-1132: the in-flight run's accumulated-text source (lazy: the
+     * multi-MB copy is made only if a user cancel actually asks for it),
+     * keyed by the owning task id: the read discards a publication from
+     * another run, because the extendsRow provenance guard at the read is
+     * vacuous on an empty row and a stale publication consumed by a later
+     * cancel would land the WRONG run's text. The pipelines publish their
+     * in-scope accumulator here; the run is reset at [processRequest]
+     * entry under the run mutex (serialized runs, so the field is always
+     * THIS run's) and cleared in its finally so a finished marathon does
+     * not pin its text. Read ONLY from the cancelled run's own unwind
+     * ([cancelIfPending]'s user arm, reached from processRequestInner's
+     * catch): by then the pipeline's mutations have stopped, and the id
+     * key is the belt over the serialization assumption (a direct
+     * concurrent processRequest, an Open Transcribe arrival, can have
+     * re-published under its own id).
+     * @Volatile: publish sites run on pipeline coroutines while the
+     * cancel-side invoke() needs the latest publication visible without a
+     * lock (a stale null would silently drop the full-text fallback).
+     */
+    private class RunAccumulatedText(val taskId: String, val source: () -> String?)
+
+    @Volatile
+    private var runAccumulatedTextSource: RunAccumulatedText? = null
+
+    /** TASK-1132: the pipelines' publication of [runAccumulatedTextSource]. */
+    internal fun publishRunAccumulatedText(taskId: String, source: () -> String?) {
+        runAccumulatedTextSource = RunAccumulatedText(taskId, source)
+    }
+
+    /**
      * TASK-1037 phase 4: the task id owning a pausable session stint right
      * now (null when none). Set at resume entry and at fresh engage, cleared
      * at stint end by the pipeline's finally: the boundary checks that
@@ -415,12 +450,14 @@ class TranscriptionOrchestrator @Inject constructor(
 
     /**
      * TASK-1037 phase 6: the engage's free-space floor. A session run
-     * writes its chunk rows and a final history row measured around
-     * 1.2 MB at the 4h ceiling; on a nearly-full disk the honest
-     * degradation is NO session (the transcription still runs; resume
-     * is simply not offered) rather than a refusal or a mid-run disk
-     * failure losing the whole batch. Unreadable stats fail OPEN
-     * (engage), the policy's standing convention.
+     * writes its chunk rows and a final history row that measured around
+     * 1.2 MB at the then-4h ceiling (TASK-1122 lifted the ceiling; the
+     * floor still guards the same write class, now at marathon lengths);
+     * on a nearly-full disk the honest degradation is NO session (the
+     * transcription still runs; resume is simply not offered) rather than
+     * a refusal or a mid-run disk failure losing the whole batch.
+     * Unreadable stats fail OPEN (engage), the policy's standing
+     * convention.
      */
     private fun sessionStoreHasFreeSpace(context: Context): Boolean {
         val free = runCatching {
@@ -503,7 +540,7 @@ class TranscriptionOrchestrator @Inject constructor(
         // seed. It covers the pre-decode
         // stretches (accurate-model load, whole-file preprocessing) and
         // everything between, which the per-stretch chase kept missing. The
-        // subtitle arms never seed (verified: no savePartial in their
+        // subtitle arms never seed (verified: no seed arming in their
         // scopes) so their stay inside the span is a no-op.
         return runMutex.withLock {
             // Run-scoped resets INSIDE the lock (Fable advisor review
@@ -516,10 +553,16 @@ class TranscriptionOrchestrator @Inject constructor(
             runIsSessionRun = false
             runIsSessionCandidate = false
             runSpeakerCountHint = overrides.speakerCountHint.coerceAtLeast(0)
-            withSeedHeartbeat {
-                processRequestInner(
-                    taskId, requestType, filePath, overrides,
-                    queuePosition, queueTotal, context, cacheDir, listener, coroutineScope, keepBackendLoaded)
+            runAccumulatedTextSource = null
+            try {
+                withSeedHeartbeat {
+                    processRequestInner(
+                        taskId, requestType, filePath, overrides,
+                        queuePosition, queueTotal, context, cacheDir, listener, coroutineScope, keepBackendLoaded)
+                }
+            } finally {
+                // TASK-1132: a finished run must not pin its multi-MB text.
+                runAccumulatedTextSource = null
             }
         }
     }
@@ -708,10 +751,7 @@ class TranscriptionOrchestrator @Inject constructor(
                     listener = listener, coroutineScope = coroutineScope,
                     onSkipped = { outcome -> dualSkip = outcome },
                 )
-            }.onFailure {
-                // Cancellation must propagate (the house contract): a
-                // cancelled job may not keep loading models.
-                if (it is kotlinx.coroutines.CancellationException) throw it
+            }.onFailureRethrowingCancel {
                 // TASK-584 review: an unexpected failure AFTER a skip was
                 // recorded left the degradation unreported on the row (the
                 // run degraded but carried no skip verdict); keep whatever
@@ -766,9 +806,7 @@ class TranscriptionOrchestrator @Inject constructor(
             // contract above), never break the run for the credit.
             runCatching {
                 logDao.setModelName(taskId, phase2Name ?: displayNameForBackend(context, phase2BackendId))
-            }.onFailure {
-                if (it is kotlinx.coroutines.CancellationException) throw it
-            }
+            }.onFailureRethrowingCancel()
             // TASK-1108 review: snapshot the resolved backend id at LOAD time
             // for the mid-stint NotInitialized self-heal's closure (the same
             // load-time-snapshot discipline as the language pin below): a
@@ -785,9 +823,13 @@ class TranscriptionOrchestrator @Inject constructor(
             val runLanguagePin = siblingPin ?: resolvedLanguagePin(context, phase2BackendId, languageOverride)
             // Freeze the same backend-aware pin as History. The first pass
             // may select a different refinement backend after candidacy.
-            val sessionRun = if (freshSessionCandidate) {
+            // A readable probe enables measured engagement even if the
+            // header understates the duration. Only the long-file probe
+            // suppresses first-pass seeding before actual engagement.
+            val measuredSessionRun = probedDurationSeconds?.let {
                 SessionRunContext(runLanguagePin, source, sourcePackage, senderName)
-            } else null
+            }
+            val sessionRun = if (freshSessionCandidate) measuredSessionRun else null
             // Design F4: the accurate model failed to load but a complete
             // first pass exists. recoverFirstPass below routes it through the
             // SAME funnel as F5 (punctuation and summary included), so both
@@ -843,9 +885,17 @@ class TranscriptionOrchestrator @Inject constructor(
             // (the COMPLETING state). Completeness is derived from the DATA
             // (prefix end vs the actual total recorded at the COMPLETING
             // transition), never from the state string the cold-start
-            // recovery already rewrote to PAUSED_SYSTEM.
+            // recovery already rewrote to PAUSED_SYSTEM. Equality, not
+            // reach: before that transition the total is the engage-time
+            // container claim, and an under-reporting tag (GH #91 class,
+            // TASK-1128) puts that claim BELOW the real content, so a
+            // prefix merely REACHING it proves nothing about the audio
+            // remaining (the killed stint would deliver as a silently
+            // truncated transcript). Both values come from the same decoded
+            // sample counter at the transition, so a rewritten total equals
+            // the prefix end exactly.
             val completingResume = resumeSession != null && resumeSession.totalOutputSamples
-                ?.let { total -> (resumePrefixRows.lastOrNull()?.endSample ?: 0L) >= total } == true
+                ?.let { total -> (resumePrefixRows.lastOrNull()?.endSample ?: 0L) == total } == true
             // The last checkpoint zeroes crashAtOffsetCount, so a count on a
             // completing resume means a native crash or low-memory kill AFTER
             // the decode finished, inside the post-passes: rerunning the
@@ -905,6 +955,7 @@ class TranscriptionOrchestrator @Inject constructor(
                         resumeSession = resumeSession,
                         resumePrefixRows = resumePrefixRows,
                         sessionRun = sessionRun,
+                        measuredSessionRun = measuredSessionRun,
                         probedDurationSeconds = probedDurationSeconds,
                         // TASK-1060.4: a resumed stint holds only its tail,
                         // so the pipeline hands it the windowed arm, which
@@ -2560,16 +2611,22 @@ class TranscriptionOrchestrator @Inject constructor(
         // with interim writes suppressed, so without a fresh seed the state
         // goes stale and the interruption dialog misfires mid-run.
         runCatching {
-            logDao.updateInterimResult(taskId, outcome.text, isPartial = true)
+            // TASK-1122 increment 3: the first-pass text spills past the cap
+            // like any other one-shot landing.
+            transcriptTextStore.landFullInterim(taskId, outcome.text)
             // Phase 4 review: a session CANDIDATE never seeds (the
             // fail-open fast pass of a candidate whose header later
             // engages the session would otherwise arm the interrupted-run
             // dialog for work that parks, the TASK-602 class; the row's
             // interim text is unaffected).
             if (!runIsSessionCandidate) {
-                runArmedSeed = true
-                preferencesManager.savePartialTranscriptionState(outcome.text)
+                armRecoverySeed(outcome.text)
             }
+        }.onFailureRethrowingCancel {
+            // TASK-1137 review: a swallowed CancellationException here let
+            // the already-cancelled run continue into phase-2 loading (the
+            // house contract this consolidation exists to close).
+            Log.w(TAG, "Fast first-pass landing failed for $taskId", it)
         }
         return FirstPassOutcome(
             text = outcome.text,
@@ -3440,6 +3497,11 @@ class TranscriptionOrchestrator @Inject constructor(
          *  event, where the decoded duration decides whether a session
          *  engages at all. */
         sessionRun: SessionRunContext? = null,
+        /** TASK-1128: the would-be session for a fresh run whose READABLE
+         *  duration claim sat under the engage floor (the GH #91 lying-tag
+         *  class); the pipeline engages it on the decoded seconds crossing
+         *  [AudioDurationPolicy.SESSION_MIN_SECONDS] mid-stream. */
+        measuredSessionRun: SessionRunContext? = null,
         /** TASK-1037 (efficiency round): the session-eligibility probe's
          *  duration value when it ran, reused by the TASK-450 gate below so
          *  a session-candidate request pays one metadata open, not two. */
@@ -3685,6 +3747,7 @@ class TranscriptionOrchestrator @Inject constructor(
                 resumeSession = ratchetedSession,
                 resumePrefixRows = resumePrefixRows,
                 sessionRun = sessionRun,
+                measuredSessionRun = measuredSessionRun,
                 // GH #83: the pipeline is the DEFAULT contiguous path
                 // (Parakeet); without this the collector only reached
                 // the whole-file branch and every default run skipped
@@ -3782,11 +3845,21 @@ class TranscriptionOrchestrator @Inject constructor(
             // TASK-699 stage 2: the run-level span (processRequest) covers
             // this stretch and the ladder rungs alike; with emitInterim the
             // emitted partials refresh the seed themselves.
+            // TASK-1132: the cancel-close fallback source for this arm (the
+            // latest streaming partial is the whole-file text so far).
+            // AtomicReference: the streaming callback may fire on the
+            // backend's own thread, off-coroutine, while the cancel unwind
+            // reads the source from the run's coroutine - the fence keeps
+            // a late partial visible instead of a stale null (the plain
+            // captured local had no happens-before edge).
+            val latestStreamingPartial = java.util.concurrent.atomic.AtomicReference<String?>(null)
+            publishRunAccumulatedText(taskId) { latestStreamingPartial.get() }
             val result = backend.transcribeAudioStreaming(
                 prompt = resolvedPrompt,
                 samples = preprocessingResult.chunks.first(),
                 sampleRate = preprocessingResult.sampleRate
             ) { partial ->
+                latestStreamingPartial.set(partial)
                 if (emitInterim) {
                     updateInterimResult(taskId, partial)
                     listener.onInterimResult(
@@ -4182,6 +4255,8 @@ class TranscriptionOrchestrator @Inject constructor(
         val chunkCount = chunks.size
         Log.i(TAG, "VAD-segmented progressive path: $chunkCount segments")
         val accumulatedText = StringBuilder()
+        // TASK-1132: the cancel-close fallback source (lazy; see the field).
+        publishRunAccumulatedText(taskId) { accumulatedText.toString() }
         var failedSegments = 0
         var blankSegments = 0
         // TASK-664: segments that entered the empty-chunk ladder.
@@ -4452,6 +4527,10 @@ class TranscriptionOrchestrator @Inject constructor(
             // seed went stale mid-run. Single-model runs with the toggle
             // off keep the old no-interim-writes behavior.
             val progressiveText = if (progressiveEnabled) StringBuilder() else null
+            // TASK-1132: the cancel-close fallback source for this arm
+            // (progressive mode accumulates; with the toggle off there is
+            // no in-memory text to keep, the pre-existing behavior).
+            publishRunAccumulatedText(taskId) { progressiveText?.toString() }
             var seedText = ""
 
             // TASK-606 (round 16): a wedge is recorded and the run RETURNs a
@@ -4700,11 +4779,16 @@ class TranscriptionOrchestrator @Inject constructor(
          *  (null when ineligible); consumed at the header event, where the
          *  decoded duration decides whether a session engages. */
         sessionRun: SessionRunContext? = null,
+        /** TASK-1128: the same identity for a run whose readable duration
+         *  claim sat under the engage floor; consumed at the first chunk
+         *  boundary where the DECODED seconds cross it. */
+        measuredSessionRun: SessionRunContext? = null,
     ): Result<TranscriptionResult> {
         val resolvedPrompt = resolvePrompt(prompt)
         // TASK-597: the streaming path's sample retention has no memory
-        // budget of its own (the valve is a flat 4h while the whole-file arm
-        // gates on min(ram/4, heap/2)); with speaker labels on, every decoded
+        // budget of its own (it refuses no duration, TASK-1122 increment 4,
+        // while the whole-file arm gates on min(ram/4, heap/2)); with
+        // speaker labels on, every decoded
         // chunk is pinned for the whole run (64KiB/s: 115MB at 30min) and
         // applySpeakerLabels' merge allocates a second copy. Apply the SAME
         // budget: estimate the retention cost from the source duration, and
@@ -4759,6 +4843,11 @@ class TranscriptionOrchestrator @Inject constructor(
         val pipelineStartMs = System.currentTimeMillis()
         val chunkProcessingStartTime = System.currentTimeMillis()
         val accumulatedText = StringBuilder()
+        // TASK-1132: the cancel-close fallback source (lazy; see the field).
+        // Covers the marathon default path AND the resumed-stint prefill
+        // (the builder seeds from the prefix rows, so a cancelled resume
+        // keeps the stitched whole, not just this stint's tail).
+        publishRunAccumulatedText(taskId) { accumulatedText.toString() }
         var totalDurationSeconds = 0.0
         // Actual decoded duration: replaces the header's metadata-derived value
         // at the summary sites, repairing the metadata-less-container case (0s
@@ -4901,8 +4990,7 @@ class TranscriptionOrchestrator @Inject constructor(
                     crashAtOffsetCount = 0,
                     updatedAtMs = now,
                 ).also { activeSession = it })
-            }.onFailure {
-                if (it is kotlinx.coroutines.CancellationException) throw it
+            }.onFailureRethrowingCancel {
                 // A failed checkpoint degrades to today's behavior (the
                 // chunk is in memory; the final result is unaffected; a
                 // later resume simply re-decodes this chunk's range).
@@ -5071,7 +5159,16 @@ class TranscriptionOrchestrator @Inject constructor(
                 .getOrNull()?.let { (it * SESSION_SAMPLE_RATE).toLong() }
                 ?: resumeSession!!.totalOutputSamples
                 ?: Long.MAX_VALUE
-            val remaining = (totalSamples - resumeOffsetSamples).coerceAtLeast(0L)
+            // TASK-1128 review F6: a measured-engage session's stored total
+            // is the tag's under-reporting claim (GH #91 class), and the
+            // live duration read above can throw or lie the same way.
+            // Parked PAST the claim, the subtraction goes non-positive and
+            // the old zero-floor wrote a zero-width tombstone, leaving the
+            // decode retrying the same engine-poisoned offset forever.
+            // Floor the collapsed case at one chunk-cap; a positive
+            // remaining (every honest total) keeps its exact skip.
+            val diff = totalSamples - resumeOffsetSamples
+            val remaining = if (diff > 0L) diff else chunkSamples
             val skipSamples = minOf(chunkSamples, remaining)
             val tombstoneEnd = resumeOffsetSamples + skipSamples
             runCatching {
@@ -5087,8 +5184,7 @@ class TranscriptionOrchestrator @Inject constructor(
                     updatedAtMs = System.currentTimeMillis(),
                 )
                 sessionDao.upsertSession(activeSession!!)
-            }.onFailure {
-                if (it is kotlinx.coroutines.CancellationException) throw it
+            }.onFailureRethrowingCancel {
                 Log.w(TAG, "Crash-loop tombstone write failed; decoding from the crash offset anyway", it)
             }
             // TASK-1044 single-writer rule: the row write above is the
@@ -5170,38 +5266,23 @@ class TranscriptionOrchestrator @Inject constructor(
                             event.header.totalDurationSeconds >= AudioDurationPolicy.SESSION_MIN_SECONDS &&
                             sessionStoreHasFreeSpace(context)
                         ) {
-                            val now = System.currentTimeMillis()
-                            val file = java.io.File(filePath)
-                            activeSession = TranscriptionSessionEntity(
+                            activeSession = engageEntity(
+                                identity = sessionRun,
                                 taskId = taskId,
                                 filePath = filePath,
-                                fileSizeBytes = runCatching { file.length() }.getOrDefault(0L),
-                                fileMtimeMs = runCatching { file.lastModified() }.getOrDefault(0L),
+                                // Simplify review F2: the RESOLVED prompt is
+                                // frozen at the engage, so a resumed stint runs
+                                // under the first stint's prompt, never the
+                                // current settings prompt (the frozen-identity
+                                // invariant the plan demands).
+                                prompt = resolvedPrompt,
                                 backendId = backend.id,
                                 modelPath = modelPathForBackend(backend.id),
-                                languagePin = sessionRun.languagePin,
-                                // TASK-1088: the declared speaker count, frozen at
-                                // the engage; a resumed stint restores it.
-                                speakerCountHint = runSpeakerCountHint,
-                                // TASK-1111: the first stint's cap frozen at the
-                                // engage; the resume ratchet never widens it.
                                 chunkCapSeconds = maxChunkDurationSeconds,
-                                // Simplify review F2: freeze the RESOLVED
-                                // prompt at the engage, so a resumed stint
-                                // runs under the first stint's prompt, never
-                                // the current settings prompt (the frozen-
-                                // identity invariant the plan demands).
-                                prompt = resolvePrompt(prompt),
-                                source = sessionRun.source ?: "",
-                                sourcePackage = sessionRun.sourcePackage,
-                                senderName = sessionRun.senderName,
-                                state = TranscriptionSessionEntity.STATE_ACTIVE,
                                 totalOutputSamples =
                                     (event.header.totalDurationSeconds * SESSION_SAMPLE_RATE).toLong()
                                         .takeIf { it > 0L },
-                                accumulatedComputeMs = 0,
-                                createdAtMs = now,
-                                updatedAtMs = now,
+                                computeMs = 0,
                             )
                             runCatching { sessionDao.upsertSession(activeSession!!) }
                             // The seed disarm flips HERE, not only at resume
@@ -5231,7 +5312,15 @@ class TranscriptionOrchestrator @Inject constructor(
                         // sentinel is consumed at ONE site in
                         // processRequestInner, before any error surface.
                         if (activeSession != null && sessionPauseRequested.remove(taskId)) {
-                            Log.i(TAG, "Session pause honored at chunk boundary (decoded ${decodedSeconds}s of ${totalDurationSeconds}s)")
+                            // A lying tag (GH #91 class) puts the header's
+                            // claim UNDER the decoded count; "decoded 1850s
+                            // of 1200s" reads as nonsense, so the over-claim
+                            // case prints the decoded value alone.
+                            val pauseProgress = if (decodedSeconds > totalDurationSeconds)
+                                "decoded at least ${decodedSeconds}s"
+                            else
+                                "decoded ${decodedSeconds}s of ${totalDurationSeconds}s"
+                            Log.i(TAG, "Session pause honored at chunk boundary ($pauseProgress)")
                             // Phase 4 device proof: the sentinel must NOT be
                             // thrown directly out of the collect lambda: the
                             // decode stream's consumer block wraps any
@@ -5283,6 +5372,55 @@ class TranscriptionOrchestrator @Inject constructor(
                         val chunkEndMs = (decodedSeconds * 1000).toLong()
                         val chunkEndSample = decodedSamplesGlobal
                         val chunkReceiveMs = System.currentTimeMillis() - pipelineStartMs
+                        // TASK-1128 (GH #91 class): the MEASURED engage. The
+                        // dispatch probe and the header read the container
+                        // through different code paths, so a tag that
+                        // under-reports can leave the header arm declining
+                        // a marathon run; the decoded sample counter crosses
+                        // the threshold the claim denied, and the session
+                        // engages HERE. The !runIsSessionRun gate makes this
+                        // the FALLBACK only: a header engage that already
+                        // fired leaves this arm inert. The
+                        // ledger then starts at this boundary, not sample 0,
+                        // so a later resume's contiguous-prefix walk finds
+                        // the head gap and re-decodes from the start
+                        // (correct text; the pre-engage compute spent
+                        // twice). The armed recovery seed is cleared at the
+                        // engage: from here the park surface owns recovery,
+                        // and a killed session must not also raise the
+                        // interrupted-run dialog (the TASK-602 class the
+                        // header arm's ordering rule bans).
+                        if (activeSession == null && !runIsSessionRun &&
+                            measuredSessionRun != null &&
+                            decodedSeconds >= AudioDurationPolicy.SESSION_MIN_SECONDS &&
+                            sessionStoreHasFreeSpace(context)
+                        ) {
+                            val now = System.currentTimeMillis()
+                            activeSession = engageEntity(
+                                identity = measuredSessionRun,
+                                taskId = taskId,
+                                filePath = filePath,
+                                prompt = resolvedPrompt,
+                                backendId = backend.id,
+                                modelPath = modelPathForBackend(backend.id),
+                                chunkCapSeconds = maxChunkDurationSeconds,
+                                // The claim the lie made, inert by
+                                // construction: the decode is already past
+                                // it, so the equality-keyed completing arm
+                                // can never match it, and the sink only
+                                // writes a null total. The COMPLETING
+                                // transition rewrites the actual total.
+                                totalOutputSamples = (totalDurationSeconds * SESSION_SAMPLE_RATE).toLong()
+                                    .takeIf { it > 0L },
+                                computeMs = now - pipelineStartMs,
+                            )
+                            runCatching { sessionDao.upsertSession(activeSession!!) }
+                            runIsSessionRun = true
+                            setActiveSessionTaskId(taskId)
+                            clearRecoverySeed()
+                            Log.i(TAG, "Session engaged at measured ${decodedSeconds}s " +
+                                "(claimed ${totalDurationSeconds}s): taskId=$taskId backend=${backend.id}")
+                        }
                         // TASK-1037: the chunk-0 logic keys on the GLOBAL
                         // offset being zero, not the stint-local index: a
                         // resumed stint's chunk 0 is mid-file (the early
@@ -5328,19 +5466,13 @@ class TranscriptionOrchestrator @Inject constructor(
                                     samples = chunk.samples.copyOf(headSamples),
                                     sampleRate = chunk.sampleRate,
                                     prompt = resolvedPrompt
-                                ).fold(
-                                    onSuccess = { tr ->
-                                        tr.text.trim().takeIf { text -> text.isNotEmpty() }
-                                    },
-                                    // Cancellation must propagate (the house
-                                    // contract); anything else just skips the
+                                ).map { tr ->
+                                    tr.text.trim().takeIf { text -> text.isNotEmpty() }
+                                }.onFailureRethrowingCancel {
+                                    // A non-cancel failure just skips the
                                     // preview, never the run, matching the
                                     // unguarded main decode beside it.
-                                    onFailure = {
-                                        if (it is kotlinx.coroutines.CancellationException) throw it
-                                        null
-                                    },
-                                )?.let { previewText ->
+                                }.getOrNull()?.let { previewText ->
                                     updateInterimResult(taskId, previewText, advanceThrottle = false)
                                     listener.onPreviewResult(previewText)
                                 }
@@ -5481,8 +5613,7 @@ class TranscriptionOrchestrator @Inject constructor(
                                     updatedAtMs = System.currentTimeMillis()).also {
                                     activeSession = it
                                 })
-                        }.onFailure {
-                            if (it is kotlinx.coroutines.CancellationException) throw it
+                        }.onFailureRethrowingCancel {
                             Log.w(TAG, "No-progress park counter write failed", it)
                         }
                         Log.e(TAG, "Session stalled: this resume advanced 0 samples toward the " +
@@ -5596,8 +5727,7 @@ class TranscriptionOrchestrator @Inject constructor(
                     updatedAtMs = now,
                 )
                 sessionDao.upsertSession(activeSession!!)
-            }.onFailure {
-                if (it is kotlinx.coroutines.CancellationException) throw it
+            }.onFailureRethrowingCancel {
                 Log.w(TAG, "Session COMPLETING transition write failed", it)
             }
         }
@@ -5714,15 +5844,22 @@ class TranscriptionOrchestrator @Inject constructor(
         paused: SessionPaused,
         context: Context,
     ) {
-        runCatching { logDao.updateInterimResult(taskId, paused.accumulatedText, isPartial = true) }
-            .onFailure { Log.w(TAG, "Paused-stint text writeback failed for $taskId", it) }
         // Phase 4 review: the park is a run-terminal arm for this stint
         // and skips logSuccess/logError (whose clears are unconditional),
         // so the seed gets the same terminal clear here: a parked session
         // with an armed seed would raise the interrupted-run dialog
         // beside the paused notification (runs are serialized; the slot
-        // is this run's, the logError discipline).
+        // is this run's, the logError discipline). TASK-1132: the clear
+        // runs BEFORE the abortable landing, so a mid-landing
+        // cancellation cannot leave the armed seed beside the parked
+        // session.
         clearRecoverySeed()
+        runCatching { transcriptTextStore.landFullInterim(taskId, paused.accumulatedText) }
+            .onFailureRethrowingCancel {
+                // TASK-1132: an aborted park leaves the ACTIVE row to the
+                // cold-start recovery.
+                Log.w(TAG, "Paused-stint text writeback failed for $taskId", it)
+            }
         val session = runCatching { sessionDao.getSession(taskId) }.getOrNull()
         if (session == null) {
             Log.w(TAG, "SessionPaused without a session row for $taskId; only the row was parked")
@@ -5810,10 +5947,19 @@ class TranscriptionOrchestrator @Inject constructor(
      * probes the session store itself.
      */
     suspend fun cancelSessionTask(taskId: String, context: Context) {
-        val ownsSession = runCatching { sessionDao.getSession(taskId) != null }.getOrDefault(false)
-        if (!ownsSession) return
-        runCatching { closeSessionAsPartial(taskId, "Cancelled", context) }
-            .onFailure { Log.w(TAG, "Session close on cancel failed for $taskId", it) }
+        // TASK-1138 review: the ownership probe sits INSIDE the
+        // NonCancellable with the close; outside it, a cancellation at the
+        // Room dispatcher switch would be swallowed by the runCatching and
+        // read as "no session", silently skipping the close (the same
+        // stranding class the close's own protection targets).
+        runCatching {
+            withContext(NonCancellable) {
+                val ownsSession = sessionDao.getSession(taskId) != null
+                if (ownsSession) {
+                    closeSessionAsPartial(taskId, "Cancelled", context)
+                }
+            }
+        }.onFailure { Log.w(TAG, "Session close on cancel failed for $taskId", it) }
     }
 
     /**
@@ -5892,10 +6038,31 @@ class TranscriptionOrchestrator @Inject constructor(
     private suspend fun assembledSessionTextOf(taskId: String): String =
         assembledSessionText(runCatching { sessionDao.contiguousPrefixRows(taskId) }.getOrDefault(emptyList()))
 
-    /** The terminal recovery-seed clear every close site shares (TASK-699: one mutex for every seed write). */
+    /** The terminal recovery-seed clear every close site shares. */
     private suspend fun clearRecoverySeed() {
-        seedSaveMutex.withLock { preferencesManager.clearPartialTranscriptionState() }
+        seedSaveMutex.withLock {
+            // TASK-1133: the store half first (a torn clear leaves a fresh
+            // timestamp with no text, which the probe reads as no offer).
+            transcriptTextStore.clearSeed()
+            preferencesManager.clearPartialTranscriptionState()
+        }
         lastPartialSaveMs = 0L
+    }
+
+    /**
+     * TASK-1133: the seed's ONE arming shape (the first-pass site and the
+     * interim tick): the text spills to the parts store, the timestamp to
+     * a tiny prefs edit (a multi-MB text in DataStore made every refresh
+     * rewrite the whole preferences file). Store first: a torn save leaves
+     * fresher text under a stale timestamp, which reads as recovery
+     * offered for a dead run, the correct outcome. Deliberately
+     * mutex-free (the first-pass site has never held the seed mutex; the
+     * interim tick keeps its own lock at the call site).
+     */
+    private suspend fun armRecoverySeed(text: String) {
+        runArmedSeed = true
+        transcriptTextStore.saveSeed(text)
+        preferencesManager.refreshPartialTranscriptionTimestamp()
     }
 
     /**
@@ -5914,6 +6081,17 @@ class TranscriptionOrchestrator @Inject constructor(
      * the chunk rows (the row's interim column can be one throttle window
      * stale), the row closed as ERROR isPartial with the stated reason, and
      * the session rows deleted.
+     *
+     * TASK-1132 scope note: every caller arrives with no live pipeline, so
+     * the run's in-memory accumulator is gone by construction (a hard kill
+     * took it). A hard-killed MEASURED-ENGAGE session lands here with an
+     * unanchored ledger ([SessionDao.contiguousPrefixRows] correctly
+     * refuses rows that do not cover the file from sample 0), so its
+     * assembly is empty and the row keeps its preview: the pre-engage head
+     * was never checkpointed anywhere, and stitching the preview onto the
+     * ledger tail would silently elide the gap. The honest recovery for
+     * that shape is the resume surface (which re-decodes from the start);
+     * do not "upgrade" this arm into a stitch.
      */
     suspend fun closeSessionAsPartial(taskId: String, reason: String, context: Context? = null) {
         // Phase 4 review: same terminal seed clear as logError (this arm
@@ -5922,9 +6100,14 @@ class TranscriptionOrchestrator @Inject constructor(
         clearRecoverySeed()
         val text = assembledSessionTextOf(taskId)
         runCatching {
-            if (text.isNotEmpty()) logDao.updateInterimResult(taskId, text, isPartial = true)
+            if (text.isNotEmpty()) transcriptTextStore.landFullInterim(taskId, text)
             logDao.closePausedAsError(taskId, reason)
-        }.onFailure { Log.w(TAG, "Close-as-partial row write failed for $taskId", it) }
+        }.onFailureRethrowingCancel {
+            // TASK-1132: same narrowing as the park arm; no sweep touches
+            // a PAUSED row, so the aborted close leaves it to the user's
+            // Resume or Cancel tap.
+            Log.w(TAG, "Close-as-partial row write failed for $taskId", it)
+        }
         deleteSessionQuietly(taskId, "close-as-partial")
         if (context != null) {
             runCatching { PausedSessionNotifier.post(context, sessionDao) }
@@ -6369,23 +6552,39 @@ class TranscriptionOrchestrator @Inject constructor(
         // no session exists, so every success arm (including non-session
         // paths) is covered without a session-specific branch.
         deleteSessionQuietly(taskId, "success")
-        val entity = logDao.getByTaskId(taskId) ?: return
-        logDao.update(entity.toLogEntry().copy(
-            status = LogEntry.Status.SUCCESS, result = result, durationMs = durationMs,
-            // Phase 6 device-leg finding: a parked row's cause line must
-            // not survive its own completion (the 3h proof's SUCCESS row
-            // carried "Interrupted by app restart").
-            errorMessage = null,
-            isPartial = isPartial, failedChunkCount = failedChunkCount,
-            rawTranscript = rawTranscript,
-            summary = summary,
-            summarySkipReason = summarySkipReason,
-            segments = TimedSegmentsConverter.toJson(segments),
-            processingContext = ProcessingContextConverter.toJson(processing),
-            firstPassTranscript = firstPassTranscript,
-            detectedLanguage = detectedLanguage,
-            languagePin = languagePin
-        ).toEntity())
+        // TASK-1122 (GH #190): the column-scoped landing. The previous
+        // getByTaskId SELECT * + whole-row update read the just-written
+        // result back through the window, which is the first CursorWindow
+        // wall a marathon run hits; the store now decides the inline-vs-
+        // parts shape (spill lands parts first, flag last, one
+        // transaction) and the UPDATE writes only the terminal columns.
+        // An absent row stays absent (affected count 0): the old `?: return`
+        // guarded the same deleted-stays-deleted contract.
+        // TASK-1122 increment 2: the cues JSON spills under the same law
+        // (it grows at the same rate as the text in the same row; spilling
+        // only the text leaves the wall standing for diarized marathon
+        // runs). Both payloads land in the one transaction, flags last.
+        transcriptTextStore.withLanded(taskId, result, TimedSegmentsConverter.toJson(segments)) { resultColumn, resultInParts, cuesColumn, cuesInParts ->
+            logDao.updateRunTerminal(taskId, com.antivocale.app.data.local.RunTerminalColumns(
+                status = LogEntry.Status.SUCCESS.name,
+                result = resultColumn,
+                resultInParts = resultInParts,
+                durationMs = durationMs,
+                // Phase 6 device-leg finding: a parked row's cause line must
+                // not survive its own completion (the 3h proof's SUCCESS row
+                // carried "Interrupted by app restart").
+                errorMessage = null,
+                isPartial = isPartial, failedChunkCount = failedChunkCount,
+                rawTranscript = rawTranscript,
+                summary = summary,
+                summarySkipReason = summarySkipReason,
+                segments = cuesColumn,
+                segmentsInParts = cuesInParts,
+                processingContext = ProcessingContextConverter.toJson(processing),
+                firstPassTranscript = firstPassTranscript,
+                detectedLanguage = detectedLanguage,
+                languagePin = languagePin)) > 0
+        }
         // TASK-713's first-note seeding (GH #112 second half) was REMOVED by
         // maintainer direction (2026-10-08 road test): the Models filter
         // default is "All languages" and only an explicit user pick changes
@@ -6405,17 +6604,18 @@ class TranscriptionOrchestrator @Inject constructor(
         // the one that fired on a session stint's real failure) cleans up,
         // so no orphan session can outlive its row.
         deleteSessionQuietly(taskId, "error")
-        val entity = logDao.getByTaskId(taskId) ?: return
         // TASK-568: durationMs on an ERROR row is the decoded-at-failure
         // seconds written by the streaming catches (updateFailureDecodedMs),
         // not the wall-clock elapsed the callers used to pass (the very
         // confusion of the v1.5.x reports: four failures, four different
         // "lengths" that were processing time). A positive param still wins
         // (the non-streaming entry sites have no decoded figure).
-        logDao.update(entity.toLogEntry().copy(
-            status = LogEntry.Status.ERROR, errorMessage = errorMessage,
-            durationMs = if (durationMs > 0) durationMs else entity.durationMs
-        ).toEntity())
+        // TASK-1122: column-scoped like the success landing; the fallback
+        // figure rides the small-column projection (a whole-row read here
+        // would pull the salvaged interim text through the window for one
+        // Long). A null read means the row is gone: deleted stays deleted.
+        val storedDurationMs = logDao.durationMsByTaskId(taskId) ?: return
+        logDao.closeAsError(taskId, errorMessage, if (durationMs > 0) durationMs else storedDurationMs)
     }
 
     /**
@@ -6448,17 +6648,64 @@ class TranscriptionOrchestrator @Inject constructor(
         if (userCancelRequested.remove(taskId)) {
             withContext(NonCancellable) {
                 val sessionText = assembledSessionTextOf(taskId)
+                // TASK-1132: the landing runs BEFORE every destructive clear
+                // (the session delete, the seed clear). The upgrade guard's
+                // two sources, in order: the SESSION text (an honest ledger's
+                // assembly, the pre-existing upgrade path), then the run's
+                // in-memory accumulator (the fallback for the shapes the
+                // session text cannot cover: a sessionless run has no ledger
+                // at all, and a measured-engage run's ledger starts at the
+                // engage boundary so the contiguous-prefix walk correctly
+                // refuses it). Without the fallback, increment 3's preview
+                // thinning turned those cancels into preview-only survivors
+                // while clearRecoverySeed dropped the seed that held the
+                // only other full copy. The accumulator is read HERE only:
+                // this arm runs in the cancelled run's own unwind, after the
+                // pipeline's mutations stopped (see the field's contract).
+                runCatching {
+                    val row = logDao.getByTaskId(taskId)
+                    val rowText = row?.result.orEmpty().trim()
+                    if (row?.status in CANCEL_TEXT_STATUSES) {
+                        val memoryText = runAccumulatedTextSource
+                            ?.let { published ->
+                                if (published.taskId == taskId) published.source()
+                                else {
+                                    Log.w(TAG, "Discarding accumulated text published for " +
+                                        "${published.taskId}, not this run ($taskId)")
+                                    null
+                                }
+                            }
+                            ?.trim().orEmpty()
+                        // The guard passes on a thinned preview row too: the
+                        // row's stored head is a verbatim prefix of the session
+                        // text's assembly (the same trimmed chunks, the same
+                        // single-space join, contiguous-prefix order), so
+                        // length> and startsWith still hold; see landPreview's
+                        // prefix contract. Same provenance discipline for the
+                        // accumulator: it must EXTEND the row's stored head,
+                        // never replace text of another origin.
+                        val extendsRow: (String) -> Boolean = { candidate ->
+                            candidate.length > rowText.length && candidate.startsWith(rowText)
+                        }
+                        val fullText = when {
+                            extendsRow(sessionText) -> sessionText
+                            extendsRow(memoryText) -> memoryText
+                            else -> null
+                        }
+                        fullText?.let { transcriptTextStore.landFullInterim(taskId, it) }
+                    }
+                }.onFailure {
+                    // TASK-1137 review: no CE rethrow here; the whole block
+                    // runs under withContext(NonCancellable) above, so a
+                    // cancellation cannot arise (the documented exclusion
+                    // beside degradeTo).
+                    Log.w(TAG, "Cancel text landing failed for $taskId", it)
+                }
                 // Session first: a death between the writes leaves a PROCESSING
                 // row for the cold-start sweep, never a resumable cancelled run.
                 deleteSessionQuietly(taskId, "cancel")
                 clearRecoverySeed()
                 runCatching {
-                    val row = logDao.getByTaskId(taskId)
-                    val rowText = row?.result.orEmpty().trim()
-                    if (row?.status in CANCEL_TEXT_STATUSES &&
-                        sessionText.length > rowText.length && sessionText.startsWith(rowText)) {
-                        logDao.updateInterimResult(taskId, sessionText, isPartial = true)
-                    }
                     logDao.failNonTerminal(taskId, errorMessage, durationMs)
                 }.onFailure { Log.w(TAG, "Cancel row close failed for $taskId", it) }
                 if (context != null) {
@@ -6509,25 +6756,36 @@ class TranscriptionOrchestrator @Inject constructor(
 
         // TASK-390: column-scoped update (no read): a whole-row write-back could
         // resurrect a row that a concurrent close (cancel/sweep) had just terminalized.
+        // TASK-1122 increment 3 crash-survival contract: the ROW carries only
+        // the preview head while PROCESSING; durability lives in the parts-
+        // store seed below (non-session, always the FULL accumulated text;
+        // TASK-1133 moved it out of DataStore) and the
+        // session checkpoints (session runs); the full text lives in memory
+        // and lands at the terminal writes. The row's isPartial partial-
+        // survival role shrinks to the preview on a hard kill of a non-session
+        // run; the recovery dialog still offers the FULL seed.
         if (writeRow) {
-            logDao.updateInterimResult(taskId, accumulatedText, isPartial = true)
+            transcriptTextStore.landPreview(taskId, accumulatedText)
         }
 
-        // TASK-1037: NO seed arming for session runs. The DataStore seed
+        // TASK-1037: NO seed arming for session runs. The recovery seed
         // feeds the interrupted-run dialog; a parked session has its own
         // resume surface, and a session's text riding that slot would offer
         // crash recovery for work that is merely paused (the TASK-602 class).
-        // Engagement happens at the pipeline's header event, before the first
-        // interim write of the run, so no seed write can precede the flag.
+        // Engagement happens at one of two sites: the pipeline's header
+        // event (before the run's first interim write) or the TASK-1128
+        // measured crossing (mid-stream, after armed seed writes). The
+        // rule keeping this return honest is therefore an ordering
+        // invariant, not a position: any engage after the first interim
+        // write must clear the armed seed (the dual-surface ban); the
+        // measured engage site does.
         if (runIsSessionRun) return
 
         if (now - lastPartialSaveMs >= PARTIAL_SAVE_INTERVAL_MS) {
             lastPartialSaveMs = now
             runArmedSeed = true
             try {
-                seedSaveMutex.withLock {
-                    preferencesManager.savePartialTranscriptionState(accumulatedText)
-                }
+                seedSaveMutex.withLock { armRecoverySeed(accumulatedText) }
             } catch (e: Exception) {
                 Log.w(TAG, "Failed to save partial transcription state", e)
             }
@@ -6542,10 +6800,10 @@ class TranscriptionOrchestrator @Inject constructor(
     /**
      * The duration a preprocessing failure leaves on the row (TASK-522),
      * shared by every failure catch: DurationTooLong carries the real length
-     * it measured before rejecting (the only true value on the streaming
-     * valve, fired before any chunk decodes); otherwise the decoded seconds
-     * so far repair the metadata value (0.0 for metadata-less containers).
-     * A null error (the generic pipeline catch) reduces to that rule alone.
+     * it measured before rejecting (the whole-file pre-read, fired before
+     * any chunk decodes); otherwise the decoded seconds so far repair the
+     * metadata value (0.0 for metadata-less containers). A null error (the
+     * generic pipeline catch) reduces to that rule alone.
      */
     private fun failureWritebackSeconds(e: PreprocessingError?, decodedSeconds: Double = 0.0): Double? = when {
         e is PreprocessingError.DurationTooLong && e.durationSeconds > 0.0 -> e.durationSeconds
@@ -6566,7 +6824,7 @@ class TranscriptionOrchestrator @Inject constructor(
         taskId: String, accumulatedText: String, decodedSeconds: Double,
     ) {
         if (accumulatedText.isNotEmpty()) {
-            logDao.updateInterimResult(taskId, accumulatedText, isPartial = true)
+            transcriptTextStore.landFullInterim(taskId, accumulatedText)
         }
         if (decodedSeconds > 0.0) {
             logDao.updateFailureDecodedMs(taskId, (decodedSeconds * 1000).toLong())
@@ -6749,6 +7007,52 @@ class TranscriptionOrchestrator @Inject constructor(
     )
 
     /**
+     * TASK-1037/1128: the ONE [TranscriptionSessionEntity] construction.
+     * Both engage arms (the header engage and the TASK-1128 measured
+     * engage) consume this builder, so a new column has a single edit
+     * point. The arms differ only in the identity context they freeze,
+     * the resolved prompt, the claimed total output and the compute
+     * already spent at engage time; every other field is shared and
+     * owned here (speakerCountHint per TASK-1088, chunkCapSeconds per
+     * TASK-1111: both frozen at the engage, the resume ratchet never
+     * widens them).
+     */
+    private fun engageEntity(
+        identity: SessionRunContext,
+        taskId: String,
+        filePath: String,
+        prompt: String,
+        backendId: String,
+        modelPath: String,
+        chunkCapSeconds: Int,
+        totalOutputSamples: Long?,
+        computeMs: Long,
+    ): TranscriptionSessionEntity {
+        val now = System.currentTimeMillis()
+        val file = java.io.File(filePath)
+        return TranscriptionSessionEntity(
+            taskId = taskId,
+            filePath = filePath,
+            fileSizeBytes = runCatching { file.length() }.getOrDefault(0L),
+            fileMtimeMs = runCatching { file.lastModified() }.getOrDefault(0L),
+            backendId = backendId,
+            modelPath = modelPath,
+            languagePin = identity.languagePin,
+            speakerCountHint = runSpeakerCountHint,
+            chunkCapSeconds = chunkCapSeconds,
+            prompt = prompt,
+            source = identity.source ?: "",
+            sourcePackage = identity.sourcePackage,
+            senderName = identity.senderName,
+            state = TranscriptionSessionEntity.STATE_ACTIVE,
+            totalOutputSamples = totalOutputSamples,
+            accumulatedComputeMs = computeMs,
+            createdAtMs = now,
+            updatedAtMs = now,
+        )
+    }
+
+    /**
      * TASK-1037: what [prepareSessionResume] decided, and everything the
      * service needs to hydrate the queued resume request from the session
      * row (so the intent cannot disagree with persisted state; the resume
@@ -6826,23 +7130,25 @@ class TranscriptionOrchestrator @Inject constructor(
     // ---- Chunk Retry ----
 
     /**
-     * Serializes every crash-recovery seed write (the heartbeat's re-save and
-     * updateInterimResult's partial save): the heartbeat's read-then-save must
-     * be atomic against a concurrent completion save, or a tick that read
-     * older text could land after it and regress the seed with a fresh
-     * timestamp (code-review: crash before the end-of-run clear would then
-     * resume from the older text).
+     * Serializes the seed's timestamp writes (the heartbeat's tick and
+     * updateInterimResult's partial save) against the terminal clear:
+     * TASK-1133 split the seed (text in the parts store, timestamp in
+     * DataStore), so the old read-then-regress text hazard is gone; what
+     * remains ordered is a tick's refresh versus [clearRecoverySeed], so
+     * a clear cannot interleave with a refresh and resurrect a fresh
+     * timestamp for cleared-away text.
      */
     private val seedSaveMutex = Mutex()
 
     /**
-     * TASK-692/696: the seed heartbeat re-saves the partial-transcription seed
-     * every [PARTIAL_SAVE_INTERVAL_MS] so the recovery staleness gate sees a
-     * live run: re-saving the same text only refreshes the timestamp, and a
-     * silent decode stretch that outlasts the gate would otherwise let a
-     * reopen mid-run offer crash recovery for a LIVE run (TASK-602 F1 class).
-     * The isNullOrBlank guard makes it a no-op when nothing was seeded, and
-     * every write goes through [seedSaveMutex]. TASK-699 stage 2: the one
+     * TASK-692/696: the seed heartbeat refreshes the seed's TIMESTAMP every
+     * [PARTIAL_SAVE_INTERVAL_MS] so the recovery staleness gate sees a live
+     * run: a silent decode stretch that outlasts the gate would otherwise
+     * let a reopen mid-run offer crash recovery for a LIVE run (TASK-602 F1
+     * class). TASK-1133: the tick is timestamp-only (the text lives in the
+     * parts store and only changes on a real partial save); the
+     * [runArmedSeed] gate keeps it a no-op when nothing was seeded, and
+     * every refresh goes through [seedSaveMutex]. TASK-699 stage 2: the one
      * span is the run-level one (processRequest), so every stretch of a
      * seeded run ticks, including the emitInterim first decode whose
      * partials also refresh the seed themselves (a tick there is a
@@ -6864,11 +7170,11 @@ class TranscriptionOrchestrator @Inject constructor(
                 // exit: the seed arms mid-run (first interim), later ticks
                 // must run.
                 if (runArmedSeed) {
+                    // TASK-1133: the text is unchanged; only the timestamp
+                    // needs the refresh (a tiny edit now that the text
+                    // lives in the store).
                     seedSaveMutex.withLock {
-                        val seed = preferencesManager.partialTranscriptionText.first()
-                        if (!seed.isNullOrBlank()) {
-                            preferencesManager.savePartialTranscriptionState(seed)
-                        }
+                        preferencesManager.refreshPartialTranscriptionTimestamp()
                     }
                 }
             } catch (e: CancellationException) {

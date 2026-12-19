@@ -48,18 +48,31 @@ class LogsViewModelRowCacheTest : ViewModelTeardownTest() {
      *  annotation). */
     private val segmentsSource = MutableStateFlow<String?>("[{\"startMs\":0,\"endMs\":1000,\"text\":\"parola\",\"speaker\":0}]")
 
-    /** TASK-598 F2: the stored transcript source for the same flow. */
-    private val resultSource = MutableStateFlow<String?>("parola")
+    /** TASK-598 F2: the stored transcript source for the same flow
+     *  (TASK-1122: the flow arm now rides the parts seam, not the retired
+     *  getResult query; the seam's flow is non-null String). */
+    private val resultSource = MutableStateFlow<String>("parola")
+
+    /** TASK-1122: the parts seam's stand-in; only the observed full-text
+     *  flow is stubbed (the suites here never land or spill). */
+    private val partsStore = viewModelPartsStore()
 
     @Before
     fun setup() {
         Dispatchers.setMain(testDispatcher)
         logDao = mockk(relaxed = true)
         every { logDao.getAll() } returns MutableStateFlow(emptyList())
-        every { logDao.getFirstPass(any()) } returns firstPassSource
-        every { logDao.getSegments(any()) } returns segmentsSource
-        every { logDao.getResult(any()) } returns resultSource
-        viewModel = register(LogsViewModel(mockk(relaxed = true), logDao, stubPreferencesManager(), staticRegistry(), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), orchestrator = mockk(relaxed = true), duplicateGuard = mockk(relaxed = true), scheduledFolderStore = mockk(relaxed = true), profileOutcomeSource = mockk(relaxed = true), historyBulkRedo = mockk(relaxed = true), scopeProfileSource = mockk<ScopeProfileSource>(relaxed = true), scopeProfileStore = mockk(relaxed = true), appScope = appScope))
+        // TASK-1132: the first-pass flow rides the seam's sliced observed
+        // read (the whole-column DAO query is gone; same migration the cues
+        // arm made in TASK-1122 increment 2).
+        every { partsStore.fullFirstPassFlow(any()) } returns firstPassSource
+        // TASK-1122 increment 2: the cues arm rides the seam's observed
+        // full-cues flow (the raw column read a spilled row cannot
+        // reassemble from; the DAO query is gone).
+        every { partsStore.fullCuesFlow(any()) } returns segmentsSource
+        every { partsStore.fullTextFlow(any()) } returns resultSource
+        viewModel = register(LogsViewModel(mockk(relaxed = true), logDao, stubPreferencesManager(), staticRegistry(), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), orchestrator = mockk(relaxed = true), duplicateGuard = mockk(relaxed = true), scheduledFolderStore = mockk(relaxed = true), profileOutcomeSource = mockk(relaxed = true), historyBulkRedo = mockk(relaxed = true), scopeProfileSource = mockk<ScopeProfileSource>(relaxed = true), scopeProfileStore = mockk(relaxed = true), appScope = appScope, transcriptTextStore = partsStore))
+
     }
 
     @Test

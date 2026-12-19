@@ -7,7 +7,12 @@ import com.antivocale.app.ui.viewmodel.LogEntry
 
 @Entity(
     tableName = "logs",
-    indices = [Index("timestamp"), Index("contentHash")]
+    // TASK-1122: taskId carries the reader seam (fullTextOf/fullCuesOf,
+    // updateRunTerminal's single-row guard, the parts cascade). Without an
+    // index every one of those is a rowid scan over a table whose rows hold
+    // up to 1M-char columns; the index turns them into seeks. Added in
+    // migration 23 alongside the parts table.
+    indices = [Index("timestamp"), Index("contentHash"), Index("taskId")]
 )
 data class LogEntity(
     @PrimaryKey val id: String,
@@ -106,6 +111,26 @@ data class LogEntity(
      * the staging copy's mtime (that is the copy time, not the message's).
      */
     val originTimestampMs: Long? = null,
+    /**
+     * TASK-1122 (GH #190): the storage-shape flag of [result]. 0 (legacy,
+     * the migration default): result IS the whole text. 1: result is the
+     * inline PREFIX and the full text is prefix + transcript_parts by
+     * partIndex ([TranscriptTextStore] owns the reader law). Load-bearing
+     * on every whole-row rewrite: a round-trip that drops this to false on
+     * a spilled row silently truncates the row to its prefix.
+     */
+    val resultInParts: Boolean = false,
+    /**
+     * TASK-1122 increment 2: the storage-shape flag of [segments] (the cues
+     * JSON spills under the same law as [result]; the cues grow at the same
+     * rate as the text in the same row, so spilling only the text leaves
+     * the wall standing for diarized marathon runs). 0: segments IS the
+     * whole cues JSON (legacy; the migration default). 1: segments is the
+     * inline PREFIX and the full cues are prefix + transcript_parts of kind
+     * "cues" ([TranscriptTextStore.fullCuesOf] owns the reader law).
+     * Load-bearing on every whole-row rewrite, like its twin above.
+     */
+    val segmentsInParts: Boolean = false,
 )
 
 fun LogEntity.toLogEntry(): LogEntry = LogEntry(
@@ -147,6 +172,8 @@ fun LogEntity.toLogEntry(): LogEntry = LogEntry(
     sourceFolderName = sourceFolderName,
     sourceSubPath = sourceSubPath,
     originTimestampMs = originTimestampMs,
+    resultInParts = resultInParts,
+    segmentsInParts = segmentsInParts,
 )
 
 fun LogEntry.toEntity(): LogEntity = LogEntity(
@@ -185,4 +212,6 @@ fun LogEntry.toEntity(): LogEntity = LogEntity(
     sourceFolderName = sourceFolderName,
     sourceSubPath = sourceSubPath,
     originTimestampMs = originTimestampMs,
+    resultInParts = resultInParts,
+    segmentsInParts = segmentsInParts,
 )

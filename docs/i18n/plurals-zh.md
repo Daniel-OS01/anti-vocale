@@ -1,6 +1,6 @@
 # Plural rules for values-zh
 
-Extracted from values/strings.xml (1235 strings, 34 plural keys).
+Extracted from values/strings.xml (1235 strings, 35 plural keys).
 
 CLDR cardinal categories for zh: **other**
 
@@ -24,6 +24,7 @@ Every plural key in the package must supply exactly these quantities:
 - `subtitle_import_skipped_cues`: `other`
 - `folder_watch_transcribe_existing`: `other`
 - `folder_watch_period_value`: `other`
+- `folder_watch_refused_files`: `other`
 - `catchup_digest_text`: `other`
 - `bulk_redo_title`: `other`
 - `bulk_redo_summary_ready`: `other`

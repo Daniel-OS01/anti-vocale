@@ -230,9 +230,8 @@ error_model_missing_sibling,"Some model files were missing, so the app removed t
 error_native,"An internal error occurred during transcription. If this persists, try a different model.",plain,
 error_not_initialized,No model is loaded. Open the Model tab to download or select one.,plain,
 error_model_unavailable,The selected model is no longer available. Open the Model tab and select another one.,plain,
-error_audio_too_long_streaming,Audio longer than 4 hours is not supported: 4 hours is the hard session limit of the streaming path.,plain,
-error_audio_too_long_whole_file,"This audio is longer than the %1$d minute limit this device can process in a single pass (the limit depends on available memory). For long recordings use a model the app splits automatically, with VAD off: that path handles recordings up to 4 hours.",formatted,keep verbatim: ['%1$d']
-error_file_too_large,Audio files larger than 2GB are not supported.,plain,
+error_audio_too_long_whole_file,"This audio is longer than the %1$d minute limit this device can process in a single pass (the limit depends on available memory). For long recordings use a model the app splits automatically, with VAD off: that path has no length limit.",formatted,keep verbatim: ['%1$d']
+error_file_too_large,This audio file is too large to process.,plain,
 error_file_not_found,Audio file not found,plain,
 error_invalid_format,Unable to determine audio format,plain,
 error_no_audio_track,No audio track found in file,plain,
@@ -334,7 +333,7 @@ processing_queue_chunk,Processing chunk %1$d/%2$d (%3$d of %4$d)…,formatted,"k
 generating_text,Generating text response…,plain,
 download_models,Gemma Models,plain,
 gemma_advanced_features_description,"Full multimodal LLMs with advanced features: transcription, text transformation, and enrichment.",plain,
-model_limit_chunked,"Long audio is split automatically; up to %1$d hours per run, device memory otherwise",formatted,keep verbatim: ['%1$d']
+model_limit_chunked,Long audio is split automatically; no length limit,plain,
 model_limit_chunked_memory_capped,Long audio is split automatically; length is limited by device memory,plain,
 requires_huggingface_token,Requires HuggingFace token.,plain,
 add_in_settings,Add in Settings,plain,
@@ -795,7 +794,7 @@ model_info_arch_ctc,CTC (Connectionist Temporal Classification),plain,
 model_info_arch_llm,Large Language Model,plain,
 model_info_model_size,Model size,plain,
 model_info_max_audio,Max audio length,plain,
-model_info_max_audio_unlimited,"No per-segment limit; up to %1$d hours when streamed, device memory otherwise",formatted,keep verbatim: ['%1$d']
+model_info_max_audio_unlimited,No per-segment limit; length is limited by device memory,plain,
 model_info_quantization,Quantization,plain,
 model_info_recommended_threads,Recommended threads,plain,
 model_info_threads_range,%1$d – %2$d,formatted,"keep verbatim: ['%1$d', '%2$d']"
@@ -1105,6 +1104,7 @@ folder_watch_scan_now,Scan now,plain,
 folder_watch_remove,Remove,plain,
 folder_watch_period_label,Scan interval,plain,
 folder_watch_grant_failed,"Could not keep access to that folder, so it was not added. Try picking it again.",plain,
+voice_note_refused_note,"Voice note transcription skipped 1 voice note permanently: it is longer than this device can transcribe in a single pass. For long recordings use a model the app splits automatically, with VAD off.",plain,
 result_play_audio,Play audio,plain,
 result_pause_audio,Pause audio,plain,
 duplicate_found_title,Already transcribed,plain,
@@ -1270,6 +1270,8 @@ folder_watch_transcribe_existing [one],Also transcribe %1$d existing file,plural
 folder_watch_transcribe_existing [other],Also transcribe %1$d existing files,plural,supply only the quantities the locale table lists
 folder_watch_period_value [one],Every hour,plural,supply only the quantities the locale table lists
 folder_watch_period_value [other],Every %1$d h,plural,supply only the quantities the locale table lists
+folder_watch_refused_files [one],"The folder watch skipped %1$d file permanently: it is longer than this device can transcribe in a single pass. For long recordings use a model the app splits automatically, with VAD off.",plural,supply only the quantities the locale table lists
+folder_watch_refused_files [other],"The folder watch skipped %1$d files permanently: they are longer than this device can transcribe in a single pass. For long recordings use a model the app splits automatically, with VAD off.",plural,supply only the quantities the locale table lists
 catchup_digest_text [one],Transcribing %1$d voice note that arrived while the app was away. Results will appear in History.,plural,supply only the quantities the locale table lists
 catchup_digest_text [other],Transcribing %1$d voice notes that arrived while the app was away. Results will appear in History.,plural,supply only the quantities the locale table lists
 bulk_redo_title [one],Redo %d recording,plural,supply only the quantities the locale table lists

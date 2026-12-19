@@ -125,6 +125,7 @@ class LogsViewModelScopeRedoTest : ViewModelTeardownTest() {
             scopeProfileStore = scopes,
             historyBulkRedo = bulkRedo,
             scopeProfileSource = source,
+            transcriptTextStore = viewModelPartsStore(),
             appScope = appScope,
         ))
     }

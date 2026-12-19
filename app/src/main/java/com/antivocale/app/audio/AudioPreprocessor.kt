@@ -6,6 +6,8 @@ import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.util.Log
 import com.antivocale.app.util.concatFloatArrays
+import com.antivocale.app.util.formatFileSize
+import com.antivocale.app.util.onFailureRethrowingCancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.trySendBlocking
@@ -48,8 +50,10 @@ class AudioPreprocessor @Inject constructor() {
         internal const val OPUS_CLOCK_HZ = 48000
 
         /** Sanity bound for the granule read: durations past one day are
-         *  garbage (capture-pattern false positive, corrupt page); the app's
-         *  own ceilings top out at four hours. */
+         *  garbage (capture-pattern false positive, corrupt page); no
+         *  accepted duration lives near it (the streaming path is unbounded
+         *  in principle but no real recording parses past a day, and the
+         *  whole-file clamp tops out at four hours). */
         internal const val MAX_SANE_GRANULE_SECONDS = 86400.0
 
         /**
@@ -106,7 +110,32 @@ class AudioPreprocessor @Inject constructor() {
 
         private const val TARGET_SAMPLE_RATE = 16000
         private const val TARGET_CHANNELS = 1
-        private const val MAX_FILE_SIZE_BYTES = 2L * 1024 * 1024 * 1024 // 2GB sanity bound
+        // TASK-1126 (GH #206): a sanity bound against pathological inputs
+        // only (a mis-shared archive), NOT a media limit. Real limits are
+        // governed by AUDIO DURATION: the whole-file arm refuses
+        // over-ceiling audio before decode (the streaming arm refuses no
+        // duration, TASK-1122 increment 4), and MediaExtractor reads only
+        // the audio track (64-bit offsets), so container bytes never reach
+        // memory. 64GB clears any phone-recorded media (8K60 runs ~1GB per
+        // minute; an hour is ~60GB) so no real recording hits it. The old
+        // 2GB whole-file-era bound rejected a 4K clip at ~4 minutes purely
+        // on video bitrate. Metadata-less containers cannot be duration-
+        // gated before decode and keep their own byte ceiling below.
+        internal const val MAX_FILE_SIZE_BYTES = 64L * 1024 * 1024 * 1024
+
+        // The whole-file arm's only guard for containers that carry no
+        // duration metadata (the MPEG-TS class): the pre-read fails open,
+        // so bytes are the sole pre-decode proxy. Above this, decoding
+        // would grow a resident FloatArray with no bound until the heap
+        // dies; the post-decode backstop alone fires too late. 2GB is the
+        // historical bound, now scoped to exactly this class.
+        internal const val UNKNOWN_DURATION_MAX_FILE_BYTES = 2L * 1024 * 1024 * 1024
+
+        // TASK-1122 increment 4: the remuxed-segment honesty tolerance (see
+        // validateSegmentDurationHonesty). Muxer timescale rounding and codec
+        // priming both land well under 100ms; a whole second is generous for
+        // format drift while every real lie reports wildly past it.
+        private const val SEGMENT_DURATION_TOLERANCE_SECONDS = 1.0
         private const val TIMEOUT_US = 10000L
 
         /** Streaming decode channel capacity; see the Channel construction site. */
@@ -181,10 +210,16 @@ class AudioPreprocessor @Inject constructor() {
      */
     sealed class PreprocessingError(message: String) : Exception(message) {
         data object FileNotFound : PreprocessingError("Audio file not found")
-        data object FileTooLarge : PreprocessingError("Audio file exceeds 2GB limit")
+        data object FileTooLarge : PreprocessingError("Audio file exceeds the sanity size bound")
         data object InvalidFormat : PreprocessingError("Unable to determine audio format")
-        data class DurationTooLong(val ceilingSeconds: Long, val path: AudioDurationPolicy.DecodePath, val durationSeconds: Double) :
-            PreprocessingError("Audio exceeds ${ceilingSeconds / 60} minute limit on this path")
+        /**
+         * TASK-1122 increment 4 (GH #190): the only duration refusal left
+         * is the whole-file memory ceiling (the pre-read, the post-decode
+         * backstop and the in-loop measured bound all speak it); the
+         * streaming path refuses no duration, so no path label remains.
+         */
+        data class DurationTooLong(val ceilingSeconds: Long, val durationSeconds: Double) :
+            PreprocessingError("Audio exceeds ${ceilingSeconds / 60} minute limit")
         data object DurationUnknown : PreprocessingError("Could not determine audio duration")
         data class ConversionFailed(
             val reason: String,
@@ -230,12 +265,25 @@ class AudioPreprocessor @Inject constructor() {
     ): PreprocessingResult {
         Log.d(TAG, "Preparing audio: $inputPath")
         validateInputFile(inputPath)
-        val ceiling = durationCeiling(
+        if (availableRamBytes == null || maxHeapBytes == null) {
+            // Visible so a future caller omitting the readings cannot silently
+            // reintroduce a flat 600s cap looking like a low-memory device.
+            Log.w(TAG, "Duration ceiling without memory readings: failing open to the 600s floor")
+        }
+        val ceiling = AudioDurationPolicy.ceilingSeconds(
             AudioDurationPolicy.DecodePath.WHOLE_FILE_PCM, availableRamBytes, maxHeapBytes)
-        validateDuration(inputPath, AudioDurationPolicy.DecodePath.WHOLE_FILE_PCM, ceiling)
+        val probedDuration = validateDuration(inputPath, ceiling)
+        if (probedDuration == null) {
+            // TASK-1126 review: a metadata-less container at sanity-bound
+            // size would decode unbounded into one resident FloatArray
+            // before the post-decode backstop can fire (the OOM the old
+            // 2GB gate used to catch). Bytes are the only pre-decode proxy
+            // for this class.
+            checkUnknownDurationSize(inputPath)
+        }
 
         // Extract and resample audio
-        val audioData = extractToMonoFloat(inputPath)
+        val audioData = extractToMonoFloat(inputPath, ceiling)
 
         // Get duration
         val duration = audioData.samples.size.toDouble() / audioData.sampleRate
@@ -244,9 +292,9 @@ class AudioPreprocessor @Inject constructor() {
         // open when KEY_DURATION is absent, so for those files this decoded
         // length is the only ceiling evidence (the PCM is already resident here,
         // but that matches the pre-1.12 behavior instead of capping nothing).
-        if (duration > ceiling) {
-            Log.e(TAG, "Audio too long (post-decode): ${duration}s > ${ceiling}s ceiling")
-            throw PreprocessingError.DurationTooLong(ceiling, AudioDurationPolicy.DecodePath.WHOLE_FILE_PCM, duration)
+        AudioDurationPolicy.overrunSeconds(audioData.samples.size, audioData.sampleRate, ceiling)?.let { measured ->
+            Log.e(TAG, "Audio too long (post-decode): ${measured}s > ${ceiling}s ceiling")
+            throw PreprocessingError.DurationTooLong(ceiling, measured)
         }
 
         Log.d(TAG, "Audio duration: ${duration}s")
@@ -376,17 +424,14 @@ class AudioPreprocessor @Inject constructor() {
 
         // The whole-file delegation below validates with its own (tighter)
         // ceiling: pre-reading STREAMING here would duplicate the metadata
-        // open and refuse with the wrong path label for a request that
-        // actually decodes whole-file.
+        // open for a request that actually decodes whole-file.
+        // TASK-1122 increment 4 (GH #190): the streaming path enforces NO
+        // duration ceiling at any length; the decode is chunked and
+        // checkpointed, and the header below reads the duration it needs
+        // itself, so there is no probe to keep here either.
         val decodeWholeFile = enableVad && context != null
         require(!(decodeWholeFile && startOffsetSamples > 0)) {
             "startOffsetSamples is the pipelined path's resume mechanism; the whole-file/VAD arm does not support it"
-        }
-        if (!decodeWholeFile) {
-            validateDuration(
-                inputPath,
-                AudioDurationPolicy.DecodePath.STREAMING,
-                durationCeiling(AudioDurationPolicy.DecodePath.STREAMING, availableRamBytes, maxHeapBytes))
         }
 
         // VAD requires full audio — use synchronous path and emit results
@@ -773,8 +818,7 @@ class AudioPreprocessor @Inject constructor() {
 
         val segmented = runCatching {
             buildSegmentedResume(inputPath, resumeOffsetSamples, totalOutputSamples, context)
-        }.onFailure {
-            if (it is kotlinx.coroutines.CancellationException) throw it
+        }.onFailureRethrowingCancel {
             Log.w(TAG, "Segmented resume unavailable; falling back to decode-and-discard", it)
         }.getOrNull()
 
@@ -827,16 +871,14 @@ class AudioPreprocessor @Inject constructor() {
             val segments = segmented.segments
             for ((index, prepared) in segments.withIndex()) {
                 val isFinalSegment = index == segments.lastIndex
-                // The checks prepareAudioStream runs for any input it
-                // decodes (the pre-carry wrapper got them by calling it
-                // per segment; these files are this run's own remuxes, so
-                // the metadata open is the whole cost).
+                // The input checks prepareAudioStream runs for any input it
+                // decodes (the pre-carry wrapper got them by calling it per
+                // segment; these files are this run's own remuxes, so the
+                // metadata open is the whole cost). The honesty probe rode
+                // here in an earlier TASK-1122 increment-4 shape; it lives
+                // at write time in buildSegmentedResume now.
                 val segmentPath = prepared.file.absolutePath
                 validateInputFile(segmentPath)
-                validateDuration(
-                    segmentPath,
-                    AudioDurationPolicy.DecodePath.STREAMING,
-                    durationCeiling(AudioDurationPolicy.DecodePath.STREAMING, availableRamBytes, maxHeapBytes))
                 // Interior budget (review 2026-12-02 + the carry): each
                 // non-final segment's appended samples stop AT its
                 // boundary (the planner holds it on the packet grid, so
@@ -953,6 +995,17 @@ class AudioPreprocessor @Inject constructor() {
             workspace.deleteRecursively()
             return null
         }
+        // TASK-1122 increment 4: the honesty probe at WRITE time. A
+        // dishonest remux (metadata claiming more than its source) loses
+        // ONLY the segmented resume here, silently, the same contract every
+        // creator-side gate keeps; the same lie in the decode loop after
+        // the first emission would hard-fail a run decode-and-discard can
+        // still complete.
+        val sourceSeconds = totalOutputSamples.toDouble() / track.sampleRate
+        if (remuxed.segments.any { !segmentDurationHonest(it.absolutePath, sourceSeconds) }) {
+            workspace.deleteRecursively()
+            return null
+        }
         return PreparedSegments(
             segments = plan.segments.zip(remuxed.segments).map { (segment, file) ->
                 PreparedSegment(segment, file)
@@ -974,7 +1027,7 @@ class AudioPreprocessor @Inject constructor() {
      * Resamples to 16kHz when input differs — avoids forcing backends to
      * process ratio× more data than necessary.
      */
-    private fun extractToMonoFloat(inputPath: String): MonoAudioData {
+    private fun extractToMonoFloat(inputPath: String, decodeCeilingSeconds: Long): MonoAudioData {
         val extractor = MediaExtractor()
 
         try {
@@ -1007,6 +1060,7 @@ class AudioPreprocessor @Inject constructor() {
                 if (decodeRate != TARGET_SAMPLE_RATE)
                     SincStreamResampler(decodeRate.toDouble() / TARGET_SAMPLE_RATE) else null
             val sampleChunks = mutableListOf<FloatArray>()
+            var decodedSamples = 0
             try {
                 decoder.configure(inputFormat, null, null, 0)
                 decoder.start()
@@ -1045,7 +1099,22 @@ class AudioPreprocessor @Inject constructor() {
                         if (outputBuffer != null && bufferInfo.size > 0) {
                             val chunk = decodeChunkToMonoFloat(outputBuffer, bufferInfo, inputChannels)
                             val targetRateChunk = streamResampler?.process(chunk) ?: chunk
-                            if (targetRateChunk.isNotEmpty()) sampleChunks.add(targetRateChunk)
+                            if (targetRateChunk.isNotEmpty()) {
+                                sampleChunks.add(targetRateChunk)
+                                // Fable adversarial review (GH #91 precedent): a
+                                // container whose DECLARED duration under-reports
+                                // the stream passes both pre-decode gates on the
+                                // lie; this in-loop bound measures the ACTUAL
+                                // decoded seconds and refuses at the ceiling,
+                                // while the PCM is still only the ceiling's worth
+                                // (the budget the ceiling was derived from).
+                                decodedSamples += targetRateChunk.size
+                                AudioDurationPolicy.overrunSeconds(decodedSamples, TARGET_SAMPLE_RATE, decodeCeilingSeconds)?.let { measuredSeconds ->
+                                    Log.e(TAG, "Audio too long (in-decode, declared metadata lied): " +
+                                        "$measuredSeconds decoded > $decodeCeilingSeconds ceiling")
+                                    throw PreprocessingError.DurationTooLong(decodeCeilingSeconds, measuredSeconds)
+                                }
+                            }
                         }
 
                         decoder.releaseOutputBuffer(outputBufferIndex, false)
@@ -1225,25 +1294,21 @@ class AudioPreprocessor @Inject constructor() {
         val anchorsMs: List<List<Pair<Long, Long>>>,
     )
 
-    private fun validateInputFile(inputPath: String) {
+    // Internal for the TASK-1126 sparse-file tests (same module).
+    internal fun validateInputFile(inputPath: String) {
         val inputFile = File(inputPath)
         if (!inputFile.exists()) throw PreprocessingError.FileNotFound
         val fileSize = inputFile.length()
-        if (fileSize > MAX_FILE_SIZE_BYTES) throw PreprocessingError.FileTooLarge
-        if (fileSize == 0L) throw PreprocessingError.InvalidFormat
-    }
-
-    private fun durationCeiling(
-        path: AudioDurationPolicy.DecodePath,
-        availableRamBytes: Long?,
-        maxHeapBytes: Long?,
-    ): Long {
-        if (availableRamBytes == null || maxHeapBytes == null) {
-            // Visible so a future caller omitting the readings cannot silently
-            // reintroduce a flat 600s cap looking like a low-memory device.
-            Log.w(TAG, "Duration ceiling without memory readings: failing open to the 600s floor")
+        if (fileSize > MAX_FILE_SIZE_BYTES) {
+            // The rejection is user-visible but size-blind; this line makes
+            // the mechanism self-diagnosing in a bug-report logcat (GH #206:
+            // "long video fails" is duration-correlated only through the
+            // video bitrate, and the observed size settles it in one read).
+            Log.w(TAG, "rejecting ${formatToken(inputPath)} input: ${formatFileSize(fileSize)} " +
+                "exceeds the ${formatFileSize(MAX_FILE_SIZE_BYTES)} container bound")
+            throw PreprocessingError.FileTooLarge
         }
-        return AudioDurationPolicy.ceilingSeconds(path, availableRamBytes, maxHeapBytes)
+        if (fileSize == 0L) throw PreprocessingError.InvalidFormat
     }
 
     /**
@@ -1254,16 +1319,69 @@ class AudioPreprocessor @Inject constructor() {
      * The caller supplies the already-computed [ceilingSeconds] so one request
      * cannot enforce two different ceilings for the same path.
      */
-    private fun validateDuration(
+    /**
+     * Returns the probed duration in seconds, or null when the container
+     * carries none (the whole-file caller must then bound the input by
+     * bytes: the post-decode backstop alone would let a multi-GB
+     * metadata-less capture decode unbounded into heap first).
+     *
+     * TASK-1122 increment 4 (GH #190): whole-file only. The streaming path
+     * refuses no duration; its resumed-segment sibling check is the honesty
+     * probe below. Internal for the JVM duration tests (real Ogg granule
+     * bytes; MediaExtractor is JVM-stubbed).
+     */
+    internal fun validateDuration(
         inputPath: String,
-        path: AudioDurationPolicy.DecodePath,
         ceilingSeconds: Long,
-    ) {
+    ): Double? {
         val duration = getAudioDuration(inputPath)
-        if (duration <= 0.0) return
+        if (duration <= 0.0) return null
         if (duration > ceilingSeconds) {
-            Log.e(TAG, "Audio too long: ${duration}s > ${ceilingSeconds}s ceiling on $path")
-            throw PreprocessingError.DurationTooLong(ceilingSeconds, path, duration)
+            Log.e(TAG, "Audio too long: ${duration}s > ${ceilingSeconds}s whole-file ceiling")
+            throw PreprocessingError.DurationTooLong(ceilingSeconds, duration)
+        }
+        return duration
+    }
+
+    /**
+     * TASK-1122 increment 4 (GH #190): the streaming path enforces no
+     * absolute duration ceiling, so a remuxed resume segment is checked
+     * only for HONESTY. The remux is a container copy of a packet range
+     * of the source (timestamps preserved), so a segment probing longer
+     * than the SOURCE's probed duration wrote garbage metadata; decoding
+     * it would trust the same class of lie the old absolute bound caught.
+     * The 1s tolerance covers muxer timescale rounding and codec priming
+     * (both sub-100ms in practice) without admitting a real lie. Probed at
+     * WRITE time in [buildSegmentedResume]: a dishonest segment loses ONLY
+     * the segmented resume (the creator's silent null-return fallback,
+     * before anything was emitted); the same lie surfacing in the decode
+     * loop would hard-fail a run that decode-and-discard can still
+     * complete. False only on the lie; a metadata-less segment is honest
+     * (nothing to compare; the decode itself is packet-bounded).
+     */
+    internal fun segmentDurationHonest(
+        segmentPath: String,
+        sourceDurationSeconds: Double,
+    ): Boolean {
+        val duration = getAudioDuration(segmentPath)
+        if (duration <= 0.0) return true
+        if (duration > sourceDurationSeconds + SEGMENT_DURATION_TOLERANCE_SECONDS) {
+            Log.e(TAG, "Remuxed segment lied: ${duration}s > source ${sourceDurationSeconds}s " +
+                "(+${SEGMENT_DURATION_TOLERANCE_SECONDS}s tolerance) at $segmentPath")
+            return false
+        }
+        return true
+    }
+
+    // Internal for the TASK-1126 sparse-file tests (same module).
+    internal fun checkUnknownDurationSize(inputPath: String) {
+        val fileSize = File(inputPath).length()
+        if (fileSize > UNKNOWN_DURATION_MAX_FILE_BYTES) {
+            Log.w(TAG, "rejecting ${formatToken(inputPath)} input with no duration metadata: " +
+                "${formatFileSize(fileSize)} exceeds the " +
+                "${formatFileSize(UNKNOWN_DURATION_MAX_FILE_BYTES)} metadata-less container bound " +
+                "(bytes are the only pre-decode proxy for this class)")
+            throw PreprocessingError.FileTooLarge
         }
     }
 

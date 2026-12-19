@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import java.util.concurrent.ConcurrentHashMap
 import com.antivocale.app.util.SubtitleFormatter
+import com.antivocale.app.util.onFailureRethrowingCancel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import android.content.Intent
@@ -63,6 +64,7 @@ import com.antivocale.app.transcription.TranscriptionBackendManager
 import com.antivocale.app.transcription.TranscriptionOrchestrator
 import com.antivocale.app.transcription.TranscriptFuzzySearch
 import com.antivocale.app.transcription.TranscriptionLanguagePolicy
+import com.antivocale.app.transcription.preCopyGateForSelectedBackend
 import com.antivocale.app.transcription.variantAwareDisplayName
 import com.antivocale.app.ui.tabs.HistorySelection
 import kotlinx.coroutines.CancellationException
@@ -109,7 +111,12 @@ data class LogEntry(
     val modelName: String? = null,
     /** TASK-736: the voice note's sender (null on old rows and unmatched shares). */
     val senderName: String? = null,
-    /** TASK-276 AC3: raw ASR text pre-punctuation, when the pass changed it. */
+    /** TASK-276 AC3: raw ASR text pre-punctuation, when the pass changed it.
+     *  WRITE-PATH ONLY (TASK-1132): excluded from every list projection (a
+     *  marathon row's raw is multi-MB and rides the CursorWindow), so it is
+     *  structurally null on the UI side; the expanded card's original block
+     *  reads exclusively through [LogsViewModel.rawTranscriptFlow] (the
+     *  store's sliced point read). */
     val rawTranscript: String? = null,
     /** TASK-121.4: the AI summary of a long transcript, when the pass produced one. */
     val summary: String? = null,
@@ -119,7 +126,8 @@ data class LogEntry(
      *  TimedSegmentsConverter). WRITE-PATH ONLY (TASK-599): both list
      *  projections deliberately exclude this column, so it is structurally
      *  null on the UI side; reads go exclusively through
-     *  LogsViewModel.speakerAnnotatedFlow / LogDao.getSegments. Do NOT
+     *  LogsViewModel.speakerAnnotatedFlow / segmentsFlow (the parts seam's
+     *  full-cues reads since TASK-1122 increment 2). Do NOT
      *  "fix" it by adding the column back (pinned heap-churn regression,
      *  LogDaoProjectionTest). */
     val segments: String? = null,
@@ -133,10 +141,10 @@ data class LogEntry(
      *  WRITE-PATH ONLY (TASK-595): excluded from both list projections
      *  (it duplicates the transcript and rides every interim re-emit), so
      *  structurally null on the UI side; reads go exclusively through
-     *  LogsViewModel.firstPassFlow / LogDao.getFirstPass. It is load-bearing
-     *  on the updateLog round-trip: getByTaskId is a full SELECT and the
-     *  whole-row @Update must write the column back, so do NOT drop it, and
-     *  do NOT add it back to the projections (pinned, LogDaoProjectionTest). */
+     *  LogsViewModel.firstPassFlow (the store's sliced read since
+     *  TASK-1132; the whole-column DAO query is gone). Do NOT add it back
+     *  to the projections (pinned, LogDaoProjectionTest); the column-scoped
+     *  write family (TASK-390/TASK-1130) keeps it out of every round-trip. */
     val firstPassTranscript: String? = null,
     /** TASK-546: backend-reported language (null on old rows and text entries). */
     val detectedLanguage: String? = null,
@@ -164,6 +172,17 @@ data class LogEntry(
      *  the source exposed an honest moment (see LogEntity's twin); null on
      *  rows whose source has none. */
     val originTimestampMs: Long? = null,
+    /** TASK-1122 (GH #190): true when [result] is only the inline prefix of
+     *  a spilled transcript (see LogEntity's twin). Display surfaces render
+     *  the prefix by design; copy/share arms that need the whole text go
+     *  through [fullTextOf]. */
+    val resultInParts: Boolean = false,
+    /** TASK-1122 increment 2: true when [segments] (the cues JSON) is only
+     *  the inline prefix of a spilled cues payload (see LogEntity's twin).
+     *  List/preview surfaces read the prefix by design; the full-cues
+     *  consumers (the timed-format share arms, the word-tap chain, the
+     *  annotated derivation) go through the seam's fullCues read. */
+    val segmentsInParts: Boolean = false,
 ) {
     enum class Type { TEXT, AUDIO }
 
@@ -236,6 +255,9 @@ class LogsViewModel @Inject constructor(
      *  would), and TASK-1114's original-audio share must outlive its row.
      *  Tests omit this parameter; production gets @ApplicationScope. */
     @com.antivocale.app.di.ApplicationScope private val appScope: CoroutineScope = CoroutineScope(Dispatchers.IO),
+    /** TASK-1122 (GH #190): the transcript-parts seam (the full-text
+     *  consumers' one owner; see [fullTextOf]). */
+    private val transcriptTextStore: com.antivocale.app.data.local.TranscriptTextStore,
 ) : ViewModel() {
     companion object {
         private const val TAG = "LogsViewModel"
@@ -344,6 +366,14 @@ class LogsViewModel @Inject constructor(
                     // Default because scoring 500 rows is real CPU and
                     // stateIn collects on the main thread.
                     else -> logDao.getAll()
+                        // TASK-1122 (GH #190): the scorer's source is the
+                        // assembled full text (a spilled row's list field
+                        // is the prefix; scoring it would drift from the
+                        // pre-parts golden for exactly the rows that
+                        // spill). The store's reassembledRows is the ONE
+                        // shared shape; the SPI search oracle rides it too,
+                        // so the pinned one-ranking contract holds.
+                        .map { rows -> transcriptTextStore.reassembledRows(rows) }
                         .map { rows ->
                             TranscriptFuzzySearch.scoreRanked(rows, query) { it.result }.map { it.second }
                         }
@@ -392,21 +422,38 @@ class LogsViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            val text = preferencesManager.partialTranscriptionText.first()
-            if (text != null) {
-                // Gate on staleness (issue #11): a fresh partial state means a transcription is
-                // still in flight (it re-saves every ~5s), not interrupted — raising the "was
-                // interrupted" dialog here was a false positive on the happy path. Only treat it
-                // as a genuine interruption when no save has happened for a while.
+            // TASK-1133 review: runCatching, because a sick disk makes the
+            // Room read throw (CorruptionRecoveringOpenHelperFactory
+            // rethrows its second failure by policy) and an uncaught
+            // exception here would crash at every History open; no offer
+            // beats a crash loop.
+            runCatching {
+                // Gate on staleness FIRST (issue #11): a fresh partial state
+                // means a transcription is still in flight (the tick
+                // refreshes every ~5s), and reading the timestamp alone
+                // skips the multi-MB seed join the fresh case never uses.
                 val timestamp = preferencesManager.partialTranscriptionTimestamp.first()
-                val ageMs = timestamp?.let { System.currentTimeMillis() - it } ?: Long.MAX_VALUE
-                if (ageMs >= RECOVERY_STALE_THRESHOLD_MS) {
-                    _interruptedTranscription.value = text
-                    preferencesManager.clearPartialTranscriptionState()
+                if (timestamp == null) return@runCatching
+                val ageMs = System.currentTimeMillis() - timestamp
+                if (ageMs < RECOVERY_STALE_THRESHOLD_MS) {
+                    // Fresh: leave the state; the orchestrator's terminal
+                    // clear wipes it on completion, or a later init
+                    // re-evaluates it as stale.
+                    return@runCatching
                 }
-                // else: fresh → leave the state; logSuccess/logError clears it on completion,
-                // or a later init re-evaluates it as stale.
-            }
+                // Stale, so the offer path: the seed text lives in the parts
+                // store; the preferences flow stays as the LEGACY fallback
+                // (a seed armed by a pre-store build still reads there).
+                val text = transcriptTextStore.seedText()
+                    ?: preferencesManager.partialTranscriptionText.first()
+                    ?: return@runCatching
+                _interruptedTranscription.value = text
+                // Both surfaces, store first (the clear's torn ordering
+                // rule); clearing the prefs alone would leave the store's
+                // seed re-offering at every init.
+                transcriptTextStore.clearSeed()
+                preferencesManager.clearPartialTranscriptionState()
+            }.onFailureRethrowingCancel()
         }
     }
 
@@ -532,7 +579,13 @@ class LogsViewModel @Inject constructor(
         withContext(Dispatchers.IO) {
             // copyToAppStorage never throws: every path lands in a
             // CopyResult variant (the FGS start below is the throwing step).
-            val result = SharedAudioHandler.copyToAppStorage(appContext, uri)
+            // TASK-1129: the gate rides the SELECTED backend (the one the
+            // orchestrator resolves for the override-less enqueue below).
+            val result = SharedAudioHandler.copyToAppStorage(
+                appContext, uri,
+                preCopyGate = transcriptionBackendManager.preCopyGateForSelectedBackend(
+                    backendRegistry, preferencesManager),
+            )
             val localPath = when (result) {
                 is SharedAudioHandler.CopyResult.Success -> result.path
                 // Every failure variant carries its own localized message
@@ -567,7 +620,7 @@ class LogsViewModel @Inject constructor(
                     intakeMutex.withLock {
                         val dialogResolved = CompletableDeferred<Unit>()
                         _pendingBrowseDuplicate.value = PendingBrowseDuplicate(
-                            existingTaskId = hit.row.taskId,
+                            existingTaskId = hit.existingTaskId,
                             modelName = hit.modelName,
                             localPath = localPath,
                             continueRequest = {
@@ -690,13 +743,18 @@ class LogsViewModel @Inject constructor(
             // F3: the long-audio advisory shared with the retranscribe
             // flow (TASK-432); above threshold the SAME dialog confirms
             // before hours of compute can start.
-            // The in-memory active id is NULL while the model is idle-unloaded
-            // (the common pick-time state); the PERSISTED preference keeps the
-            // gate honest then (device-verified 2026-09-13: a null id fell to
-            // the whole-file ceiling and skipped the advisory entirely).
+            // TASK-1137 review: the SELECTED preference leads (the
+            // TASK-873 one-identity rule: the enqueue below with no
+            // override runs the file on the selected backend, and the
+            // resident id lags a just-made switch); the resident id only
+            // covers a flow that never persisted a selection. The old
+            // resident-first precedence judged with the PREVIOUS backend's
+            // ceiling right after a switch (device-verified 2026-09-13 for
+            // the null-id half: it fell to the whole-file ceiling and
+            // skipped the advisory entirely).
             longAudioGate(
-                transcriptionBackendManager.activeBackendId.value
-                    ?: preferencesManager.transcriptionBackend.first(),
+                preferencesManager.transcriptionBackend.first()
+                    ?: transcriptionBackendManager.activeBackendId.value,
                 localPath,
                 localizedContext,
                 proceed = {
@@ -718,8 +776,10 @@ class LogsViewModel @Inject constructor(
     /**
      * TASK-432 long-audio gate, shared by retranscribe and browse (F-batch
      * reuse finding; the two inline copies had drifted on probe-failure
-     * stance). Duration probe fails OPEN (0s, no advisory): the hard
-     * ceilings inside preprocessing still protect every path.
+     * stance). Duration probe fails OPEN (0s, no advisory): the whole-file
+     * arm's ceilings inside preprocessing still protect that path, and the
+     * streaming path needs none (chunked decode, no duration refusal since
+     * TASK-1122 increment 4).
      */
     private suspend fun longAudioGate(
         backendId: String?,
@@ -798,13 +858,6 @@ class LogsViewModel @Inject constructor(
         }
     }
 
-    fun updateLog(taskId: String, update: (LogEntry) -> LogEntry) {
-        viewModelScope.launch {
-            val entity = logDao.getByTaskId(taskId) ?: return@launch
-            logDao.update(update(entity.toLogEntry()).toEntity())
-        }
-    }
-
     /** TASK-1114 (GH #194): share a row's original audio. Rides the app
      *  scope, not viewModelScope: the chooser dispatch must outlive the row
      *  that launched it (leaving History mid-share must not cancel it). */
@@ -812,14 +865,10 @@ class LogsViewModel @Inject constructor(
         SharedAudioHandler.shareOriginalAudio(appScope, appContext, path)
 
     fun deleteLog(id: String) {
-        // TASK-599 F3: the row's cached annotated transcript must not
-        // outlive the row (long transcripts pin real memory).
-        annotatedByRow.remove(id)
-        firstPassByRow.remove(id)
-        segmentsByRow.remove(id)
+        evictRow(id)
         viewModelScope.launch {
             val entity = logDao.getById(id)
-            logDao.deleteById(id)
+            logDao.deleteByIdWithParts(id)
             // TASK-1037 phase 4 review: a PAUSED row's session must not
             // outlive its row (the paused notification would stay posted
             // with nothing behind it).
@@ -1105,11 +1154,9 @@ class LogsViewModel @Inject constructor(
         // arrival a no-results view with a stale query in the field. The
         // mode reset rides in applySearchQuery (TASK-911).
         applySearchQuery("")
-        annotatedByRow.clear()
-        firstPassByRow.clear()
-        segmentsByRow.clear()
+        clearRowFlows()
         viewModelScope.launch {
-            logDao.deleteAll()
+            logDao.deleteAllWithParts()
             // TASK-1037 phase 4 review: the wipe takes the sessions too.
             orchestrator.discardAllSessions(appContext)
         }
@@ -1134,40 +1181,6 @@ class LogsViewModel @Inject constructor(
                 sourcePackageName = sourcePackageName
             )
         )
-    }
-
-    fun logSuccess(
-        taskId: String,
-        result: String,
-        durationMs: Long,
-        isPartial: Boolean = false,
-        failedChunkCount: Int = 0
-    ) {
-        updateLog(taskId) { log ->
-            log.copy(
-                status = LogEntry.Status.SUCCESS,
-                result = result,
-                durationMs = durationMs,
-                isPartial = isPartial,
-                failedChunkCount = failedChunkCount
-            )
-        }
-    }
-
-    fun updateAudioDuration(taskId: String, audioDurationSeconds: Double) {
-        updateLog(taskId) { log ->
-            log.copy(audioDurationSeconds = audioDurationSeconds)
-        }
-    }
-
-    fun logError(taskId: String, errorMessage: String, durationMs: Long = 0) {
-        updateLog(taskId) { log ->
-            log.copy(
-                status = LogEntry.Status.ERROR,
-                errorMessage = errorMessage,
-                durationMs = durationMs
-            )
-        }
     }
 
     /**
@@ -1492,6 +1505,25 @@ class LogsViewModel @Inject constructor(
     private val annotatedByRow = ConcurrentHashMap<String, StateFlow<String?>>()
     private val firstPassByRow = ConcurrentHashMap<String, StateFlow<String?>>()
     private val segmentsByRow = ConcurrentHashMap<String, StateFlow<String?>>()
+    private val rawTranscriptByRow = ConcurrentHashMap<String, StateFlow<String?>>()
+
+    /** TASK-599 F3: one row's cached flows must not outlive the row (long
+     *  transcripts pin real memory); the delete path's single eviction
+     *  point. */
+    private fun evictRow(id: String) {
+        annotatedByRow.remove(id)
+        firstPassByRow.remove(id)
+        segmentsByRow.remove(id)
+        rawTranscriptByRow.remove(id)
+    }
+
+    /** The wipe path's counterpart of [evictRow]: every row at once. */
+    private fun clearRowFlows() {
+        annotatedByRow.clear()
+        firstPassByRow.clear()
+        segmentsByRow.clear()
+        rawTranscriptByRow.clear()
+    }
 
     /**
      * TASK-612: the three per-row reads below MUST build their flows with
@@ -1528,10 +1560,24 @@ class LogsViewModel @Inject constructor(
      * TASK-595 F5: the first-pass transcript of the expanded row, same lean
      * lifecycle as [speakerAnnotatedFlow] (the column left the list
      * projections: it duplicates the transcript and rides every re-emit).
+     * TASK-1132: the column ALSO left every point-read shape that names it
+     * whole (a marathon two-pass row's multi-MB first pass dies on the
+     * CursorWindow), so the flow rides the store's sliced read.
      */
     fun firstPassFlow(id: String): StateFlow<String?> = rowFlow(firstPassByRow, id) {
-        logDao.getFirstPass(id)
-            .distinctUntilChanged()
+        transcriptTextStore.fullFirstPassFlow(id)
+            .stateIn(viewModelScope, rowSharingStarted, null)
+    }
+
+    /**
+     * TASK-1132: the expanded row's raw pre-punctuation original (the
+     * "original" block, TASK-276 AC3). The column left the list
+     * projections with the other heavy payloads; same lean per-row
+     * lifecycle as [firstPassFlow], same sliced read (a marathon row's raw
+     * is multi-MB and walls a whole-column read).
+     */
+    fun rawTranscriptFlow(id: String): StateFlow<String?> = rowFlow(rawTranscriptByRow, id) {
+        transcriptTextStore.fullRawTranscriptFlow(id)
             .stateIn(viewModelScope, rowSharingStarted, null)
     }
 
@@ -1540,10 +1586,12 @@ class LogsViewModel @Inject constructor(
      * Share-as formats derive from). Same lean lifecycle as
      * [speakerAnnotatedFlow]; the list projection keeps the column
      * structurally null, so this is the one UI-side read of the raw cue
-     * JSON (the annotated flow below reads the column for its own combine).
+     * JSON (the annotated flow below reads the cues for its own combine).
+     * TASK-1122 increment 2: the cues ride the parts seam (a spilled
+     * diarized row's raw column is only the prefix).
      */
     fun segmentsFlow(id: String): StateFlow<String?> = rowFlow(segmentsByRow, id) {
-        logDao.getSegments(id)
+        transcriptTextStore.fullCuesFlow(id)
             .distinctUntilChanged()
             .stateIn(viewModelScope, rowSharingStarted, null)
     }
@@ -1552,7 +1600,12 @@ class LogsViewModel @Inject constructor(
         // TASK-598 F2: the derivation needs the stored transcript too (the
         // punctuation pass rewrote it while the cues keep the pre-polish
         // texts); the lean per-row read rides the same lifecycle.
-        combine(logDao.getSegments(id), logDao.getResult(id)) { json, text -> json to text }
+        // TASK-1122 (GH #190): the text arm is the parts seam's observed
+        // read (the old getResult flow would hand the derivation a spilled
+        // row's prefix alone).
+        // TASK-1122 increment 2: the cues arm rides the seam's observed
+        // read too (same prefix hazard on a cues-spilled row).
+        combine(transcriptTextStore.fullCuesFlow(id), transcriptTextStore.fullTextFlow(id)) { json, text -> json to text }
             .distinctUntilChanged()
             .map { (json, text) ->
                 withContext(Dispatchers.Default) {
@@ -1562,6 +1615,33 @@ class LogsViewModel @Inject constructor(
                 }
             }
             .stateIn(viewModelScope, rowSharingStarted, null)
+    }
+
+    /**
+     * TASK-1122 (GH #190): the row's FULL transcript. [annotated] (the
+     * collected speaker-annotated derivation) wins when present; otherwise
+     * an inline row's [LogEntry.result] is already whole, and only a
+     * spilled row pays the seam's reassembly. The copy/share exits ride
+     * this, never the bare list field (which is the prefix by design).
+     */
+    suspend fun fullTextOf(entry: LogEntry, annotated: String?): String = when {
+        !annotated.isNullOrEmpty() -> annotated
+        !entry.resultInParts -> entry.result
+        else -> transcriptTextStore.fullTextOf(entry.taskId)
+    }
+
+    /** [fullTextOf] for non-suspend onClick sites. TASK-1122 review: the
+     *  app scope, not viewModelScope and not the row's: a spilled row's
+     *  reassembly can outrun the row's composition (a scroll away must not
+     *  cancel a copy the user asked for), the [shareOriginalAudio]
+     *  convention. Resolution runs on IO ([ApplicationScope] carries no
+     *  dispatcher); the callback hops back to Main, where the clipboard
+     *  write, the toast and the chooser live. */
+    fun launchFullText(entry: LogEntry, annotated: String?, onReady: (String) -> Unit) {
+        appScope.launch(Dispatchers.IO) {
+            val text = fullTextOf(entry, annotated)
+            withContext(Dispatchers.Main) { onReady(text) }
+        }
     }
 
     /** TASK-601: the fast model's DISPLAY name for the first-pass header

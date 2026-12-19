@@ -421,7 +421,7 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
         )
 
         // The override pins as itself; the persisted "it" never ran.
-        coVerify(atLeast = 1) { logDao.update(match { it.languagePin == "de" }) }
+        coVerify(atLeast = 1) { logDao.updateRunTerminal(any(), match { it.languagePin == "de" }) }
     }
 
     /**
@@ -468,9 +468,9 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
 
         // The run itself succeeds: the verdict below is about the row, not the decode.
         assertTrue("request failed: ${result.exceptionOrNull()}", result.isSuccess)
-        coVerify(exactly = 0) { logDao.update(match { it.languagePin == "ru" }) }
+        coVerify(exactly = 0) { logDao.updateRunTerminal(any(), match { it.languagePin == "ru" }) }
         coVerify(atLeast = 1) {
-            logDao.update(match { it.languagePin == TranscriptionLanguagePolicy.PREF_AUTO })
+            logDao.updateRunTerminal(any(), match { it.languagePin == TranscriptionLanguagePolicy.PREF_AUTO })
         }
     }
 

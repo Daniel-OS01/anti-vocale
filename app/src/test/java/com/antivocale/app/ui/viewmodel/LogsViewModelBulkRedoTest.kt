@@ -91,6 +91,7 @@ class LogsViewModelBulkRedoTest : ViewModelTeardownTest() {
             historyBulkRedo = bulkRedo, scopeProfileSource = mockk(relaxed = true),
             scopeProfileStore = mockk(relaxed = true),
             profileOutcomeSource = mockk(relaxed = true),
+            transcriptTextStore = viewModelPartsStore(),
             appScope = appScope,
         ))
     }

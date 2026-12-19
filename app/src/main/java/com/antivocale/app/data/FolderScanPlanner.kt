@@ -34,6 +34,16 @@ import com.antivocale.app.util.SharedAudioHandler
  *    drop their unenqueued entries but KEEP their enqueued entries (a
  *    moved-out-and-back file must not re-transcribe), subject to the
  *    retention cap.
+ *  - A TERMINAL PRE-COPY REFUSAL is an enqueued-class fact scoped to the
+ *    backend whose gate refused, and to the model where the verdict
+ *    keyed on one (the scoping rule lives on [FileSnapshot.refusedByModel]):
+ *    while that selection holds the entry is settled like any enqueued
+ *    fact, but a scan planned under a DIFFERENT selected selection
+ *    re-arms it into the stability check (the refused-files notification
+ *    tells the user to switch to an auto-splitting model; this rule is
+ *    what makes that advice do something). A null/blank
+ *    [selectedBackendId] keeps refusals settled: with no backend
+ *    configured the re-offer would only cycle the copy-and-fail churn.
  *  - Files that vanished from the listing drop out of the snapshot (their
  *    enqueued facts survive per the rule above).
  *  - An INCOMPLETE listing ([plan]'s listingComplete false: the walk hit a
@@ -48,6 +58,19 @@ import com.antivocale.app.util.SharedAudioHandler
  *    stability wait), then the oldest enqueued facts.
  *  - At most [batchCap] files enqueue per run (huge folders drain over
  *    successive runs); the deferred rest stay eligible for the next scan.
+ *    STARVATION JUDGMENT (the TASK-1130 stable/volatile split's residual):
+ *    a worker-demoted retry (a VOLATILE duration refusal) re-enters the
+ *    eligible pool in LISTING ORDER, so enough of them ahead of the
+ *    folder can hold the cap while memory pressure persists. Accepted,
+ *    not fixed: a STABLE refusal leaves the pool entirely (its
+ *    never-again stamp, scoped to the refusing backend), the volatile
+ *    refusal itself clears when memory
+ *    recovers (the ceiling rises to the heap-only bound), and a pinned
+ *    scan's cost per file is one metadata probe, no staging copy.
+ *    Demoting refused-retry files behind fresh ones would need an attempt
+ *    marker on [FileSnapshot] (store schema churn) to reorder inside a
+ *    transient window; revisit only if a sustained-pressure folder is
+ *    actually observed starving.
  *
  * WORKER DUTIES the planner cannot enforce (slice 3 owns them; named here
  * so they are contract, not folklore):
@@ -196,6 +219,13 @@ object FolderScanPlanner {
         now: Long,
         batchCap: Int = DEFAULT_BATCH_CAP,
         processedRetention: Int = DEFAULT_PROCESSED_RETENTION,
+        /** The backend a folder-watch request would run on now (the
+         *  re-arm signal for refused entries; see the policy header). */
+        selectedBackendId: String? = null,
+        /** The model that backend's gate verdict keys on now (the
+         *  stamp-side scoping rule and its null semantics live on
+         *  [FileSnapshot.refusedByModel]). */
+        selectedModelPath: String? = null,
         /** False when the walk was capped: absent entries are unseen, not vanished (see POLICY). */
         listingComplete: Boolean = true,
         unseenRetention: Int = DEFAULT_UNSEEN_RETENTION,
@@ -210,10 +240,13 @@ object FolderScanPlanner {
         for (child in children.filter { isCandidate(it.name) }) {
             val prev = prevByName[child.name]
             when {
-                // Already handed over: keep the dedup fact, never re-enqueue.
-                prev?.enqueuedAt != null -> enqueuedKept += prev
-                // Second sight, size unchanged since the previous scan:
-                // the writer is done, the file is eligible.
+                // Settled: handed over, or refused under the selection
+                // that still holds (see [FileSnapshot.settledUnder]).
+                // Keep the fact, never re-enqueue.
+                prev != null && prev.settledUnder(selectedBackendId, selectedModelPath) -> enqueuedKept += prev
+                // Second sight, size unchanged since the previous scan
+                // (including a re-armed refusal under a new backend): the
+                // writer is done, the file is eligible.
                 prev != null && prev.size == child.size -> eligible += child
                 // First sight, or the size moved since the last scan.
                 else -> awaiting += child
@@ -275,4 +308,43 @@ data class FileSnapshot(
     val name: String,
     val size: Long,
     val enqueuedAt: Long?,
-)
+    /**
+     * The backend whose pre-copy gate terminally refused this file (null
+     * for a normal enqueue, and for refusals recorded before the field
+     * existed). The re-arm rule's input: a scan planned under a different
+     * selected backend re-offers the file (see the planner's policy
+     * header); a re-armed entry that enqueues under the new backend is
+     * stamped like any enqueue, and one the new backend also refuses is
+     * re-stamped with THAT backend's id.
+     */
+    val refusedBy: String? = null,
+    /**
+     * The model the refusing verdict keyed on, beside [refusedBy]. THE
+     * CANONICAL MODEL RULE (the planner's other mentions point here): the
+     * llm row's gate verdict moves with the SELECTED model
+     * (requiresVadAlignedChunkingFor), so a duration refusal under that
+     * row must carry the gate-resolved path or a model-only flip inside
+     * the backend keeps every refused file settled; every other row's
+     * verdict is id-shaped and stamps null, as does the llm row's
+     * model-independent byte-bound class (and llm refusals recorded
+     * before the field existed). A NULL stamp model is
+     * model-independent: [settledUnder] settles it under ANY selected
+     * model, while a non-null one settles only under its equal.
+     */
+    val refusedByModel: String? = null,
+) {
+    /**
+     * Whether this entry holds its never-again mark under the given
+     * selected backend and model: a normal enqueue always holds; a
+     * refusal holds while the same backend stays selected, its model
+     * half comparing per [refusedByModel] (a null/blank backend
+     * selection keeps it settled: nothing can run, so re-offering would
+     * only churn). False for any entry without a mark (an awaiting
+     * baseline).
+     */
+    internal fun settledUnder(selectedBackendId: String?, selectedModelPath: String?): Boolean =
+        enqueuedAt != null &&
+            (refusedBy == null || selectedBackendId.isNullOrBlank() ||
+                (refusedBy == selectedBackendId &&
+                    (refusedByModel == null || refusedByModel == selectedModelPath)))
+}

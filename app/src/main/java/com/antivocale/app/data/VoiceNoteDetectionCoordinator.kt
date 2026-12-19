@@ -3,6 +3,7 @@ package com.antivocale.app.data
 import com.antivocale.app.work.AutomationPause
 import android.util.Log
 import com.antivocale.app.di.ApplicationScope
+import com.antivocale.app.transcription.preCopyGateForSelectedBackend
 import com.antivocale.app.service.ResultNotificationFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -95,6 +96,10 @@ class VoiceNoteDetectionCoordinator(
     /** TASK-889: the application context, for the burst digest post. */
     private val appContext: android.content.Context,
     private val preferencesManager: PreferencesManager,
+    /** TASK-1135: the pre-copy gate resolves HERE (batch, staleness-bounded),
+     *  not per note; the grant consumes what this coordinator resolved. */
+    private val transcriptionBackendManager: com.antivocale.app.transcription.TranscriptionBackendManager,
+    private val backendRegistry: com.antivocale.app.transcription.BackendRegistry,
     private val voiceNoteTreeGrant: VoiceNoteTreeGrant,
     private val autoTranscriber: VoiceNoteAutoTranscriber,
     private val permissionChecker: VoiceNotePermissionChecker,
@@ -112,6 +117,30 @@ class VoiceNoteDetectionCoordinator(
 
     /** Whether the detector is subscribed right now (the reconcile outcome). */
     val armed: Boolean get() = active
+
+    /**
+     * TASK-1135: the batch-resolved pre-copy gate the notes enqueue with;
+     * refreshed by [refreshCurrentGate], read by the collector's IO worker
+     * (@Volatile for the same cross-thread reason as [active]). The
+     * staleness bound: the combine's emission latency (transcriptionBackend
+     * is one of its inputs) with the rearm interval as the backstop.
+     */
+    @Volatile
+    private var currentGate: com.antivocale.app.util.SharedAudioHandler.PreCopyDurationGate? = null
+
+    /**
+     * The ONE gate-resolution shape (reconcile's top and the rearm tick):
+     * the refresh runs BEFORE reconcile's shouldRun==active short-circuit,
+     * so a backend flip while detection stays on still re-resolves, and a
+     * disarm clears to null (the grant never re-resolves; a resolved
+     * no-gate and "not armed" are the same to it).
+     */
+    private suspend fun refreshCurrentGate(shouldRun: Boolean) {
+        currentGate = if (shouldRun) {
+            transcriptionBackendManager.preCopyGateForSelectedBackend(
+                backendRegistry, preferencesManager)
+        } else null
+    }
 
     /**
      * TASK-832: the tree URI from the collector's OWN latest combine
@@ -195,8 +224,12 @@ class VoiceNoteDetectionCoordinator(
                 preferencesManager.voiceNoteDetectionEnabled(source),
                 permissionPokes.onStart { emit(Unit) },
                 preferencesManager.voiceNoteTreeUri(source),
+                // Re-evaluate on both a backend switch and an in-family model change.
+                combine(preferencesManager.transcriptionBackend, preferencesManager.modelPath) { id, path ->
+                    id to path
+                },
                 AutomationPause.paused,
-            ) { enabled, _, uri, paused -> (enabled && !paused) to uri }.collect { (enabled, uri) ->
+            ) { enabled, _, uri, _, paused -> (enabled && !paused) to uri }.collect { (enabled, uri) ->
                 // Contained per emission: a failed (un)subscribe must
                 // not kill the collector, or a later toggle would
                 // silently stop reaching the detector.
@@ -239,6 +272,10 @@ class VoiceNoteDetectionCoordinator(
         _gateState.value = state
         val shouldRun = state == VoiceNoteGateState.Active
         lifecycleMutex.withLock {
+            // TASK-1135: the refresh before the short-circuit (see
+            // [refreshCurrentGate]); one resolution per emission replaces
+            // the per-note cold query the drain used to pay.
+            refreshCurrentGate(shouldRun)
             if (shouldRun == active) return
             if (shouldRun) {
                 // Subscribe FIRST: a throwing subscribe must leave active
@@ -286,7 +323,15 @@ class VoiceNoteDetectionCoordinator(
                         // control flow and rethrows.
                         try {
                             lifecycleMutex.withLock {
-                                if (active) detector.refresh(liveTreeUri)
+                                if (active) {
+                                    // TASK-1135 review: the gate refresh
+                                    // runs FIRST, so a throwing
+                                    // detector.refresh (the storage-churn
+                                    // class this loop exists to survive)
+                                    // cannot skip it tick after tick.
+                                    refreshCurrentGate(true)
+                                    detector.refresh(liveTreeUri)
+                                }
                             }
                         } catch (e: kotlinx.coroutines.CancellationException) {
                             throw e
@@ -338,7 +383,9 @@ class VoiceNoteDetectionCoordinator(
     private suspend fun transcribe(entry: VoiceNoteEntry) {
         val path = entry.path ?: return
         if (AutomationPause.paused.value) return
-        autoTranscriber.enqueue(path, entry.detectedAtMs, liveTreeUri, source, entry.catchup)
+        autoTranscriber.enqueue(
+            path, entry.detectedAtMs, liveTreeUri, source, entry.catchup,
+            preCopyGate = currentGate)
     }
 
     /**

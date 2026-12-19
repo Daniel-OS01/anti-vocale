@@ -2,6 +2,7 @@ package com.antivocale.app.data.local
 
 import android.content.Context
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
@@ -45,11 +46,31 @@ class LogDaoBulkReadTest {
     @Test
     fun `getByIds returns every requested row past the bind limit`() = runBlocking {
         val rows = (0 until 1_200).map { entity(it) }
-        dao.insertAll(rows)
+        db.withTransaction { rows.forEach { dao.insert(it) } }
         val wanted = (0 until 1_100).map { "id-$it" } + "id-missing"
         val got = dao.getByIds(wanted)
         assertEquals((0 until 1_100).map { "id-$it" }.toSet(), got.map { it.id }.toSet())
         assertEquals(1_100, got.size)
+    }
+
+    @Test
+    fun bulkReadPreservesOriginAndSpillFlagsAndBulkDeleteCascadesBothKinds() = runBlocking {
+        val row = entity(1, "tree-a").copy(
+            sourceKind = "folder_watch", sourceFolderName = "Voice", sourceSubPath = "2026/11",
+            resultInParts = true, segmentsInParts = true,
+        )
+        dao.insert(row)
+        dao.insert(entity(2))
+        val parts = db.transcriptPartDao()
+        parts.insertAll(listOf(
+            TranscriptPartEntity("task-1", TranscriptPartEntity.KIND_TEXT, 0, "tail"),
+            TranscriptPartEntity("task-1", TranscriptPartEntity.KIND_CUES, 0, "cues"),
+            TranscriptPartEntity("task-2", TranscriptPartEntity.KIND_TEXT, 0, "other"),
+        ))
+        assertEquals(row, dao.getByIds(listOf(row.id)).single())
+        assertEquals(1, dao.deleteByIds(List(1_000) { "missing-$it" } + row.id))
+        assertEquals(0, parts.countByTaskId("task-1"))
+        assertEquals(1, parts.countByTaskId("task-2"))
     }
 
     @Test
@@ -60,7 +81,7 @@ class LogDaoBulkReadTest {
 
     @Test
     fun `getIdsByFolderKey returns only that folder's rows`() = runBlocking {
-        dao.insertAll(listOf(entity(1, "tree-a"), entity(2, "tree-b"), entity(3, "tree-a"), entity(4)))
+        listOf(entity(1, "tree-a"), entity(2, "tree-b"), entity(3, "tree-a"), entity(4)).forEach { dao.insert(it) }
         assertEquals(setOf("id-1", "id-3"), dao.getIdsByFolderKey("tree-a").toSet())
         assertEquals(emptyList<String>(), dao.getIdsByFolderKey("tree-none"))
     }

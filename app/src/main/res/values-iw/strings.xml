@@ -286,9 +286,8 @@
     <string name="error_native">אירעה שגיאה פנימית במהלך התמלול. אם זה חוזר, נסה מודל אחר.</string>
     <string name="error_not_initialized">לא נטען מודל. פתח את הלשונית מודלים כדי להוריד או לבחור אחד.</string>
     <string name="error_model_unavailable">המודל שנבחר אינו זמין יותר. פתח את הלשונית מודלים ובחר מודל אחר.</string>
-    <string name="error_audio_too_long_streaming">אודיו ארוך מ-4 שעות אינו נתמך: לנתיב הסטרימינג הגבלת הפעלה קשיחה של 4 שעות.</string>
-    <string name="error_audio_too_long_whole_file">האודיו הזה ארוך ממגבלת %1$d הדקות שהמכשיר מסוגל לעבד בהעברה אחת (המגבלה תלויה בזיכרון הזמין). להקלטות ארוכות השתמש במודל שהאפליקציה מפצלת איתו אוטומטית, כש-VAD כבוי: הנתיב הזה מטפל בהקלטות של עד 4 שעות.</string>
-    <string name="error_file_too_large">קובצי אודיו גדולים מ-2GB אינם נתמכים.</string>
+    <string name="error_audio_too_long_whole_file">האודיו הזה ארוך ממגבלת %1$d הדקות שהמכשיר מסוגל לעבד בהעברה אחת (המגבלה תלויה בזיכרון הזמין). להקלטות ארוכות השתמש במודל שהאפליקציה מפצלת איתו אוטומטית, כש-VAD כבוי: הנתיב הזה מטפל בהקלטות בכל אורך.</string>
+    <string name="error_file_too_large">קובץ אודיו זה גדול מדי לעיבוד.</string>
     <string name="error_file_not_found">קובץ האודיו לא נמצא</string>
     <string name="error_invalid_format">לא ניתן לזהות את פורמט האודיו</string>
     <string name="error_no_audio_track">לא נמצא ערוץ אודיו בקובץ</string>
@@ -401,7 +400,7 @@
     <string name="download_models">מודלי Gemma</string>
     <string name="gemma_advanced_features_description">מודלי LLM מולטימודליים מלאים עם יכולות מתקדמות: תמלול, עיבוד טקסט והעשרתו.</string>
     <!-- GH #49: audio-length capability, shown in the model list BEFORE download -->
-    <string name="model_limit_chunked">אודיו ארוך מפוצל אוטומטית; עד %1$d שעות לכל ריצה, אחרת זיכרון המכשיר</string>
+    <string name="model_limit_chunked">אודיו ארוך מפוצל אוטומטית; ללא הגבלת אורך</string>
     <string name="model_limit_chunked_memory_capped">אודיו ארוך מפוצל אוטומטית; האורך מוגבל בזיכרון המכשיר</string>
     <string name="requires_huggingface_token">דורש טוקן של HuggingFace.</string>
     <string name="add_in_settings">הוספה בהגדרות</string>
@@ -965,7 +964,7 @@
     <string name="model_info_arch_llm">מודל שפה גדול</string>
     <string name="model_info_model_size">גודל המודל</string>
     <string name="model_info_max_audio">אורך אודיו מקסימלי</string>
-    <string name="model_info_max_audio_unlimited">ללא הגבלת מקטע; עד %1$d שעות בהזרמה, אחרת זיכרון המכשיר</string>
+    <string name="model_info_max_audio_unlimited">ללא הגבלת מקטע; האורך מוגבל בזיכרון המכשיר</string>
     <plurals name="model_info_max_audio_seconds">
         <item quantity="one">שנייה אחת</item>
         <item quantity="two">שתי שניות</item>
@@ -1345,6 +1344,13 @@
     </plurals>
     <string name="folder_watch_period_label">מרווח סריקה</string>
     <string name="folder_watch_grant_failed">לא הייתה אפשרות לשמור על גישה לתיקייה, ולכן היא לא נוספה. נסו לבחור אותה שוב.</string>
+    <plurals name="folder_watch_refused_files">
+        <item quantity="one">מעקב התיקיות דילג לצמיתות על %1$d קובץ: הוא ארוך מכפי שהמכשיר יכול לעבד בהעברה אחת. להקלטות ארוכות השתמש במודל שהאפליקציה מפצלת איתו אוטומטית, כש-VAD כבוי.</item>
+        <item quantity="two">מעקב התיקיות דילג לצמיתות על %1$d קבצים: הם ארוכים מכפי שהמכשיר יכול לעבד בהעברה אחת. להקלטות ארוכות השתמש במודל שהאפליקציה מפצלת איתו אוטומטית, כש-VAD כבוי.</item>
+        <item quantity="other">מעקב התיקיות דילג לצמיתות על %1$d קבצים: הם ארוכים מכפי שהמכשיר יכול לעבד בהעברה אחת. להקלטות ארוכות השתמש במודל שהאפליקציה מפצלת איתו אוטומטית, כש-VAD כבוי.</item>
+    </plurals>
+
+    <string name="voice_note_refused_note">תמלול הודעות קוליות דילג לצמיתות על הודעה קולית אחת: היא ארוכה מכפי שהמכשיר יכול לעבד בהעברה אחת. להקלטות ארוכות השתמש במודל שהאפליקציה מפצלת איתו אוטומטית, כש-VAD כבוי.</string>
 
     <!-- גיבוי והעברה (TASK-843/844, GH #158) -->
 
