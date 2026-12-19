@@ -79,10 +79,12 @@ class TranscriptionOrchestratorAudioTest : TranscriptionOrchestratorTestBase() {
         return orchestrator.processRequest(
             taskId = taskId,
             requestType = "audio",
-            prompt = prompt,
             filePath = file,
-            source = source,
-            sourcePackage = sourcePackage,
+            overrides = RequestOverrides(
+                prompt = prompt,
+                source = source,
+                sourcePackage = sourcePackage,
+            ),
             queuePosition = 1,
             queueTotal = 1,
             context = mockk(relaxed = true),
@@ -177,7 +179,7 @@ class TranscriptionOrchestratorAudioTest : TranscriptionOrchestratorTestBase() {
         verify {
             listener.onError(
                 eq("test-1"), eq("INFERENCE_ERROR"), any(), eq(false), eq(false), any(),
-                titleRes = eq(R.string.no_speech_detected_title)
+                noSpeech = eq(true)
             )
         }
     }
@@ -192,6 +194,18 @@ class TranscriptionOrchestratorAudioTest : TranscriptionOrchestratorTestBase() {
 
         assertBlankDecodeTitle(callProcessRequest(), R.string.no_speech_detected_title)
         verify(exactly = 1) { blankDecodeSpeechProbe.detectsSpeech(any(), eq(samples), eq(4), any()) }
+    }
+
+    @Test
+    fun `a failed speech probe cannot classify a blank transcript as silence`() = runTest {
+        stubSingleChunkStream(floatArrayOf(0.01f, -0.01f, 0.02f))
+        every { blankDecodeSpeechProbe.detectsSpeech(any(), any(), any(), any()) } throws
+            IllegalStateException("synthetic probe failure")
+        coEvery { backend.transcribeAudio(any(), any(), any()) } returns
+            Result.success(TranscriptionResult(text = ""))
+
+        assertBlankDecodeTitle(callProcessRequest(), R.string.transcription_failed)
+        verify(exactly = 1) { blankDecodeSpeechProbe.detectsSpeech(any(), any(), any(), any()) }
     }
 
     @Test
@@ -263,7 +277,7 @@ class TranscriptionOrchestratorAudioTest : TranscriptionOrchestratorTestBase() {
         verify {
             listener.onError(
                 eq("test-1"), eq("INFERENCE_ERROR"), any(), eq(false), eq(false), any(),
-                titleRes = eq(expectedTitle)
+                noSpeech = eq(expectedTitle == R.string.no_speech_detected_title)
             )
         }
     }
@@ -407,10 +421,8 @@ class TranscriptionOrchestratorAudioTest : TranscriptionOrchestratorTestBase() {
         val result = orchestrator.processRequest(
             taskId = "test-1",
             requestType = "audio",
-            prompt = "",
             filePath = null,
-            source = null,
-            sourcePackage = null,
+            overrides = RequestOverrides(source = null, sourcePackage = null),
             queuePosition = 1,
             queueTotal = 1,
             context = mockk(relaxed = true),

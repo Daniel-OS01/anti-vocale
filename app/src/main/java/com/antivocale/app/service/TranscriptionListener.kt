@@ -1,7 +1,5 @@
 package com.antivocale.app.service
 
-import androidx.annotation.StringRes
-import com.antivocale.app.R
 import com.antivocale.app.transcription.TimedSegment
 
 /**
@@ -102,6 +100,7 @@ interface TranscriptionListener {
          * every other inference failure), and the Open Transcribe contract
          * needs DECODE_FAILED separated from UNEXPECTED. */
         isDecodeError: Boolean = false,
-        @StringRes titleRes: Int = R.string.transcription_failed,
+        /** TASK-1105: the run had conclusive no-speech evidence; the notification picks the honest title. */
+        noSpeech: Boolean = false,
     )
 }

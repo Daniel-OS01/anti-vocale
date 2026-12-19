@@ -256,8 +256,8 @@
     <string name="error_native">Beim Transkribieren ist ein interner Fehler aufgetreten. Falls das öfter passiert, versuche ein anderes Modell.</string>
     <string name="error_not_initialized">Kein Modell geladen. Öffne den Tab \"Modell\", um eines herunterzuladen oder auszuwählen.</string>
     <string name="error_model_unavailable">Das ausgewählte Modell ist nicht mehr verfügbar. Öffne den Tab \"Modell\" und wähle ein anderes.</string>
-    <string name="error_audio_too_long_streaming">Audio länger als 4 Stunden wird nicht unterstützt.</string>
-    <string name="error_audio_too_long_whole_file">Dieses Audio überschreitet das Limit von %1$d Minuten, das dieses Gerät in einem Durchlauf verarbeiten kann (das Limit hängt vom verfügbaren Arbeitsspeicher ab). Verwende für lange Aufnahmen ein Modell, das die App automatisch aufteilt, mit deaktiviertem VAD.</string>
+    <string name="error_audio_too_long_streaming">Audio länger als 4 Stunden wird nicht unterstützt: Der Streaming-Pfad hat ein hartes Sitzungslimit von 4 Stunden.</string>
+    <string name="error_audio_too_long_whole_file">Dieses Audio überschreitet das Limit von %1$d Minuten, das dieses Gerät in einem Durchlauf verarbeiten kann (das Limit hängt vom verfügbaren Arbeitsspeicher ab). Verwende für lange Aufnahmen ein Modell, das die App automatisch aufteilt, mit deaktiviertem VAD: Dieser Pfad verarbeitet Aufnahmen bis zu 4 Stunden.</string>
     <string name="error_file_too_large">Audiodateien über 2 GB werden nicht unterstützt.</string>
     <string name="error_file_not_found">Audiodatei nicht gefunden</string>
     <string name="error_invalid_format">Audioformat konnte nicht ermittelt werden</string>
@@ -563,6 +563,8 @@
     <string name="share_format_no_cues">Dieser Eintrag hat keine gespeicherten Zeitmarken; die Optionen mit Zeitbezug teilen Klartext.</string>
     <string name="share_format_txt_file_audio_name">Textdatei mit dem Namen der Audiodatei (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Textdatei mit dem Namen der Audiodatei, mit Datum (%1$s)</string>
+    <string name="share_format_original_audio">Original-Audio</string>
+    <string name="share_audio">Audio teilen</string>
 
     <!-- Settings Tab - Default Prompt -->
     <string name="default_prompt_title">Standard-Prompt</string>
@@ -1140,7 +1142,8 @@
     <string name="copy_summary">Zusammenfassung kopieren</string>
     <string name="copy_original">Original kopieren</string>
     <string name="logs_model_label">Modell: %1$s</string>
-    <string name="model_limit_chunked">Lange Audios werden automatisch aufgeteilt; bis zu %1$d Stunden pro Durchlauf</string>
+    <string name="model_limit_chunked">Lange Audios werden automatisch aufgeteilt; bis zu %1$d Stunden pro Durchlauf, sonst Gerätespeicher</string>
+    <string name="model_limit_chunked_memory_capped">Lange Audios werden automatisch aufgeteilt; die Länge ist durch den Gerätespeicher begrenzt</string>
 
     <!-- TASK-336: background-kill remediation card -->
     <string name="battery_exemption_title">Hintergrundbetrieb erlauben</string>
@@ -1191,6 +1194,9 @@
     <string name="language_chip_pinned_body">Festgelegt: %1$s. Zum Ändern öffne die Einstellung der Transkriptionssprache.</string>
     <string name="language_chip_open_setting">Spracheinstellung öffnen</string>
     <string name="language_chip_re_run">Erneut mit einer Sprache ausführen</string>
+    <string name="voices_chip_label">Stimmen</string>
+    <string name="voices_dialog_title">Erneut ausführen mit einer Sprecheranzahl</string>
+    <string name="voices_dialog_body">Das Audio wird erneut transkribiert und behält höchstens diese Anzahl von Sprechern. Hilfreich, wenn die Anzahl falsch erkannt wurde.</string>
     <string name="curated_section_title">Für deine Sprache</string>
     <string name="curated_browse_all">Alle Sprachen durchsuchen</string>
     <string name="text_size_title">Textgröße</string>
@@ -1251,6 +1257,12 @@
   </plurals>
     <string name="speaker_settings_title">Diarisierung</string>
     <string name="speaker_settings_summary">Sprecherlabels und benannte Identitäten</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">Sprecherempfindlichkeit</string>
+    <string name="speaker_sensitivity_group_description">Wie streng ähnliche Stimmen getrennt werden, wenn eine lange Aufnahme in Fenstern verarbeitet wird: konservativ führt mehr zusammen, aggressiv hält mehr Stimmen getrennt. Kurze Aufnahmen sind nicht betroffen.</string>
+    <string name="speaker_sensitivity_conservative">Konservativ</string>
+    <string name="speaker_sensitivity_balanced">Ausgewogen</string>
+    <string name="speaker_sensitivity_aggressive">Aggressiv</string>
     <string name="performance_settings_title">Leistung und Speicher</string>
     <string name="performance_settings_summary">Threads, Anbieter, Speicherschutz und Diagnose</string>
     <string name="automation_settings_title">Automatisierung und Auslagerung</string>

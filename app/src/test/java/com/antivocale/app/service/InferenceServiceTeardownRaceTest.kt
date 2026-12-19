@@ -208,10 +208,9 @@ class InferenceServiceTeardownRaceTest {
         val orchestrator = mockk<TranscriptionOrchestrator>(relaxed = true)
         coEvery {
             orchestrator.processRequest(
-                any(), any(), any(), any(), any(), any(), any(), any(),
-                // TASK-546 AC3: languageOverride joined the signature.
-                // TASK-1037: senderName (frozen identity) joined after it.
-                any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(),
+                // TASK-1089: the override block rides one RequestOverrides.
+                any(), any(), any(), any(), any(), any(), any(),
                 keepBackendLoaded = any(),
             )
         } coAnswers {
@@ -390,8 +389,7 @@ class InferenceServiceTeardownRaceTest {
         io.mockk.coVerify(exactly = 1) {
             orchestrator.processRequest(
                 "ka-2", any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any(), any(), any(),
-                keepBackendLoaded = any(),
+                any(), any(), keepBackendLoaded = any(),
             )
         }
         io.mockk.verify(exactly = 2) { keepalive.start() }

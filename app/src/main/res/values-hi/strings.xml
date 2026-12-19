@@ -255,8 +255,8 @@
     <string name="error_native">ट्रांसक्रिप्शन के दौरान एक अंदरूनी गड़बड़ी हुई। अगर यह बार-बार हो तो कोई दूसरा मॉडल आज़माएं।</string>
     <string name="error_not_initialized">कोई मॉडल लोड नहीं है। मॉडल टैब खोलकर एक मॉडल डाउनलोड करें या चुनें।</string>
     <string name="error_model_unavailable">चुना गया मॉडल अब उपलब्ध नहीं है। मॉडल टैब खोलकर कोई दूसरा चुनें।</string>
-    <string name="error_audio_too_long_streaming">4 घंटे से लंबी ऑडियो समर्थित नहीं है.</string>
-    <string name="error_audio_too_long_whole_file">यह ऑडियो इस डिवाइस की एक बार में प्रोसेस करने की %1$d मिनट की सीमा से लंबा है (सीमा उपलब्ध मेमोरी पर निर्भर करती है)। लंबी रिकॉर्डिंग के लिए ऐसा मॉडल उपयोग करें जिसे ऐप अपने आप बाँटता हो, VAD बंद रखकर।</string>
+    <string name="error_audio_too_long_streaming">4 घंटे से लंबी ऑडियो समर्थित नहीं है: स्ट्रीमिंग पथ की सत्र सीमा कठोर रूप से 4 घंटे है।</string>
+    <string name="error_audio_too_long_whole_file">यह ऑडियो इस डिवाइस की एक बार में प्रोसेस करने की %1$d मिनट की सीमा से लंबा है (सीमा उपलब्ध मेमोरी पर निर्भर करती है)। लंबी रिकॉर्डिंग के लिए ऐसा मॉडल उपयोग करें जिसे ऐप अपने आप बाँटता हो, VAD बंद रखकर: यह पथ 4 घंटे तक की रिकॉर्डिंग संभालता है।</string>
     <string name="error_file_too_large">2 GB से बड़ी ऑडियो फ़ाइलें समर्थित नहीं हैं।</string>
     <string name="error_file_not_found">ऑडियो फ़ाइल नहीं मिली</string>
     <string name="error_invalid_format">ऑडियो प्रारूप निर्धारित नहीं किया जा सका</string>
@@ -562,6 +562,8 @@
     <string name="share_format_no_cues">इस प्रविष्टि में कोई टाइमस्टैम्प संग्रहीत नहीं है; समय-संबंधी विकल्प सादा पाठ साझा करेंगे।</string>
     <string name="share_format_txt_file_audio_name">ऑडियो फ़ाइल के नाम वाली टेक्स्ट फ़ाइल (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">ऑडियो फ़ाइल के नाम और तारीख़ वाली टेक्स्ट फ़ाइल (%1$s)</string>
+    <string name="share_format_original_audio">मूल ऑडियो</string>
+    <string name="share_audio">ऑडियो साझा करें</string>
 
     <!-- Settings Tab - Default Prompt -->
     <string name="default_prompt_title">डिफ़ॉल्ट प्रॉम्प्ट</string>
@@ -1139,7 +1141,8 @@
     <string name="copy_summary">सारांश कॉपी करें</string>
     <string name="copy_original">मूल कॉपी करें</string>
     <string name="logs_model_label">मॉडल: %1$s</string>
-    <string name="model_limit_chunked">लंबी ऑडियो स्वतः विभाजित होती है; प्रति रन %1$d घंटे तक</string>
+    <string name="model_limit_chunked">लंबी ऑडियो स्वतः विभाजित होती है; प्रति रन %1$d घंटे तक, अन्यथा डिवाइस मेमोरी</string>
+    <string name="model_limit_chunked_memory_capped">लंबा ऑडियो स्वतः विभाजित होता है; लंबाई डिवाइस मेमोरी से सीमित है</string>
 
     <!-- TASK-336: background-kill remediation card -->
     <string name="battery_exemption_title">बैकग्राउंड में चलने की अनुमति दें</string>
@@ -1190,6 +1193,9 @@
     <string name="language_chip_pinned_body">सेट की गई: %1$s। बदलने के लिए ट्रांसक्रिप्शन भाषा सेटिंग खोलें।</string>
     <string name="language_chip_open_setting">भाषा सेटिंग खोलें</string>
     <string name="language_chip_re_run">किसी भाषा के साथ फिर से चलाएँ</string>
+    <string name="voices_chip_label">आवाज़ें</string>
+    <string name="voices_dialog_title">आवाज़ों की संख्या के साथ फिर से चलाएँ</string>
+    <string name="voices_dialog_body">ऑडियो फिर से ट्रांसक्रिप्ट होगा और अधिकतम इतने वक्ताओं को बनाए रखेगा। जब गिनती गलत आई हो तब उपयोगी।</string>
     <string name="curated_section_title">आपकी भाषा के लिए</string>
     <string name="curated_browse_all">सभी भाषाएँ देखें</string>
     <string name="text_size_title">टेक्स्ट आकार</string>
@@ -1250,6 +1256,12 @@
   </plurals>
     <string name="speaker_settings_title">वक्ता पहचान</string>
     <string name="speaker_settings_summary">स्पीकर लेबल और नामित पहचान</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">वक्ता संवेदनशीलता</string>
+    <string name="speaker_sensitivity_group_description">जब लंबी रिकॉर्डिंग को विंडो में संसाधित किया जाता है तो समान आवाज़ें कितनी कड़ाई से अलग रखी जाती हैं: सतर्क अधिक मिलाता है, आक्रामक अधिक अलग आवाज़ें रखता है। छोटी रिकॉर्डिंग प्रभावित नहीं होतीं।</string>
+    <string name="speaker_sensitivity_conservative">सतर्क</string>
+    <string name="speaker_sensitivity_balanced">संतुलित</string>
+    <string name="speaker_sensitivity_aggressive">आक्रामक</string>
     <string name="performance_settings_title">प्रदर्शन और मेमोरी</string>
     <string name="performance_settings_summary">थ्रेड, प्रोवाइडर, मेमोरी सुरक्षा और डायग्नोस्टिक्स</string>
     <string name="automation_settings_title">स्वचालन और ऑफलोड</string>

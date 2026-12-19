@@ -277,8 +277,8 @@
     <string name="error_native">Во время распознавания произошла внутренняя ошибка. Если это повторяется, попробуйте другую модель.</string>
     <string name="error_not_initialized">Модель не загружена. Откройте вкладку «Модель», чтобы скачать или выбрать модель.</string>
     <string name="error_model_unavailable">Выбранная модель больше недоступна. Откройте вкладку «Модель» и выберите другую.</string>
-    <string name="error_audio_too_long_streaming">Аудио длиннее 4 часов не поддерживается.</string>
-    <string name="error_audio_too_long_whole_file">Это аудио превышает предел в %1$d минут, который это устройство может обработать за один проход (предел зависит от доступной памяти). Для длинных записей используйте модель, которую приложение разбивает автоматически, при выключенном VAD.</string>
+    <string name="error_audio_too_long_streaming">Аудио длиннее 4 часов не поддерживается: у потокового пути жёсткий лимит сессии в 4 часа.</string>
+    <string name="error_audio_too_long_whole_file">Это аудио превышает предел в %1$d минут, который это устройство может обработать за один проход (предел зависит от доступной памяти). Для длинных записей используйте модель, которую приложение разбивает автоматически, при выключенном VAD: этот путь обрабатывает записи до 4 часов.</string>
     <string name="error_file_too_large">Аудиофайлы больше 2 ГБ не поддерживаются.</string>
     <string name="error_file_not_found">Аудиофайл не найден</string>
     <string name="error_invalid_format">Не удалось определить формат аудио</string>
@@ -596,6 +596,8 @@
     <string name="share_format_no_cues">В этой записи нет сохранённых временных меток; параметры с временем поделят обычным текстом.</string>
     <string name="share_format_txt_file_audio_name">Текстовый файл с именем аудиофайла (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Текстовый файл с именем аудиофайла и датой (%1$s)</string>
+    <string name="share_format_original_audio">Исходное аудио</string>
+    <string name="share_audio">Поделиться аудио</string>
 
     <!-- Settings Tab - Default Prompt -->
     <string name="default_prompt_title">Запрос по умолчанию</string>
@@ -1169,7 +1171,8 @@
     <string name="copy_summary">Копировать резюме</string>
     <string name="copy_original">Копировать оригинал</string>
     <string name="logs_model_label">Модель: %1$s</string>
-    <string name="model_limit_chunked">Длинные записи разбиваются автоматически; до %1$d часов за прогон</string>
+    <string name="model_limit_chunked">Длинные записи разбиваются автоматически; до %1$d часов за прогон, иначе память устройства</string>
+    <string name="model_limit_chunked_memory_capped">Длинные записи разбиваются автоматически; длина ограничена памятью устройства</string>
 
     <!-- TASK-336: background-kill remediation card -->
     <string name="battery_exemption_title">Разрешить работу в фоне</string>
@@ -1222,6 +1225,9 @@
     <string name="language_chip_pinned_body">Закреплён: %1$s. Чтобы сменить, откройте настройку языка расшифровки.</string>
     <string name="language_chip_open_setting">Открыть настройку языка</string>
     <string name="language_chip_re_run">Перезапустить с другим языком</string>
+    <string name="voices_chip_label">Голоса</string>
+    <string name="voices_dialog_title">Повторить с числом голосов</string>
+    <string name="voices_dialog_body">Аудио будет расшифровано заново с сохранением не более этого числа голосов. Полезно, если количество было определено неверно.</string>
     <string name="curated_section_title">Для вашего языка</string>
     <string name="curated_browse_all">Показать все языки</string>
     <string name="text_size_title">Размер текста</string>
@@ -1284,6 +1290,12 @@
   </plurals>
     <string name="speaker_settings_title">Диаризация</string>
     <string name="speaker_settings_summary">Метки говорящих и именованные профили</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">Чувствительность говорящих</string>
+    <string name="speaker_sensitivity_group_description">Насколько строго похожие голоса разделяются при обработке длинной записи окнами: консервативный объединяет больше, агрессивный сохраняет больше отдельных голосов. Короткие записи не затрагиваются.</string>
+    <string name="speaker_sensitivity_conservative">Консервативный</string>
+    <string name="speaker_sensitivity_balanced">Сбалансированный</string>
+    <string name="speaker_sensitivity_aggressive">Агрессивный</string>
     <string name="performance_settings_title">Производительность и память</string>
     <string name="performance_settings_summary">Потоки, провайдер, защита памяти и диагностика</string>
     <string name="automation_settings_title">Автоматизация и разгрузка</string>

@@ -12,7 +12,6 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import androidx.annotation.StringRes
 import androidx.core.app.NotificationCompat
 import com.antivocale.app.MainActivity
 import com.antivocale.app.R
@@ -132,7 +131,7 @@ class ResultNotificationFactory(private val context: Context) {
     fun errorNotification(
         errorMessage: String,
         memoryAction: Boolean,
-        @StringRes titleRes: Int = R.string.transcription_failed,
+        noSpeech: Boolean = false,
     ): Notification {
         val launch = if (memoryAction) {
             settingsRowPendingIntent(AppNavigation.ROW_KEY_MEMORY_PROTECTION)
@@ -140,7 +139,10 @@ class ResultNotificationFactory(private val context: Context) {
             plainLaunchPendingIntent()
         }
         val builder = NotificationCompat.Builder(context, AppNotificationChannel.TRANSCRIPTION_RESULT.id)
-            .setContentTitle(context.getString(titleRes))
+            // TASK-1105: the honest title rides the classification boolean,
+            // the same seam the memory action uses, not a resource id.
+            .setContentTitle(context.getString(
+                if (noSpeech) R.string.no_speech_detected_title else R.string.transcription_failed))
             .setContentText(errorMessage)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

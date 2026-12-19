@@ -282,8 +282,8 @@
     <string name="error_native">هنگام رونویسی خطای داخلی رخ داد. اگر ادامه داشت، مدل دیگری را امتحان کنید.</string>
     <string name="error_not_initialized">هیچ مدلی بارگذاری نشده است. برای دانلود یا انتخاب مدل، زبانه مدل را باز کنید.</string>
     <string name="error_model_unavailable">مدل انتخاب‌شده دیگر در دسترس نیست. زبانه مدل را باز کنید و مدل دیگری انتخاب کنید.</string>
-    <string name="error_audio_too_long_streaming">صدای طولانی‌تر از 4 ساعت پشتیبانی نمی‌شود.</string>
-    <string name="error_audio_too_long_whole_file">این صدا از سقف %1$d دقیقه‌ای که این دستگاه در یک مرحله می‌تواند پردازش کند بلندتر است (سقف به حافظه در دسترس بستگی دارد). برای ضبط‌های طولانی از مدلی استفاده کنید که برنامه صدا را خودکار بخش می‌کند، با VAD خاموش.</string>
+    <string name="error_audio_too_long_streaming">صدای طولانی‌تر از 4 ساعت پشتیبانی نمی‌شود: مسار پخش جریانی سقف سخت جلسه‌ای 4 ساعته دارد.</string>
+    <string name="error_audio_too_long_whole_file">این صدا از سقف %1$d دقیقه‌ای که این دستگاه در یک مرحله می‌تواند پردازش کند بلندتر است (سقف به حافظه در دسترس بستگی دارد). برای ضبط‌های طولانی از مدلی استفاده کنید که برنامه صدا را خودکار بخش می‌کند، با VAD خاموش: این مسار ضبط‌های تا 4 ساعت را پردازش می‌کند.</string>
     <string name="error_file_too_large">فایل‌های صوتی بزرگ‌تر از 2GB پشتیبانی نمی‌شوند.</string>
     <string name="error_file_not_found">فایل صوتی پیدا نشد</string>
     <string name="error_invalid_format">قالب صدا تعیین نشد</string>
@@ -393,7 +393,8 @@
     <!-- Model Tab - Download section -->
     <string name="download_models">مدل‌های Gemma</string>
     <string name="gemma_advanced_features_description">LLMهای چندوجهی کامل با قابلیت‌های پیشرفته: رونویسی، تبدیل و غنی‌سازی متن.</string>
-    <string name="model_limit_chunked">صدای بلند به‌طور خودکار بخش می‌شود؛ حداکثر %1$d ساعت در هر اجرا</string>
+    <string name="model_limit_chunked">صدای بلند به‌طور خودکار بخش می‌شود؛ حداکثر %1$d ساعت در هر اجرا، در غیر این صورت حافظه دستگاه</string>
+    <string name="model_limit_chunked_memory_capped">صدای بلند به‌طور خودکار بخش می‌شود؛ طول صدا به حافظه دستگاه محدود است</string>
     <string name="requires_huggingface_token">به توکن HuggingFace نیاز دارد.</string>
     <string name="add_in_settings">در تنظیمات اضافه کنید</string>
     <string name="recommended">پیشنهادی</string>
@@ -782,6 +783,8 @@
     <string name="share_format_no_cues">این مورد هیچ مهر زمانی ذخیره‌شده ندارد؛ گزینه‌های زمان‌دار متن ساده را به اشتراک می‌گذارند.</string>
     <string name="share_format_txt_file_audio_name">فایل متنی با نام فایل صوتی (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">فایل متنی با نام فایل صوتی، همراه با تاریخ (%1$s)</string>
+    <string name="share_format_original_audio">صوت اصلی</string>
+    <string name="share_audio">اشتراک‌گذاری صوت</string>
     <string name="progressive_initial">در حال آماده‌سازی متن؛ نتیجه نهایی در پایان</string>
     <string name="processing_segment_progress">قطعه %1$d از %2$d…</string>
 
@@ -1196,6 +1199,9 @@
     <string name="language_chip_pinned_body">تنظیم‌شده: %1$s. برای تغییر، تنظیم زبان رونویسی را باز کنید.</string>
     <string name="language_chip_open_setting">باز کردن تنظیم زبان</string>
     <string name="language_chip_re_run">اجرای مجدد با یک زبان</string>
+    <string name="voices_chip_label">صداها</string>
+    <string name="voices_dialog_title">اجرای مجدد با تعداد صدا</string>
+    <string name="voices_dialog_body">صدا دوباره با حفظ حداکثر این تعداد گوینده رونویسی می‌شود. وقتی شماره اشتباه از آب درآمد مفید است.</string>
     <string name="curated_section_title">برای زبان شما</string>
     <string name="curated_browse_all">مشاهده همه زبان‌ها</string>
     <string name="text_size_title">اندازه متن</string>
@@ -1256,6 +1262,12 @@
   </plurals>
     <string name="speaker_settings_title">تفکیک گویندگان</string>
     <string name="speaker_settings_summary">برچسب‌های گوینده و هویت‌های نام‌دار</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">حساسیت گویندگان</string>
+    <string name="speaker_sensitivity_group_description">هنگام پردازش ضبط طولانی به صورت پنجره‌ای، صداهای مشابه چقدر جدا نگه داشته می‌شوند: محتاطانه بیشتر ادغام می‌کند، تهاجمی صداهای مجزا بیشتری نگه می‌دارد. ضبط‌های کوتاه تأثیر نمی‌پذیرند.</string>
+    <string name="speaker_sensitivity_conservative">محافظه‌کارانه</string>
+    <string name="speaker_sensitivity_balanced">متعادل</string>
+    <string name="speaker_sensitivity_aggressive">تهاجمی</string>
     <string name="performance_settings_title">عملکرد و حافظه</string>
     <string name="performance_settings_summary">رشته‌ها، ارائه‌دهنده، محافظت از حافظه و تشخیص خطا</string>
     <string name="automation_settings_title">اتوماسیون و بارگذاری خارجی</string>

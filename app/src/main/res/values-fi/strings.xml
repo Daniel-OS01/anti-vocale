@@ -255,8 +255,8 @@
     <string name="error_native">Transkription aikana tapahtui sisäinen virhe. Jos virhe toistuu, kokeile toista mallia.</string>
     <string name="error_not_initialized">Mallia ei ole ladattu. Avaa Mallit-välilehti ja lataa tai valitse malli.</string>
     <string name="error_model_unavailable">Valittua mallia ei ole enää saatavilla. Avaa Mallit-välilehti ja valitse toinen malli.</string>
-    <string name="error_audio_too_long_streaming">Yli 4 tunnin ääntä ei tueta.</string>
-    <string name="error_audio_too_long_whole_file">Tämä ääni on pidempi kuin %1$d minuutin raja, jonka tämä laite voi käsitellä kerralla (raja riippuu käytettävissä olevasta muistista). Käytä pitkissä tallenteissa mallia, jonka sovellus jakaa automaattisesti osiin, VAD pois päältä.</string>
+    <string name="error_audio_too_long_streaming">Yli 4 tunnin ääntä ei tueta: suoratoitopolulla on ehdoton 4 tunnin istuntoraja.</string>
+    <string name="error_audio_too_long_whole_file">Tämä ääni on pidempi kuin %1$d minuutin raja, jonka tämä laite voi käsitellä kerralla (raja riippuu käytettävissä olevasta muistista). Käytä pitkissä tallenteissa mallia, jonka sovellus jakaa automaattisesti osiin, VAD pois päältä: se polku käsittelee tallenteita jopa 4 tuntia.</string>
     <string name="error_file_too_large">Yli 2 Gt:n kokoisia äänitiedostoja ei tueta.</string>
     <string name="error_file_not_found">Äänitiedostoa ei löytynyt</string>
     <string name="error_invalid_format">Äänen muotoa ei voitu määrittää</string>
@@ -363,7 +363,8 @@
     <string name="generating_text">Luodaan tekstivastausta…</string>
     <string name="download_models">Gemma-mallit</string>
     <string name="gemma_advanced_features_description">Täysin multimodaaliset LLM-mallit lisäominaisuuksilla: transkriptio, tekstin muuntaminen ja rikastaminen.</string>
-    <string name="model_limit_chunked">Pitkä ääni jaetaan automaattisesti; enintään %1$d tuntia per ajo</string>
+    <string name="model_limit_chunked">Pitkä ääni jaetaan automaattisesti; enintään %1$d tuntia per ajo, muuten laitteen muisti</string>
+    <string name="model_limit_chunked_memory_capped">Pitkä ääni jaetaan automaattisesti; pituutta rajoittaa laitteen muisti</string>
     <string name="requires_huggingface_token">Vaatii HuggingFace-tunnuksen.</string>
     <string name="add_in_settings">Lisää Asetuksista</string>
     <string name="recommended">Suositeltu</string>
@@ -551,6 +552,8 @@
     <string name="share_format_no_cues">Tästä merkinnästä ei ole tallennettu aikaleimoja; aikaleimalliset vaihtoehdot jakavat pelkän tekstin.</string>
     <string name="share_format_txt_file_audio_name">Tekstitiedosto äänen tiedostonimellä (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Tekstitiedosto äänen tiedostonimellä ja päivämäärällä (%1$s)</string>
+    <string name="share_format_original_audio">Alkuperäinen ääni</string>
+    <string name="share_audio">Jaa ääni</string>
     <string name="saved_to_folder_nameless">Tallennettu kohteeseen %1$s</string>
     <string name="default_prompt_title">Oletuskehote</string>
     <string name="default_prompt_description">Transkription aikana mallille annettava ohje. Jätä tyhjäksi, jos haluat käyttää sisäänrakennettua kehotetta.</string>
@@ -1058,6 +1061,9 @@
     <string name="language_chip_pinned_body">Kiinnitetty: %1$s. Voit vaihtaa sen avaamalla transkription kieliasetuksen.</string>
     <string name="language_chip_open_setting">Avaa kieliasetus</string>
     <string name="language_chip_re_run">Suorita uudelleen valitulla kielellä</string>
+    <string name="voices_chip_label">Äänet</string>
+    <string name="voices_dialog_title">Suorita uudelleen äänimäärällä</string>
+    <string name="voices_dialog_body">Ääni transkriboidaan uudelleen säilyttäen enintään tämä määrä puhujia. Hyödyllistä, kun määrä tuli väärin.</string>
     <string name="curated_section_title">Omalle kielellesi</string>
     <string name="curated_browse_all">Selaa kaikkia kieliä</string>
     <string name="curated_why_distil_it">Italian kielelle hienosäädetty: tarkin vaihtoehto</string>
@@ -1121,6 +1127,12 @@
     </plurals>
     <string name="speaker_settings_title">Puhujien erottelu</string>
     <string name="speaker_settings_summary">Puhujaotsikot ja nimetyt henkilöllisyydet</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">Puhujien herkkyys</string>
+    <string name="speaker_sensitivity_group_description">Kuinka tiukusti samankaltaisia ääniä pidetään erillään, kun pitkä tallenne käsitellään ikkunoissa: varovainen yhdistää enemmän, aggressiivinen pitää enemmän ääniä erillään. Lyhytallenteisiin ei vaikuta.</string>
+    <string name="speaker_sensitivity_conservative">Konservatiivinen</string>
+    <string name="speaker_sensitivity_balanced">Tasapainoinen</string>
+    <string name="speaker_sensitivity_aggressive">Aggressiivinen</string>
     <string name="performance_settings_title">Suorituskyky ja muisti</string>
     <string name="performance_settings_summary">Säikeet, laskentatausta, muistisuojaus ja diagnostiikka</string>
     <string name="automation_settings_title">Automatisointi ja kuormansiirto</string>

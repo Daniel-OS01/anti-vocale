@@ -233,7 +233,8 @@ class LogsViewModel @Inject constructor(
     private val scopeProfileSource: ScopeProfileSource,
     /** TASK-934: the staged-copy reclaims survive a ViewModel clear (a tap
      *  followed by leaving History must not cancel the delete; viewModelScope
-     *  would). Tests omit this parameter; production gets @ApplicationScope. */
+     *  would), and TASK-1114's original-audio share must outlive its row.
+     *  Tests omit this parameter; production gets @ApplicationScope. */
     @com.antivocale.app.di.ApplicationScope private val appScope: CoroutineScope = CoroutineScope(Dispatchers.IO),
 ) : ViewModel() {
     companion object {
@@ -803,6 +804,12 @@ class LogsViewModel @Inject constructor(
             logDao.update(update(entity.toLogEntry()).toEntity())
         }
     }
+
+    /** TASK-1114 (GH #194): share a row's original audio. Rides the app
+     *  scope, not viewModelScope: the chooser dispatch must outlive the row
+     *  that launched it (leaving History mid-share must not cancel it). */
+    fun shareOriginalAudio(path: String?) =
+        SharedAudioHandler.shareOriginalAudio(appScope, appContext, path)
 
     fun deleteLog(id: String) {
         // TASK-599 F3: the row's cached annotated transcript must not
@@ -1669,6 +1676,22 @@ class LogsViewModel @Inject constructor(
     }
 
     /**
+     * TASK-1084: the voices dialog's re-run. Re-runs the same audio with a
+     * declared speaker count (EXTRA_SPEAKER_COUNT_HINT) for the diarization
+     * pass: exactly k clusters, the dendrogram cut. Like the language
+     * override, TRANSIENT per-request; the automatic pass stays the default.
+     */
+    fun reTranscribeWithSpeakerCount(
+        originalEntry: LogEntry,
+        speakerCount: Int,
+        context: android.content.Context
+    ) {
+        viewModelScope.launch {
+            reTranscribe(originalEntry, null, context, speakerCountHint = speakerCount)
+        }
+    }
+
+    /**
      * TASK-546 AC3: the chip's one-tap recovery. Re-runs the same audio with
      * a chosen language as a TRANSIENT per-request override
      * ([InferenceService.EXTRA_LANGUAGE_OVERRIDE]): the persisted preference
@@ -1681,11 +1704,7 @@ class LogsViewModel @Inject constructor(
         context: android.content.Context
     ) {
         viewModelScope.launch {
-            // The ACTIVE backend runs the request; the gate must estimate with
-            // the same id (the in-memory id can be null while the model is
-            // idle-unloaded, so the persisted preference decides).
-            val backendId = preferencesManager.transcriptionBackend.first()
-            reTranscribe(originalEntry, backendId, context, languageCode)
+            reTranscribe(originalEntry, null, context, languageOverride = languageCode)
         }
     }
 
@@ -1694,12 +1713,18 @@ class LogsViewModel @Inject constructor(
      *  identical decision), dispatch. */
     private suspend fun reTranscribe(
         originalEntry: LogEntry,
-        backendId: String,
+        /** The ACTIVE backend unless a caller names one (the in-memory id can
+         *  be null while the model is idle-unloaded, so the persisted
+         *  preference decides; the gate must estimate with the same id). */
+        backendId: String?,
         context: android.content.Context,
         /** TASK-546 AC3: request-scoped language; absent on the backend retranscribe. */
         languageOverride: String? = null,
         expectedRetryModel: String? = null,
+        /** TASK-1084: declared speaker count; 0 = the automatic pass. */
+        speakerCountHint: Int = 0
     ) {
+        val resolvedBackendId = backendId ?: preferencesManager.transcriptionBackend.first()
         val filePath = originalEntry.filePath ?: return
         if (!File(filePath).exists()) {
             Toast.makeText(context, context.getString(R.string.retranscribe_file_not_found), Toast.LENGTH_SHORT).show()
@@ -1718,8 +1743,8 @@ class LogsViewModel @Inject constructor(
             ),
             watchedFolders.value ?: scheduledFolderStore.folders(),
         )
-        longAudioGate(backendId, filePath, appContext, proceed = {
-            fun dispatch() = dispatchTranscription(originalEntry, origin, backendId, filePath, appContext, languageOverride)
+        longAudioGate(resolvedBackendId, filePath, appContext, proceed = {
+            fun dispatch() = dispatchTranscription(originalEntry, origin, resolvedBackendId, filePath, appContext, languageOverride, speakerCountHint)
             if (expectedRetryModel == null) {
                 dispatch()
             } else {
@@ -1743,7 +1768,9 @@ class LogsViewModel @Inject constructor(
         filePath: String,
         context: android.content.Context,
         /** TASK-546 AC3: request-scoped language; absent on the backend retranscribe. */
-        languageOverride: String? = null
+        languageOverride: String? = null,
+        /** TASK-1084: declared speaker count; 0 = the automatic pass. */
+        speakerCountHint: Int = 0
     ) {
         // A folder-watch row keeps the folder-watch id shape so the redone
         // row can be found again in its folder; any other row gets a UUID.
@@ -1751,7 +1778,11 @@ class LogsViewModel @Inject constructor(
         val intent = RetranscribeIntent.build(
             context, originalEntry, origin, filePath, newTaskId,
             TranscriptionProfile(backendId = backendId, language = languageOverride),
-        )
+        ).apply {
+            if (speakerCountHint > 0) {
+                putExtra(InferenceService.EXTRA_SPEAKER_COUNT_HINT, speakerCountHint)
+            }
+        }
         // F2: unified enqueue; a restricted start rides the fallback
         // notification (the request survives), a real failure surfaces on
         // the History error channel.

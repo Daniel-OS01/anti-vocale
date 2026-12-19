@@ -72,12 +72,14 @@ class AudioRequestIntentTest {
             senderName = "Anna",
             contentHash = "abc123",
             originTimestampMs = 123456L,
+            speakerCountHint = 2,
             sourceKind = com.antivocale.app.data.SourceKind.SHARE,
             languageOverride = "he",
             backendOverride = "whisper")
         assertEquals("com.whatsapp", full.getStringExtra(InferenceService.EXTRA_SOURCE_PACKAGE))
         assertEquals("Anna", full.getStringExtra(InferenceService.EXTRA_SENDER_NAME))
         assertEquals("abc123", full.getStringExtra(InferenceService.EXTRA_CONTENT_HASH))
+        assertEquals(2, full.getIntExtra(InferenceService.EXTRA_SPEAKER_COUNT_HINT, 0))
         assertEquals(123456L, full.getLongExtra(InferenceService.EXTRA_ORIGIN_TIMESTAMP_MS, 0L))
         assertEquals(com.antivocale.app.data.SourceKind.SHARE, full.getStringExtra(InferenceService.EXTRA_SOURCE_KIND))
         assertEquals("he", full.getStringExtra(InferenceService.EXTRA_LANGUAGE_OVERRIDE))
@@ -90,6 +92,7 @@ class AudioRequestIntentTest {
         assertNull(bare.getStringExtra(InferenceService.EXTRA_SENDER_NAME))
         assertNull(bare.getStringExtra(InferenceService.EXTRA_CONTENT_HASH))
         assertFalse(bare.hasExtra(InferenceService.EXTRA_ORIGIN_TIMESTAMP_MS))
+        assertFalse(bare.hasExtra(InferenceService.EXTRA_SPEAKER_COUNT_HINT))
         assertNull(bare.getStringExtra(InferenceService.EXTRA_BACKEND_OVERRIDE))
     }
 
@@ -122,5 +125,13 @@ class AudioRequestIntentTest {
         val blank = AudioRequestIntent.make(
             context, InferenceService.SOURCE_FOLDER_WATCH, "t10", "/local/h.m4a", languageOverride = "  ")
         assertEquals(false, blank.hasExtra(InferenceService.EXTRA_LANGUAGE_OVERRIDE))
+    }
+
+    @Test
+    fun `the per-task cancel names its task for the service's cancel handler`() {
+        val intent = AudioRequestIntent.cancelTask(context, "t8")
+        assertEquals(InferenceService.ACTION_CANCEL_TASK, intent.action)
+        assertEquals("t8", intent.getStringExtra(InferenceService.EXTRA_CANCEL_TASK_ID))
+        assertEquals(InferenceService::class.java.name, intent.component?.className)
     }
 }

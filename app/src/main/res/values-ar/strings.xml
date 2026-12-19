@@ -235,8 +235,8 @@
     <string name="error_native">حدث خطأ داخلي أثناء النسخ. إذا استمر الخطأ، جرّب نموذجًا مختلفًا.</string>
     <string name="error_not_initialized">لم يتم تحميل أي نموذج. افتح تبويب النموذج لتنزيل نموذج أو اختياره.</string>
     <string name="error_model_unavailable">النموذج المحدد لم يعد متاحًا. افتح تبويب النموذج واختر نموذجًا آخر.</string>
-    <string name="error_audio_too_long_streaming">الصوت الأطول من 4 ساعات غير مدعوم.</string>
-    <string name="error_audio_too_long_whole_file">هذا الصوت أطول من الحد البالغ %1$d دقيقة الذي يستطيع هذا الجهاز معالجته في دفعة واحدة (يعتمد الحد على الذاكرة المتاحة). للتسجيلات الطويلة استخدم نموذجًا يقسّمه التطبيق تلقائيًا، مع إيقاف VAD.</string>
+    <string name="error_audio_too_long_streaming">الصوت الأطول من 4 ساعات غير مدعوم: لمسار البث حد جلسة صارم مدته 4 ساعات.</string>
+    <string name="error_audio_too_long_whole_file">هذا الصوت أطول من الحد البالغ %1$d دقيقة الذي يستطيع هذا الجهاز معالجته في دفعة واحدة (يعتمد الحد على الذاكرة المتاحة). للتسجيلات الطويلة استخدم نموذجًا يقسّمه التطبيق تلقائيًا، مع إيقاف VAD: هذا المسار يعالج التسجيلات حتى 4 ساعات.</string>
     <string name="error_file_too_large">لا يتم دعم ملفات الصوت التي يزيد حجمها عن 2GB.</string>
     <string name="error_file_not_found">لم يتم العثور على ملف الصوت</string>
     <string name="error_invalid_format">تعذّر تحديد تنسيق الصوت</string>
@@ -339,7 +339,8 @@
     <string name="generating_text">جارٍ إنشاء الرد النصي…</string>
     <string name="download_models">نماذج Gemma</string>
     <string name="gemma_advanced_features_description">نماذج لغوية كبيرة متعددة الوسائط بالكامل مع ميزات متقدمة: النسخ، وتحويل النص، وإثرائه.</string>
-    <string name="model_limit_chunked">يُقسَّم الصوت الطويل تلقائيًا؛ حتى %1$d ساعات لكل تشغيل</string>
+    <string name="model_limit_chunked">يُقسَّم الصوت الطويل تلقائيًا؛ حتى %1$d ساعات لكل تشغيل، وإلا فذاكرة الجهاز</string>
+    <string name="model_limit_chunked_memory_capped">يُقسَّم الصوت الطويل تلقائيًا؛ الطول محدود بذاكرة الجهاز</string>
     <string name="requires_huggingface_token">يتطلب رمز HuggingFace.</string>
     <string name="add_in_settings">أضفه في الإعدادات</string>
     <string name="recommended">موصى به</string>
@@ -523,6 +524,8 @@
     <string name="share_format_no_cues">لا توجد طوابع زمنية محفوظة لهذا العنصر؛ ستستخدم الخيارات الزمنية نصًا عاديًا عند المشاركة.</string>
     <string name="share_format_txt_file_audio_name">ملف نصي باسم الملف الصوتي (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">ملف نصي باسم الملف الصوتي مع التاريخ (%1$s)</string>
+    <string name="share_format_original_audio">الصوت الأصلي</string>
+    <string name="share_audio">مشاركة الصوت</string>
     <string name="saved_to_folder_nameless">تم الحفظ في %1$s</string>
     <string name="default_prompt_title">الموجّه الافتراضي</string>
     <string name="default_prompt_description">التعليمات المعطاة للنموذج أثناء النسخ. اتركه فارغًا لاستخدام الموجّه المدمج.</string>
@@ -990,6 +993,9 @@
     <string name="language_chip_pinned_body">اللغة المثبّتة: %1$s. لتغييرها، افتح إعداد لغة النسخ.</string>
     <string name="language_chip_open_setting">فتح إعداد اللغة</string>
     <string name="language_chip_re_run">إعادة التشغيل مع تحديد لغة</string>
+    <string name="voices_chip_label">أصوات</string>
+    <string name="voices_dialog_title">إعادة التشغيل بعدد أصوات</string>
+    <string name="voices_dialog_body">يُعاد تفريغ الصوت مع الاحتفاظ بحد أقصى بهذا العدد من المتحدثين. مفيد عندما خرج العدد خاطئاً.</string>
     <string name="curated_section_title">حسب لغتك</string>
     <string name="curated_browse_all">استعراض جميع اللغات</string>
     <string name="curated_why_distil_it">مدرَّب خصيصًا للإيطالية: الخيار الأكثر دقة</string>
@@ -1049,6 +1055,12 @@
     <string name="external_family_dolphin_help">يتوقع ملفات model و tokens؛ متعدد اللغات (zh/en)</string>
     <string name="speaker_settings_title">تمييز المتحدثين</string>
     <string name="speaker_settings_summary">تسميات المتحدثين والهويات المسماة</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">حساسية المتحدثين</string>
+    <string name="speaker_sensitivity_group_description">ما مدى صرامة فصل الأصوات المتشابهة عند معالجة تسجيل طويل بنوافذ: المحافظ يدمج أكثر، والعدواني يبقي أصواتًا أكثر انفصالًا. التسجيلات القصيرة غير متأثرة.</string>
+    <string name="speaker_sensitivity_conservative">محافظ</string>
+    <string name="speaker_sensitivity_balanced">متوازن</string>
+    <string name="speaker_sensitivity_aggressive">عدواني</string>
     <string name="performance_settings_title">الأداء والذاكرة</string>
     <string name="performance_settings_summary">الخيوط والمزوّد وحماية الذاكرة والتشخيص</string>
     <string name="automation_settings_title">الأتمتة والتفريغ</string>

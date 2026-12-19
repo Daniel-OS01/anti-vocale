@@ -5,6 +5,7 @@ import com.antivocale.app.util.launchDocumentPick
 import com.antivocale.app.ui.components.TranscriptWordTaps
 import com.antivocale.app.util.SubtitleFormatter
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -312,11 +313,7 @@ private fun copyTranscriptionToClipboard(
  * request or abort the in-flight one, leaving the rest of the queue intact.
  */
 private fun cancelTask(context: Context, taskId: String) {
-    val intent = Intent(context, InferenceService::class.java).apply {
-        action = InferenceService.ACTION_CANCEL_TASK
-        putExtra(InferenceService.EXTRA_CANCEL_TASK_ID, taskId)
-    }
-    context.startService(intent)
+    context.startService(com.antivocale.app.service.AudioRequestIntent.cancelTask(context, taskId))
 }
 
 /**
@@ -454,8 +451,8 @@ private sealed interface ShareOutcome {
 }
 
 @Composable
-private fun ShareFormatOption(label: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
+private fun ShareFormatOption(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
         Text(label)
     }
 }
@@ -2098,6 +2095,16 @@ fun LogEntryItem(
      *  default, like showTechnicalDetails: a call site that forgets the
      *  pass-through must be a compile error. */
     onReRunWithLanguage: (String) -> Unit,
+    /** TASK-1084: re-run this row's audio with a declared count of k
+     *  speakers (at most k land: a sub-floor declared voice can be
+     *  absorbed). No default, same convention: a call site that forgets
+     *  it must not compile. */
+    onReRunWithSpeakerCount: (Int) -> Unit,
+    /** TASK-1114 (GH #194): share this row's original audio. No default,
+     *  same convention: a call site that forgets the pass-through must be a
+     *  compile error, not a silently dead arm. Backed by the app scope (via
+     *  the ViewModel), not the row's: the share must outlive the row. */
+    onShareOriginalAudio: (String?) -> Unit,
     /** TASK-616: render the technical processing-context line. No default:
      *  a call site that forgets the pass-through must be a compile error,
      *  not a silently dropped diagnostics line. */
@@ -2474,15 +2481,39 @@ fun LogEntryItem(
                                 val cues =
                                     com.antivocale.app.data.local.TimedSegmentsConverter
                                         .fromJson(rowSegmentsJson)
-                                if (cues.isEmpty() || cues.any { it.words.isEmpty() }) {
+                                if (cues.isEmpty() ||
+                                    cues.any { it.text.isNotBlank() && it.words.isEmpty() }
+                                ) {
                                     return@withContext null
                                 }
-                                val aligned = SubtitleFormatter.alignPolishedText(displayResult, cues)
-                                    ?: return@withContext null
-                                TranscriptWordTaps.of(
-                                    displayResult,
-                                    aligned.flatMap { cue -> cue.words.map { it.startMs } },
-                                )
+                                // TASK-1079: on a diarized row the displayed text
+                                // is the annotated rendering, whose turn prefixes
+                                // break that word-count alignment; the taps come from
+                                // the same rendering instead, paired with per-token
+                                // start times. The equality gate keeps the start
+                                // pairing honest: a rendering
+                                // that drifted from what is on screen gets no taps.
+                                val annotated = SubtitleFormatter.annotatedWithTaps(log.result, cues)
+                                if (annotated != null && annotated.text == displayResult) {
+                                    TranscriptWordTaps.of(annotated.text, annotated.startsMs)
+                                } else {
+                                    val aligned = SubtitleFormatter.alignPolishedText(displayResult, cues)
+                                        ?: return@withContext null
+                                    // Re-split halves carry no measured words:
+                                    // the envelope estimate backs their taps
+                                    // (the same estimate wordsEstimated rows
+                                    // tap on; presentation-only).
+                                    TranscriptWordTaps.of(
+                                        displayResult,
+                                        aligned.flatMap { cue ->
+                                            (cue.words.ifEmpty {
+                                                com.antivocale.app.transcription.TimedWords
+                                                    .proportionalEstimate(cue.text, cue.startMs, cue.endMs)
+                                                    .orEmpty()
+                                            }).map { it.startMs }
+                                        },
+                                    )
+                                }
                             }
                         }
                         CappedTranscriptText(
@@ -2697,6 +2728,65 @@ fun LogEntryItem(
                                     onOpenSetting = { onOpenLanguageSetting?.invoke() },
                                 )
                             }
+                            // TASK-1084: the voices re-run, on diarized rows
+                            // only (the hint targets a wrong speaker COUNT).
+                            // Gate = the row's CUES carry speaker labels: the
+                            // stored result is raw text, the SPEAKER prefixes
+                            // exist only in the annotated rendering
+                            // (speakerAnnotated, non-null iff labeled).
+                            if (speakerAnnotated != null) {
+                                VoicesChip(onReRunWithCount = onReRunWithSpeakerCount)
+                            }
+                            // TASK-809 (GH #146): the one-line language
+                            // advisory. Fires ONLY on the auto-detect path
+                            // (the chip convention: null OR the PREF_AUTO
+                            // sentinel the orchestrator persists), never on
+                            // subtitle-sourced rows (no model ran; the arm
+                            // above already labels them), and only when the
+                            // transcript reads CLEARLY in a language the
+                            // device does not use: the guess must differ
+                            // from EVERY locale the phone lists (the
+                            // multilingual-locale finding) and be honestly
+                            // distinguishable from the device language (the
+                            // heuristic's canDistinguish: same-script or
+                            // unrepresentable device languages stay silent).
+                            // The model's own detected language does NOT
+                            // veto: the latch case agrees with its own
+                            // output by construction, and the chip is
+                            // facts-only for conditioning-less models.
+                            if (log.type == LogEntry.Type.AUDIO &&
+                                (log.languagePin == null ||
+                                    log.languagePin == TranscriptionLanguagePolicy.PREF_AUTO) &&
+                                log.status == LogEntry.Status.SUCCESS &&
+                                !ProcessingContextConverter.isSubtitleSourced(log.processingContext)
+                            ) {
+                                val deviceLanguages = remember {
+                                    LocaleManager.phoneLocalesList(context)
+                                        .mapNotNull { it.language.takeIf { l -> l.isNotBlank() } }
+                                }
+                                val deviceLang = deviceLanguages.firstOrNull()
+                                val mismatch = remember(log.id, log.result, deviceLanguages) {
+                                    val guessed = TranscriptLanguageHeuristic.detect(log.result)
+                                    guessed != null &&
+                                        deviceLanguages.isNotEmpty() &&
+                                        guessed !in deviceLanguages &&
+                                        deviceLang?.let {
+                                            TranscriptLanguageHeuristic.canDistinguish(guessed, it)
+                                        } == true
+                                }
+                                if (mismatch) {
+                                    // The endonym, like the chip right above
+                                    // (LanguageNames is the one owner of
+                                    // code-to-name resolution).
+                                    Text(
+                                        text = stringResource(
+                                            R.string.result_language_advisory,
+                                            LanguageNames.nativeLanguageName(deviceLang!!)),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
 
                         // Action buttons: compact icon-only actions tucked into the
@@ -2833,6 +2923,39 @@ fun LogEntryItem(
                                                                 outputFileName = fileName)
                                                         }
                                                     }
+                                                }
+                                                // TASK-1114 (GH #194): the
+                                                // original audio itself,
+                                                // offered only while the
+                                                // stored source is actually
+                                                // readable (reachability is
+                                                // checked off-main when the
+                                                // dialog opens; a wiped or
+                                                // text-only row just omits
+                                                // the option). While the
+                                                // probe is in flight the
+                                                // option renders disabled
+                                                // so the list of choices
+                                                // never reflows.
+                                                var audioReachable by remember { mutableStateOf<Boolean?>(null) }
+                                                LaunchedEffect(shareFormatOpen, log.filePath) {
+                                                    if (shareFormatOpen) {
+                                                        audioReachable = com.antivocale.app.util.SharedAudioHandler.isAudioReadable(
+                                                            context, log.filePath)
+                                                    }
+                                                }
+                                                when (audioReachable) {
+                                                    null -> ShareFormatOption(
+                                                        label = stringResource(R.string.share_format_original_audio),
+                                                        enabled = false,
+                                                        onClick = {})
+                                                    true -> ShareFormatOption(
+                                                        label = stringResource(R.string.share_format_original_audio)
+                                                    ) {
+                                                        shareFormatOpen = false
+                                                        onShareOriginalAudio(log.filePath)
+                                                    }
+                                                    false -> {}
                                                 }
                                                 if (!hasCues) {
                                                     Text(
@@ -3265,6 +3388,8 @@ private fun LogEntryWithSwipe(
                 showLanguageChip = showLanguageChip,
                 reRunLanguages = reRunLanguages,
                 onReRunWithLanguage = { code -> viewModel.reTranscribeWithLanguage(log, code, context) },
+                onReRunWithSpeakerCount = { k -> viewModel.reTranscribeWithSpeakerCount(log, k, context) },
+                onShareOriginalAudio = viewModel::shareOriginalAudio,
                 showTechnicalDetails = showTechnicalDetails,
                 wordTapSeek = wordTapSeek,
                         minuteTick = minuteTick,
@@ -3338,6 +3463,8 @@ private fun LogEntryWithSwipe(
                 showLanguageChip = showLanguageChip,
                 reRunLanguages = reRunLanguages,
                 onReRunWithLanguage = { code -> viewModel.reTranscribeWithLanguage(log, code, context) },
+                onReRunWithSpeakerCount = { k -> viewModel.reTranscribeWithSpeakerCount(log, k, context) },
+                onShareOriginalAudio = viewModel::shareOriginalAudio,
                 showTechnicalDetails = showTechnicalDetails,
                 wordTapSeek = wordTapSeek,
                         minuteTick = minuteTick,
@@ -3664,18 +3791,10 @@ private fun LanguageChip(
     // TASK-546 AC3: null = hidden; one mode variable instead of two booleans
     // (the hidden/facts/pick space has no fourth state).
     var mode by remember { mutableStateOf<LanguageChipMode?>(null) }
-    TextButton(
+    RowChipButton(
+        label = LanguageNames.nativeLanguageName(code) + (if (!autoDetected) "" else " *"),
         onClick = { mode = LanguageChipMode.Facts },
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp),
-        modifier = Modifier.height(28.dp)
-    ) {
-        Text(
-            text = LanguageNames.nativeLanguageName(code) +
-                (if (!autoDetected) "" else " *"),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
+    )
     if (mode != null) {
         // TASK-546 AC3: the SAME picker model the Settings card renders
         // (sentinel-first, locale-collated native names), built from the
@@ -3757,6 +3876,86 @@ private fun LanguageChip(
                     Text(stringResource(android.R.string.cancel))
                 }
             },
+        )
+    }
+}
+
+/**
+ * TASK-1084: the voices chip on a diarized History row. One dialog,
+ * at-most-k semantics (the dendrogram cut, then the absorption floor),
+ * quick picks 1..6 + Cancel; the automatic pass stays the default
+ * everywhere else.
+ */
+@Composable
+private fun VoicesChip(onReRunWithCount: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    RowChipButton(
+        label = stringResource(R.string.voices_chip_label),
+        onClick = { open = true },
+    )
+    if (open) {
+        AlertDialog(
+            onDismissRequest = { open = false },
+            title = { Text(stringResource(R.string.voices_dialog_title)) },
+            text = {
+                Column {
+                    Text(stringResource(R.string.voices_dialog_body))
+                    Spacer(modifier = Modifier.height(12.dp))
+                    // Two rows of three: six default-padding OutlinedButtons
+                    // in one row need ~368dp and clip inside a dialog on
+                    // narrow screens (~312dp at 360dp width, minus margins).
+                    (1..6).chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            for (k in row) {
+                                OutlinedButton(
+                                    onClick = {
+                                        open = false
+                                        onReRunWithCount(k)
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp),
+                                ) { Text(k.toString()) }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { open = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
+    }
+}
+
+/**
+ * The History row-chip shell: the compact 28dp chip both contextual re-run
+ * controls render (language, voices). The dialogs stay separate; only the
+ * visual contract is shared, so a third chip cannot drift. TASK-1092:
+ * secondaryContainer/onSecondaryContainer plus shapes.small speak the app's
+ * chip language (a filter chip's selected state); the params are
+ * load-bearing (TextButton's stock defaults are transparent with primary
+ * text and a pill shape), and the secondary border carries the boundary:
+ * the tonal fill alone is luminance-indistinguishable from the
+ * surfaceVariant row card in the default schemes.
+ */
+@Composable
+private fun RowChipButton(label: String, onClick: () -> Unit) {
+    TextButton(
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        colors = ButtonDefaults.textButtonColors(
+            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.secondary),
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.height(28.dp)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
         )
     }
 }

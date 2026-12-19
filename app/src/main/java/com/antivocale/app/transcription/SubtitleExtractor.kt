@@ -56,9 +56,18 @@ object SubtitleExtractor {
      * TASK-677 review F6: the app's speaker-turn prefix pattern, the single
      * owner for export (SubtitleFormatter), track extraction (here) and the
      * import parser (SubtitleParser): tolerant of the missing trailing space,
-     * n >= 1. The manifest of this contract must not fork per consumer.
+     * any digit id matches (TASK-1078). The SPEAKER 0 difference between
+     * the two consumers is CONTRACT, not drift: the parser's own guard
+     * keeps a foreign 0-based label as visible text (our exports number
+     * from 1; no guessed attribution), while the strip removes every
+     * machine label from plain-text extraction. The manifest of this
+     * contract must not fork per consumer.
+     * TASK-1067: [UNKNOWN_SPEAKER_LABEL] is the same contract's unattributed
+     * turn (group 1 absent); like "SPEAKER k" it is a locale-neutral
+     * interchange token, never translated, so every export re-imports.
      */
-    val SPEAKER_PREFIX_PATTERN = "^SPEAKER (\\d+): ?"
+    const val UNKNOWN_SPEAKER_LABEL = "UNKNOWN SPEAKER"
+    val SPEAKER_PREFIX_PATTERN = "^(?:SPEAKER (\\d+)|$UNKNOWN_SPEAKER_LABEL): ?"
     const val VTT_HEADER = "WEBVTT"
 
     /**
@@ -209,8 +218,10 @@ object SubtitleExtractor {
         // 1. Strip all <...> markup tags: HTML/tx3g styling (<i>, </i>, <b>) and WebVTT
         //    inline cue-time tags (<00:00:01.000>).
         // 1b. Strip the app's own speaker-turn prefixes (GH #83 exports
-        //     "SPEAKER k: " at turn starts): re-ingesting a labeled export
-        //     must not deliver machine labels as literal transcript text.
+        //     "SPEAKER k: " at turn starts, TASK-1067 "UNKNOWN SPEAKER: " at
+        //     unattributed turns): re-ingesting a labeled export must not
+        //     deliver machine labels as literal transcript text. A foreign
+        //     track carrying the same literals loses them too (accepted).
         val withoutTags = raw
             .replace(MARKUP_TAG_REGEX, "")
             .replace(SPEAKER_PREFIX_REGEX, "")
@@ -239,9 +250,13 @@ object SubtitleExtractor {
     // Matches <...> (non-greedy, no nested '>'): covers <i>, </i>, <00:00:01.500>, <b>, etc.
     private val MARKUP_TAG_REGEX = Regex("<[^>]*>")
 
-    // The app's speaker-turn cue prefix (SubtitleFormatter): "SPEAKER 12: "
-    // at a line start.
-    private val SPEAKER_PREFIX_REGEX = Regex("(?m)^SPEAKER \\d+: ")
+    // The app's speaker-turn cue prefix (SubtitleFormatter): the ONE
+    // SPEAKER_PREFIX_PATTERN form (TASK-1078); the strip adds only the
+    // multiline flag. Residual accepted axes (pre-existing): this anchors
+    // per raw line (the parser anchors per joined cue text), it strips ids
+    // the parser's overflow guard keeps literal, and it strips a
+    // file-leading UNKNOWN the parser's sawAppLabel gate keeps literal.
+    private val SPEAKER_PREFIX_REGEX = Regex("(?m)$SPEAKER_PREFIX_PATTERN")
 
     // A pure SRT cue index line: one or more digits and nothing else (e.g. "1", "23").
     private val CUE_INDEX_REGEX = Regex("^\\d+$")

@@ -109,7 +109,6 @@ abstract class TranscriptionOrchestratorTestBase {
                 io.mockk.coEvery { getSession(any()) } returns null
             },
         )
-
         // Default the opt-in memory protection to off in tests so it does not interfere with
         // orchestrator behaviour assertions. (The check itself is fail-open on a mock Context
         // anyway, but stubbing the preference keeps the intent explicit.)
@@ -244,7 +243,9 @@ abstract class TranscriptionOrchestratorTestBase {
         chunks: List<FloatArray>,
         totalDurationSeconds: Double = 30.0,
         isVadSegmented: Boolean = false,
+        chunkRangesMs: List<Pair<Long, Long>> = emptyList(),
         vadFoundNoSpeech: Boolean = false,
+
     ) {
         every {
             audioPreprocessor.prepareAudioForMediaPipe(
@@ -263,7 +264,9 @@ abstract class TranscriptionOrchestratorTestBase {
             totalDurationSeconds = totalDurationSeconds,
             chunkCount = chunks.size,
             isVadSegmented = isVadSegmented,
+            chunkRangesMs = chunkRangesMs,
             vadFoundNoSpeech = vadFoundNoSpeech,
+
         )
     }
 

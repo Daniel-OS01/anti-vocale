@@ -66,6 +66,8 @@ object AudioRequestIntent {
          *  detection stamp for voice notes). Null when the source has no
          *  honest moment; never the staging copy's time. */
         originTimestampMs: Long? = null,
+        /** TASK-1084: the retranscribe speaker-count hint (0 = auto). */
+        speakerCountHint: Int = 0,
     ): Intent = make(
         context, source, taskId, filePath,
         requestType = TaskerRequestReceiver.REQUEST_TYPE_AUDIO,
@@ -79,7 +81,8 @@ object AudioRequestIntent {
         sourceFolderName = sourceFolderName,
         sourceSubPath = sourceSubPath,
         languageOverride = languageOverride,
-        originTimestampMs = originTimestampMs)
+        originTimestampMs = originTimestampMs,
+        speakerCountHint = speakerCountHint)
 
     /**
      * Review F1: the subtitle-import arm as its OWN entry point. An open
@@ -132,6 +135,18 @@ object AudioRequestIntent {
             taskId?.let { putExtra(InferenceService.EXTRA_PAUSE_TASK_ID, it) }
         }
 
+    /**
+     * Per-task cancel (GH #52 follow-up), the ONE builder of the intent the
+     * History row and the debug SPI op deliver: drops one queued request or
+     * aborts the in-flight one, leaving the rest of the queue intact. A
+     * control delivery: startService, never the enqueue path.
+     */
+    fun cancelTask(context: Context, taskId: String): Intent =
+        Intent(context, InferenceService::class.java).apply {
+            action = InferenceService.ACTION_CANCEL_TASK
+            putExtra(InferenceService.EXTRA_CANCEL_TASK_ID, taskId)
+        }
+
     private fun make(
         context: Context,
         source: String,
@@ -149,6 +164,7 @@ object AudioRequestIntent {
         sourceSubPath: String? = null,
         languageOverride: String? = null,
         originTimestampMs: Long? = null,
+        speakerCountHint: Int = 0,
     ): Intent = Intent(context, InferenceService::class.java).apply {
         putExtra(TaskerRequestReceiver.EXTRA_REQUEST_TYPE, requestType)
         putExtra(TaskerRequestReceiver.EXTRA_FILE_PATH, filePath)
@@ -169,5 +185,8 @@ object AudioRequestIntent {
             putExtra(InferenceService.EXTRA_LANGUAGE_OVERRIDE, it)
         }
         originTimestampMs?.let { putExtra(InferenceService.EXTRA_ORIGIN_TIMESTAMP_MS, it) }
+        if (speakerCountHint > 0) {
+            putExtra(InferenceService.EXTRA_SPEAKER_COUNT_HINT, speakerCountHint)
+        }
     }
 }

@@ -23,7 +23,8 @@ data class DiarizedSegment(
  * boundary): the prototype measured 11/11 cues attributed correctly this
  * way on ground truth, while whole-chunk labeling measured 63 percent and
  * is wrong by design for any conversation. Cues with no overlapping speech
- * (punctuation-only or silence artifacts) get no speaker.
+ * (punctuation-only or silence artifacts) get no speaker, and so (TASK-1060.9,
+ * windowed arm) do cues whose unlabeled-voice overlap beats the winner's.
  */
 object SpeakerLabeler {
 
@@ -46,18 +47,51 @@ object SpeakerLabeler {
         return votes
     }
 
-    /** The vote winner with the labeler's tie-break, or null on no overlap. */
-    fun winnerMs(votes: Map<Int, Long>): Int? =
+    /**
+     * The vote winner with the labeler's tie-break, or null on no overlap.
+     * TASK-1060.9: null too when [unknownMs] of unlabeled voice exceeds the
+     * winner's overlap, the rule [label] applies.
+     */
+    fun winnerMs(votes: Map<Int, Long>, unknownMs: Long = 0L): Int? =
         votes.entries.sortedWith(compareByDescending<Map.Entry<Int, Long>> { it.value }
-            .thenBy { it.key }).firstOrNull()?.key
+            .thenBy { it.key }).firstOrNull()?.takeIf { it.value >= unknownMs }?.key
 
-    /** @return the dense speaker id for each cue index, null where the cue
-     *  overlaps no speech; empty when there is nothing to join. */
+    /** TASK-1060.9: how much of [startMs, endMs) the [unknown] spans cover. */
+    fun unknownOverlapMs(startMs: Long, endMs: Long, unknown: List<TimeSpan>): Long =
+        unknown.sumOf { span ->
+            (minOf(endMs, (span.endSec * 1000).toLong()) -
+                maxOf(startMs, (span.startSec * 1000).toLong())).coerceAtLeast(0L)
+        }
+
+    /**
+     * @param unknown TASK-1060.9: speech the windowed pass left without a
+     *  speaker (unlabeled by the subsample fallback; absorb-dropped pieces
+     *  rejoin the nearest merged centroid through PieceClustering's stage
+     *  two), sorted and non-overlapping (SpeakerLabelTail merges it).
+     *  fallback), sorted and non-overlapping (SpeakerLabelTail merges it).
+     *  Its overlap votes for no speaker: a cue whose unknown overlap exceeds
+     *  the winner's gets null, so a cue that is mostly an unlabeled voice
+     *  never takes a neighbor's sliver. Non-empty input decides in the same
+     *  milliseconds as the re-split ([overlapVotesMs], [winnerMs]), so a cue
+     *  and its split halves cannot disagree on a near-tie. Empty (the
+     *  whole-file arm) leaves the original vote byte-for-byte unchanged.
+     * @return the dense speaker id for each cue index, null where the cue
+     *  overlaps no speech or its unknown overlap beats the winner's; empty
+     *  when there is nothing to join.
+     */
     fun label(
         cues: List<TimedSegment>,
         segments: List<DiarizedSegment>,
+        unknown: List<TimeSpan> = emptyList(),
     ): List<Int?> {
         if (cues.isEmpty() || segments.isEmpty()) return List(cues.size) { null }
+        if (unknown.isNotEmpty()) {
+            return cues.map { cue ->
+                winnerMs(
+                    overlapVotesMs(cue.startMs, cue.endMs, segments),
+                    unknownOverlapMs(cue.startMs, cue.endMs, unknown))
+            }
+        }
         return cues.map { cue ->
             val cueStartSec = cue.startMs / 1000f
             val cueEndSec = cue.endMs / 1000f

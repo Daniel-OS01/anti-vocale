@@ -295,8 +295,8 @@
     <string name="error_native">Під час розшифровки сталася внутрішня помилка. Якщо це повторюється, спробуйте іншу модель.</string>
     <string name="error_not_initialized">Модель не завантажено. Відкрийте вкладку «Модель», щоб завантажити або вибрати модель.</string>
     <string name="error_model_unavailable">Вибрана модель більше недоступна. Відкрийте вкладку «Модель» і виберіть іншу.</string>
-    <string name="error_audio_too_long_streaming">Аудіо довше 4 годин не підтримується.</string>
-    <string name="error_audio_too_long_whole_file">Це аудіо перевищує ліміт у %1$d хвилин, який цей пристрій може обробити за один прохід (ліміт залежить від доступної пам\'яті). Для довгих записів використовуйте модель, яку застосунок автоматично розбиває, при вимкненому VAD.</string>
+    <string name="error_audio_too_long_streaming">Аудіо довше 4 годин не підтримується: у потокового шляху жорсткий ліміт сесії в 4 години.</string>
+    <string name="error_audio_too_long_whole_file">Це аудіо перевищує ліміт у %1$d хвилин, який цей пристрій може обробити за один прохід (ліміт залежить від доступної пам\'яті). Для довгих записів використовуйте модель, яку застосунок автоматично розбиває, при вимкненому VAD: цей шлях обробляє записи до 4 годин.</string>
     <string name="error_file_too_large">Аудіофайли понад 2 ГБ не підтримуються.</string>
     <string name="error_file_not_found">Аудіофайл не знайдено</string>
     <string name="error_invalid_format">Не вдалося визначити формат аудіо</string>
@@ -411,7 +411,8 @@
     <string name="download_models">Моделі Gemma</string>
     <string name="gemma_advanced_features_description">Повноцінні мультимодальні LLM з розширеними функціями: розшифровка, перетворення та збагачення тексту.</string>
     <!-- GH #49: audio-length capability, shown in the model list BEFORE download -->
-    <string name="model_limit_chunked">Довгі записи розбиваються автоматично; до %1$d годин за прогін</string>
+    <string name="model_limit_chunked">Довгі записи розбиваються автоматично; до %1$d годин за прогін, інакше пам\'ять пристрою</string>
+    <string name="model_limit_chunked_memory_capped">Довгі записи розбиваються автоматично; довжина обмежена пам\'яттю пристрою</string>
     <string name="requires_huggingface_token">Потребує токена HuggingFace.</string>
     <string name="add_in_settings">Додати в Налаштуваннях</string>
     <string name="recommended">Рекомендована</string>
@@ -616,6 +617,8 @@
     <string name="share_format_no_cues">У цьому записі немає збережених міток часу; параметри з часом поділять звичайний текст.</string>
     <string name="share_format_txt_file_audio_name">Текстовий файл із назвою аудіофайлу (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Текстовий файл із назвою аудіофайлу та датою (%1$s)</string>
+    <string name="share_format_original_audio">Оригінальне аудіо</string>
+    <string name="share_audio">Поділитися аудіо</string>
 
     <!-- Settings Tab - Default Prompt -->
     <string name="default_prompt_title">Типовий запит розшифровки</string>
@@ -1223,6 +1226,9 @@
     <string name="language_chip_pinned_body">Закріплено: %1$s. Щоб змінити, відкрийте налаштування мови розшифровки.</string>
     <string name="language_chip_open_setting">Відкрити налаштування мови</string>
     <string name="language_chip_re_run">Перезапустити з іншою мовою</string>
+    <string name="voices_chip_label">Голоси</string>
+    <string name="voices_dialog_title">Повторно запустити з кількістю голосів</string>
+    <string name="voices_dialog_body">Аудіо буде розшифровано знову зі збереженням не більше ніж цієї кількості голосів. Корисно, коли кількість визначено помилково.</string>
     <string name="curated_section_title">Для вашої мови</string>
     <string name="curated_browse_all">Переглянути всі мови</string>
     <string name="text_size_title">Розмір тексту</string>
@@ -1285,6 +1291,12 @@
   </plurals>
     <string name="speaker_settings_title">Діаризація</string>
     <string name="speaker_settings_summary">Мітки мовців та іменовані профілі</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">Чутливість мовців</string>
+    <string name="speaker_sensitivity_group_description">Наскільки строго схожі голоси розділяються під час обробки довгого запису вікнами: консервативний об\'єднує більше, агресивний зберігає більше окремих голосів. Короткі записи не зачіпаються.</string>
+    <string name="speaker_sensitivity_conservative">Консервативний</string>
+    <string name="speaker_sensitivity_balanced">Збалансований</string>
+    <string name="speaker_sensitivity_aggressive">Агресивний</string>
     <string name="performance_settings_title">Продуктивність і пам\'ять</string>
     <string name="performance_settings_summary">Потоки, провайдер, захист пам\'яті та діагностика</string>
     <string name="automation_settings_title">Автоматизація та розвантаження</string>

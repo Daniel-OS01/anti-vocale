@@ -30,6 +30,7 @@ class SettingsSearchRegistryTest {
         refinementOn: Boolean = false,
         previewPickerShown: Boolean = refinementOn,
         speakerIdEnabled: Boolean = false,
+        speakerLabelsEnabled: Boolean = false,
         transcriptionHintRes: Int? = null,
     ) = SettingsSearchState(
         isLlmBackend = isLlmBackend,
@@ -42,6 +43,7 @@ class SettingsSearchRegistryTest {
         refinementAvailable = refinementOn,
         previewPickerShown = previewPickerShown,
         speakerIdEnabled = speakerIdEnabled,
+        speakerLabelsEnabled = speakerLabelsEnabled,
         transcriptionHintRes = transcriptionHintRes,
     )
 
@@ -444,6 +446,14 @@ class SettingsSearchRegistryTest {
         val gated = hub.res(state(speakerIdEnabled = true))
         assertTrue(gated.contains(R.string.speaker_id_title))
         assertFalse("gate off must not carry the identities vocabulary", base.contains(R.string.speaker_id_title))
+        // TASK-1095: the sensitivity strings join the hub vocabulary only
+        // while the labels toggle would render the stepper.
+        val labeled = hub.res(state(speakerLabelsEnabled = true))
+        assertTrue(labeled.contains(R.string.speaker_sensitivity_group_title))
+        assertTrue(labeled.contains(R.string.speaker_sensitivity_aggressive))
+        assertFalse(
+            "labels off must not carry the sensitivity vocabulary",
+            base.contains(R.string.speaker_sensitivity_group_title))
     }
 
     @Test

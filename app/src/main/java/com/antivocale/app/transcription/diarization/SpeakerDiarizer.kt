@@ -34,6 +34,24 @@ class SpeakerDiarizer private constructor(
     private val engine: OfflineSpeakerDiarization,
 ) {
     companion object {
+        /**
+         * The sherpa JNI resolves the listener by
+         * GetMethodID(cls, "invoke", "(IIJ)Ljava/lang/Integer;") (v2.0.2
+         * jni/offline-speaker-diarization.cc), which an invokedynamic lambda
+         * lacks: it carries only the erased invoke, and the failed lookup
+         * leaves a pending NoSuchMethodError (CheckJNI, on in debuggable
+         * builds, aborts on the next JNI call; a release build throws it out
+         * of processWithCallback). An object expression
+         * compiles to a class with the specialized method.
+         */
+        internal fun progressCallback(onProgress: (done: Int, total: Int) -> Unit): (Int, Int, Long) -> Int =
+            object : (Int, Int, Long) -> Int {
+                override fun invoke(done: Int, total: Int, arg: Long): Int {
+                    runCatching { onProgress(done, total) }
+                    return 0
+                }
+            }
+
         /** The auto-clustering threshold measured correct on every
          *  prototype file (0.5 over-split all of them). */
         const val AUTO_THRESHOLD = 0.8f
@@ -42,14 +60,28 @@ class SpeakerDiarizer private constructor(
          * @param segmentationModel int8 pyannote segmentation ONNX file
          * @param embeddingModel titanet (or compatible) embedding ONNX file
          * @param numThreads inference threads, from the user's setting
+         * @param speakerCountHint TASK-1084: a declared speaker count for the
+         *        retranscribe flow. > 0 makes sherpa's own clustering cut the
+         *        hierarchy at exactly k (num_clusters selects cutree_k and the
+         *        threshold is then unused, sherpa's semantics; verified
+         *        against fast-clustering.cc at the pinned srclib commit),
+         *        0 or negative keeps the auto threshold cut. Unlike the
+         *        windowed arm's Kotlin port, THIS arm consumes sherpa's
+         *        clustering output directly.
          */
         fun create(
             segmentationModel: File,
             embeddingModel: File,
             numThreads: Int,
+            speakerCountHint: Int = 0,
         ): Result<SpeakerDiarizer> = runCatching {
+            val k = speakerCountHint.coerceAtLeast(0)
             val clustering =
-                FastClusteringConfig(-1, AUTO_THRESHOLD, computeConfidence = true)
+                FastClusteringConfig(
+                    numClusters = if (k > 0) k else -1,
+                    threshold = AUTO_THRESHOLD,
+                    computeConfidence = true,
+                )
             val config = OfflineSpeakerDiarizationConfig(
                 segmentation = OfflineSpeakerSegmentationModelConfig(
                     pyannote = OfflineSpeakerSegmentationPyannoteModelConfig(
@@ -80,17 +112,26 @@ class SpeakerDiarizer private constructor(
      * a CONTIGUOUS decode (the orchestrator excludes VAD-stripped runs,
      * whose cues carry gapped original-audio times) concatenated in order.
      *
+     * @param onProgress TASK-1060.4: the engine's embedding progress
+     *        (chunks done, chunk total), called on the calling thread from
+     *        inside the native run; null runs without the callback
      * @throws TranscriptionException.NativeError when the native run fails
      */
     fun diarize(
         samples: FloatArray,
         sampleRate: Int,
+        onProgress: ((done: Int, total: Int) -> Unit)? = null,
     ): List<DiarizedSegment> {
         if (sampleRate != sampleRate()) {
             throw TranscriptionException.NativeError(
                 "speaker diarization needs ${sampleRate()} Hz, got $sampleRate")
         }
-        val raw = engine.process(samples)
+        // The engine ignores the callback's return value (sherpa v2.0.2
+        // offline-speaker-diarization-pyannote-impl.h), so it cannot cancel.
+        // The callback runs inside the JNI call: a throw would leave a
+        // pending exception in native code, so a failing listener is dropped.
+        val raw = if (onProgress == null) engine.process(samples)
+        else engine.processWithCallback(samples, progressCallback(onProgress))
         return SpeakerLabeler.denseSegments(raw.map { segment ->
             DiarizedSegment(
                 startSec = segment.start,
