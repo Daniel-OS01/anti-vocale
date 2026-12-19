@@ -1,9 +1,11 @@
 package com.antivocale.app.transcription
 
 import android.content.Context
+import com.antivocale.app.R
 import com.antivocale.app.audio.AudioPreprocessor
 import com.antivocale.app.transcription.diarization.DiarizedSegment
 import com.antivocale.app.transcription.diarization.SpeakerLabelTail
+import com.antivocale.app.transcription.diarization.SpeakerTimeline
 import com.antivocale.app.transcription.diarization.TimeSpan
 import com.antivocale.app.transcription.diarization.WindowedDiarization
 import com.antivocale.app.transcription.diarization.WindowedDiarizationStats
@@ -14,12 +16,15 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.slot
 import io.mockk.unmockkStatic
+import io.mockk.verify
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -80,7 +85,7 @@ class TranscriptionOrchestratorSpeakerPassTest : TranscriptionOrchestratorTestBa
             wholeFileCalls++
             listOf(DiarizedSegment(0f, 1f, 0, null))
         }
-        orchestrator.windowedDiarization = { _, filePath, totalSamples, _, _, _ ->
+        orchestrator.windowedDiarization = { _, filePath, totalSamples, _, _, _, _ ->
             windowedCalls += filePath to totalSamples
             WindowedDiarization(listOf(DiarizedSegment(0f, 1f, 1, null)), emptyMap(), WindowedDiarizationStats(0, 0, 0, 0, 0.0, 0, 0.0))
         }
@@ -105,14 +110,14 @@ class TranscriptionOrchestratorSpeakerPassTest : TranscriptionOrchestratorTestBa
         }
     }
 
-    private suspend fun CoroutineScope.run(): Pair<Result<String>, String> {
+    private suspend fun CoroutineScope.run(context: Context = mockk(relaxed = true)): Pair<Result<String>, String> {
         val audioFile = temporaryFolder.newFile("audio.ogg")
         val result = orchestrator.processRequest(
             taskId = "speakers", requestType = "audio",
             filePath = audioFile.absolutePath,
             overrides = RequestOverrides(source = null, sourcePackage = null),
             queuePosition = 1, queueTotal = 1,
-            context = mockk<Context>(relaxed = true),
+            context = context,
             cacheDir = temporaryFolder.root,
             listener = listener,
             coroutineScope = this,
@@ -195,6 +200,67 @@ class TranscriptionOrchestratorSpeakerPassTest : TranscriptionOrchestratorTestBa
     }
 
     @Test
+    fun `a sessionless windowed pass keeps the pause gate closed`() = runTest {
+        // TASK-1068: the tracker re-arms for SESSION runs only. A sessionless
+        // run has nothing to park (no session row to flip, no resume
+        // surface), so its pass must not open the gate: the request is
+        // refused and the pass completes untouched with no stale affordance.
+        every { audioPreprocessor.getAudioDuration(any()) } returns 2 * 3600.0
+        orchestrator.windowedDiarization = { _, _, _, _, _, _, onWindowProgress ->
+            assertFalse(orchestrator.requestSessionPause("speakers"))
+            onWindowProgress(1, 2)
+            WindowedDiarization(
+                listOf(DiarizedSegment(0f, 1f, 1, null)), emptyMap(),
+                WindowedDiarizationStats(0, 0, 0, 0, 0.0, 0, 0.0))
+        }
+        stubStream(FloatArray(16000))
+
+        val (result, _) = run()
+
+        assertTrue(result.isSuccess)
+        assertNull(orchestrator.activeSessionTaskId)
+    }
+
+    @Test
+    fun `the windowed arm releases the resident backend before the pass starts`() = runTest {
+        // TASK-1066: the arm exists for memory pressure, so the diarizer's
+        // native session must not run its first windows on top of the idle
+        // ASR model (the mock manager records the order; the diarization
+        // seam stands in for the pass's first native window).
+        val order = mutableListOf<String>()
+        every { backendManager.unloadActiveBackend() } answers { order += "unload" }
+        orchestrator.windowedDiarization = { _, _, _, _, _, _, _ ->
+            order += "windowed"
+            WindowedDiarization(
+                listOf(DiarizedSegment(0f, 1f, 1, null)), emptyMap(),
+                WindowedDiarizationStats(0, 0, 0, 0, 0.0, 0, 0.0))
+        }
+        every { audioPreprocessor.getAudioDuration(any()) } returns 2 * 3600.0
+        stubStream(FloatArray(16000))
+
+        val (result, _) = run()
+
+        assertTrue(result.isSuccess)
+        assertEquals(listOf("unload", "windowed"), order)
+    }
+
+    @Test
+    fun `the retained whole-file arm keeps the resident backend warm`() = runTest {
+        // TASK-1066 scoping: only the windowed arm unloads (the task names
+        // it: the over-budget long-file class the arm exists for). This
+        // pins that the release did not silently spread to the retained
+        // arm; extending it there is a maintainer call, not this task.
+        every { audioPreprocessor.getAudioDuration(any()) } returns 1.0
+        stubStream(FloatArray(16000))
+
+        val (result, _) = run()
+
+        assertTrue(result.isSuccess)
+        assertEquals(1, wholeFileCalls)
+        verify(exactly = 0) { backendManager.unloadActiveBackend() }
+    }
+
+    @Test
     fun `a VAD-segmented run labels its cues through the windowed pass`() = runTest {
         // TASK-1091 gap 1: with VAD on (the raw toggle or a forced-VAD
         // backend) the whole-file decode strips silence, so no contiguous
@@ -247,7 +313,7 @@ class TranscriptionOrchestratorSpeakerPassTest : TranscriptionOrchestratorTestBa
     fun `the windowed pass's unlabeled speech outvotes a speaker's sliver of the cue`() = runTest {
         every { audioPreprocessor.getAudioDuration(any()) } returns 2 * 3600.0
         stubStream(FloatArray(16000))
-        orchestrator.windowedDiarization = { _, _, _, _, _, _ ->
+        orchestrator.windowedDiarization = { _, _, _, _, _, _, _ ->
             WindowedDiarization(
                 listOf(DiarizedSegment(0f, 0.1f, 1, null)), emptyMap(),
                 WindowedDiarizationStats(0, 0, 0, 0, 0.0, 0, 0.0),
@@ -337,7 +403,7 @@ class TranscriptionOrchestratorSpeakerPassTest : TranscriptionOrchestratorTestBa
     fun `a failed windowed pass delivers the unlabeled transcript`() = runTest {
         every { audioPreprocessor.getAudioDuration(any()) } returns 2 * 3600.0
         stubStream(FloatArray(16000))
-        orchestrator.windowedDiarization = { _, _, _, _, _, _ -> throw IllegalStateException("native failure") }
+        orchestrator.windowedDiarization = { _, _, _, _, _, _, _ -> throw IllegalStateException("native failure") }
 
         val (result, _) = run()
 
@@ -369,6 +435,86 @@ class TranscriptionOrchestratorSpeakerPassTest : TranscriptionOrchestratorTestBa
             skip.contains("TASK-681 remote-offloaded"))
         assertTrue("skip cause must not blame the VAD path anymore, got: $skip",
             !skip.contains("VAD-segmented"))
+    }
+
+    @Test
+    fun `a native-label delivery stamps the native_labels skip reason on the row`() = runTest {
+        // TASK-872 round: the producer's own labels are the honest skip
+        // class; TASK-1058 carries that verdict onto the row, where the
+        // user looks for the speakers.
+        every { backend.emitsNativeSpeakerLabels } returns true
+        every { audioPreprocessor.getAudioDuration(any()) } returns 1.0
+        stubStream(FloatArray(16000))
+        coEvery { logDao.getByTaskId("speakers") } returns
+            com.antivocale.app.data.local.LogEntity(
+                id = "id-speakers", timestamp = 1L, taskId = "speakers",
+                type = "AUDIO", status = "PROCESSING", filePath = "x", result = "")
+        val written = io.mockk.slot<com.antivocale.app.data.local.RunTerminalColumns>()
+        coEvery { logDao.updateRunTerminal(any(), capture(written)) } returns 0
+
+        val (result, _) = run()
+
+        assertTrue(result.isSuccess)
+        assertEquals(0, wholeFileCalls)
+        assertTrue(windowedCalls.isEmpty())
+        assertEquals(SpeakerTimeline.SKIP_NATIVE_LABELS, written.captured.speakerSkipReason)
+    }
+
+    @Test
+    fun `the remote-offload arm stamps the no_timeline skip reason on the row`() = runTest {
+        // TASK-1058: the no-timeline log-only skip was exactly the silent
+        // class the user reported (Enrico, 2026-11-27). The row now names it.
+        every { backend.transcribesWholeContainer } returns true
+        coEvery { backend.transcribeFile(any(), any()) } returns
+            Result.success(TranscriptionResult(text = "Hello world today"))
+        every { audioPreprocessor.getAudioDuration(any()) } returns 1.0
+        coEvery { logDao.getByTaskId("speakers") } returns
+            com.antivocale.app.data.local.LogEntity(
+                id = "id-speakers", timestamp = 1L, taskId = "speakers",
+                type = "AUDIO", status = "PROCESSING", filePath = "x", result = "")
+        val written = io.mockk.slot<com.antivocale.app.data.local.RunTerminalColumns>()
+        coEvery { logDao.updateRunTerminal(any(), capture(written)) } returns 0
+
+        val (result, _) = run()
+
+        assertTrue(result.isSuccess)
+        assertEquals(SpeakerTimeline.SKIP_NO_TIMELINE, written.captured.speakerSkipReason)
+    }
+
+    @Test
+    fun `a degraded over-budget windowed pass stamps the memory_budget skip reason on the row`() = runTest {
+        // TASK-1058: when the windowed arm itself cannot complete, the row
+        // is unlabeled with the budget as the honest class (the arm's own
+        // reason, not the pass's generic failure).
+        every { audioPreprocessor.getAudioDuration(any()) } returns 2 * 3600.0
+        stubStream(FloatArray(16000))
+        orchestrator.windowedDiarization = { _, _, _, _, _, _, _ -> throw IllegalStateException("native failure") }
+        coEvery { logDao.getByTaskId("speakers") } returns
+            com.antivocale.app.data.local.LogEntity(
+                id = "id-speakers", timestamp = 1L, taskId = "speakers",
+                type = "AUDIO", status = "PROCESSING", filePath = "x", result = "")
+        val written = io.mockk.slot<com.antivocale.app.data.local.RunTerminalColumns>()
+        coEvery { logDao.updateRunTerminal(any(), capture(written)) } returns 0
+
+        val (result, _) = run()
+
+        assertTrue(result.isSuccess)
+        assertEquals("Hello world today", result.getOrNull())
+        assertEquals(SpeakerTimeline.SKIP_MEMORY_BUDGET, written.captured.speakerSkipReason)
+    }
+
+    @Test
+    fun `the skip-token mapping names the windowed arms honestly`() {
+        // TASK-1058: budget gates share one token, the resumed stint its
+        // own, and the VAD arm carries none (its shape is the toggle's
+        // choice, not a resource limit).
+        assertEquals(SpeakerTimeline.SKIP_MEMORY_BUDGET,
+            SpeakerTimeline.skipTokenFor(SpeakerTimeline.Reason.OVER_BUDGET))
+        assertEquals(SpeakerTimeline.SKIP_MEMORY_BUDGET,
+            SpeakerTimeline.skipTokenFor(SpeakerTimeline.Reason.RETENTION_ABANDONED))
+        assertEquals(SpeakerTimeline.SKIP_RESUMED_STINT,
+            SpeakerTimeline.skipTokenFor(SpeakerTimeline.Reason.RESUMED_SESSION))
+        assertNull(SpeakerTimeline.skipTokenFor(SpeakerTimeline.Reason.VAD_SEGMENTED))
     }
 
     /** Collects the orchestrator-tagged Log.i lines while [body] runs. */
@@ -422,5 +568,33 @@ class TranscriptionOrchestratorSpeakerPassTest : TranscriptionOrchestratorTestBa
         assertEquals(listOf(null, "Bob"), labeled.segments.map { it.speakerName })
         assertTrue(labeled.segments.all { it.tokens.isEmpty() })
         assertEquals("word_boundary=1", labeled.processing?.speakerResplit)
+    }
+
+    /**
+     * TASK-1060.5: the windowed pass runs 13-40 minutes on the device; the
+     * per-window callback the seam exposes must reach the processing status
+     * through the speaker_labels_window_progress string, with the exact
+     * window-count args (the "?" form covers the unknown total).
+     */
+    @Test
+    fun `the windowed pass surfaces its per-window progress in the status`() = runTest {
+        every { audioPreprocessor.getAudioDuration(any()) } returns 2 * 3600.0
+        stubStream(FloatArray(16000))
+        val context = mockk<Context>(relaxed = true)
+        every { context.getString(R.string.speaker_labels_window_progress, "2", "5") } returns "win 2 of 5"
+        every { context.getString(R.string.speaker_labels_window_progress, "3", "?") } returns "win 3 of ?"
+        orchestrator.windowedDiarization = { _, _, _, _, _, _, onWindowProgress ->
+            onWindowProgress(2, 5)
+            onWindowProgress(3, null)
+            WindowedDiarization(
+                listOf(DiarizedSegment(0f, 1f, 1, null)), emptyMap(),
+                WindowedDiarizationStats(0, 0, 0, 0, 0.0, 0, 0.0))
+        }
+
+        val (result, _) = run(context)
+
+        assertTrue(result.isSuccess)
+        verify { listener.onStatusUpdate("win 2 of 5") }
+        verify { listener.onStatusUpdate("win 3 of ?") }
     }
 }

@@ -1,0 +1,4 @@
+• Nuevo: las transcripciones largas se pausan y se reanudan: una pausa desde la notificación deja el trabajo en espera, y tras un cierre o reinicio se retoma donde se quedó
+• Nuevo: GigaAM v4 sustituye al motor ruso integrado (la mejor calidad de ruso, ahora también inglés)
+• Corregido: los modelos importados ya no se borran al abrir la pestaña de Modelos
+• Corregido: las transcripciones de Whisper ya no se cortan en grabaciones largas

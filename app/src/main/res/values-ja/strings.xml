@@ -311,13 +311,13 @@
     <string name="generating_text">テキストを生成中…</string>
     <string name="get_token">トークンを取得</string>
     <string name="gigaam_deleted">%1$sを削除しました</string>
-    <string name="gigaam_description">約%1$dMB • 高速 • 句読点付きロシア語ASR</string>
+    <string name="gigaam_description">約%1$dMB • 高速 • 句読点付きロシア語・英語認識</string>
     <string name="gigaam_download">GigaAMをダウンロード</string>
-    <string name="gigaam_download_confirm_message">約%1$dMBをダウンロードします。GigaAM v3は、Sberが提供するロシア語専用のASRモデルで、ロシア語の精度が高いモデルです。</string>
-    <string name="gigaam_download_confirm_title">GigaAM v3をダウンロードしますか？</string>
     <string name="gigaam_downloaded">%1$sのダウンロードが完了しました</string>
-    <string name="gigaam_name">GigaAM v3</string>
-    <string name="gigaam_title">GigaAM v3</string>
+    <string name="gigaam_name">GigaAM</string>
+    <string name="gigaam_v4_title">GigaAM v4</string>
+    <string name="gigaam_v3_title">GigaAM v3</string>
+    <string name="gigaam_v3_description">約%1$dMB • 高速 • 句読点付きロシア語認識</string>
     <string name="hide_advanced">詳細設定を非表示：手動トークン</string>
     <string name="hide_details">詳細を非表示</string>
     <string name="hide_token">トークンを非表示</string>
@@ -459,7 +459,7 @@
     <string name="model_info_no_languages">対応言語は不明</string>
     <string name="model_info_notes_distil_it">イタリア語のみ。イタリア語の音声メッセージで最高精度。速度より精度を優先。</string>
     <string name="model_info_notes_gemma">純粋なASR向けには最適化されていません。音声理解とテキスト生成を組み合わせた高度な機能に使用してください。</string>
-    <string name="model_info_notes_gigaam">ロシア語のみ。句読点と大文字化をネイティブに処理。</string>
+    <string name="model_info_notes_gigaam">ネイティブな句読点と大文字。</string>
     <string name="model_info_notes_nemotron">低遅延のストリーミング・トランスデューサー。ストリームごとの言語オプション付きの多言語自動判別。</string>
     <string name="model_info_notes_parakeet">音声長の制限なし。VAD不要。速度を優先するユーザーに最適。</string>
     <string name="model_info_notes_qwen3">最も広い言語カバー。注意: 30秒を超える音声は切り捨てられます。ARM64デバイスのみ。</string>
@@ -800,6 +800,7 @@
     <string name="speaker_id_title">話者 ID</string>
     <string name="speaker_labels_description">各文に話者ラベルを追加します。初回使用時に約 47 MB の話者モデルをダウンロードし、処理時間が増えます。</string>
     <string name="speaker_labels_status">話者を識別しています…</string>
+    <string name="speaker_labels_window_progress">話者を識別しています（ウィンドウ %1$s/%2$s）…</string>
     <string name="speaker_labels_title">話者を識別</string>
     <string name="speaker_settings_summary">話者ラベルと名前付き ID</string>
     <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
@@ -813,8 +814,8 @@
     <string name="speed_comparison_distil_it_note">イタリア語で最高</string>
     <string name="speed_comparison_distil_it_quality">イタリア語で最高</string>
     <string name="speed_comparison_distil_it_speed">約 1.8 倍</string>
-    <string name="speed_comparison_gigaam_name">GigaAM v3</string>
-    <string name="speed_comparison_gigaam_quality">ロシア語のみ</string>
+    <string name="speed_comparison_gigaam_name">GigaAM v4</string>
+    <string name="speed_comparison_gigaam_quality">ロシア語・英語</string>
     <string name="speed_comparison_gigaam_speed">高速</string>
     <string name="speed_comparison_header_model">モデル</string>
     <string name="speed_comparison_header_quality">イタリア語の品質</string>
@@ -865,6 +866,11 @@
     <string name="summary_skipped_context">要約をスキップしました。文字起こしが要約処理の対応可能な長さを超えています。</string>
     <string name="summary_skipped_failed">生成中に要約に失敗しました。文字起こしは保持されています。</string>
     <string name="summary_skipped_guard">要約をスキップしました。生成された要約が長さの制限（短すぎるか、長すぎる）を外れています。</string>
+        <string name="speaker_skipped_pass_failed">話者ラベルをスキップしました: 話者処理に失敗しました。文字起こしはそのままです。</string>
+<string name="speaker_skipped_no_timeline">話者ラベルをスキップしました:この録音の音声タイムラインは利用できません。</string>
+    <string name="speaker_skipped_native_labels">話者ラベルをスキップしました:文字起こしに既に話者ラベルが含まれています。</string>
+    <string name="speaker_skipped_memory_budget">話者ラベルをスキップしました:この録音はこの端末で解析するには長すぎます。</string>
+    <string name="speaker_skipped_resumed_stint">話者ラベルをスキップしました:再開されたセッションは音声タイムラインを再構築しません。</string>
     <string name="summary_skipped_no_model">要約をスキップしました。Gemma モデルが設定されていません。モデルタブからダウンロードすると要約を有効にできます。</string>
     <string name="summary_skipped_timeout">要約の時間が切れました。文字起こしは保持されています。</string>
     <string name="suspension_notification_text">文字起こし中にシステムがアプリを %1$s 停止したため、完了しませんでした。</string>
@@ -1185,6 +1191,8 @@
     <string name="voices_chip_label">話者数</string>
     <string name="voices_dialog_title">話者数を指定して再実行</string>
     <string name="voices_dialog_body">音声を再び文字起こしします。話者数は最大この数まで保持されます。検出された数が間違っていた場合に有用です</string>
+    <string name="identify_speakers">話者を識別</string>
+    <string name="identify_speakers_started">話者識別つきで再開しています…</string>
     <string name="refinement_description_dynamic">%1$s で即時プレビューをストリーミングし、その後 %2$s でバックグラウンド精緻化</string>
     <string name="refinement_locked_reason">2パス文字起こしを有効にするには2つ目のモデルをダウンロードしてください</string>
     <string name="result_play_audio">音声を再生</string>

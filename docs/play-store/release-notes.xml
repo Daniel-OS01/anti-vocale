@@ -1,4 +1,21 @@
 <en-US>
+What's new in 1.18.2:
+• Fixed: if you used the old GigaAM v3 Russian engine, updating no longer breaks it or forces a re-download: v3 keeps working and the new v4 stays an optional upgrade
+• Fixed: backups from older versions restore onto the built-in model slot again
+
+What's new in 1.18.1:
+• New: long transcriptions pause and resume, even after a kill or reboot
+• New: GigaAM v4, our best Russian engine yet, replaces the old one (it understands English too; a download bug found at launch is fixed)
+• New: Japanese and Simplified Chinese interface
+• Fixed: imported models no longer disappear from the Models tab; Whisper no longer cuts long recordings short; the community German model imports again
+
+
+What's new in 1.18.0:
+• New: long transcriptions pause and resume: a pause from the notification parks the run, and a kill or reboot picks up where it left off
+• New: GigaAM v4 replaces the bundled Russian engine (best Russian quality, now with English)
+• Fixed: imported models are no longer deleted when the Models tab opens
+• Fixed: Whisper transcripts are no longer cut short on long recordings
+
 What's new in 1.17.1:
 • Fixed: a rare crash when a background transcription starts on some devices; a start the system blocks is now kept as a tappable notification instead of being lost
 • Fixed: transcription could crash with models that append a silence pad, including the default Parakeet and GigaAM
@@ -70,6 +87,23 @@ What's new in 1.12.0:
 • Fixed: clearer low-memory and corrupt-model errors</en-US>
 
 <it-IT>
+Novità della versione 1.18.2:
+• Corretto: se usavi il vecchio motore russo GigaAM v3, l'aggiornamento non lo rompe più né impone un nuovo download: v3 continua a funzionare e il nuovo v4 resta un upgrade opzionale
+• Corretto: i backup di versioni precedenti si ripristinano di nuovo sullo slot del modello integrato
+
+Novità della versione 1.18.1:
+• Novità: le trascrizioni lunghe si mettono in pausa e riprendono, anche dopo un arresto o riavvio
+• Novità: GigaAM v4, il nostro miglior motore russo, sostituisce il vecchio (capisce anche l'inglese; corretto un bug di download del lancio)
+• Novità: interfaccia in giapponese e cinese semplificato
+• Corretti: i modelli importati non scompaiono più; Whisper non tronca più le registrazioni lunghe; il modello community tedesco si importa di nuovo
+
+
+Novità della versione 1.18.0:
+• Novità: le trascrizioni lunghe si mettono in pausa e riprendono: una pausa dalla notifica parcheggia il lavoro, e un arresto riprende da dove era rimasto
+• Novità: GigaAM v4 sostituisce il motore russo integrato (migliore qualità russa, ora anche inglese)
+• Corretto: i modelli importati non vengono più eliminati all'apertura della scheda Modelli
+• Corretto: le trascrizioni Whisper non vengono più troncate sulle registrazioni lunghe
+
 Novità della versione 1.17.1:
 • Corretto: un raro crash all'avvio in background di una trascrizione su alcuni dispositivi; un avvio bloccato dal sistema viene ora conservato in una notifica toccabile invece di andare perso
 • Corretto: la trascrizione poteva andare in crash con i modelli che aggiungono una coda di silenzio, incluso il Parakeet predefinito e GigaAM
@@ -343,6 +377,23 @@ Novità dalla versione 1.0.3:
 • Backend LiteRT-LM per inferenza multimodale on-device (modelli Gemma con audio)</it-IT>
 
 <de-DE>
+Neuigkeiten in Version 1.18.2:
+• Behoben: Wenn du die alte GigaAM-v3-Engine für Russisch hattest, zerstört das Update sie nicht mehr und erzwingt keinen erneuten Download: v3 funktioniert weiter, v4 bleibt ein optionales Upgrade
+• Behoben: Backups älterer Versionen werden wieder in den integrierten Modell-Slot wiederhergestellt
+
+Neuigkeiten in Version 1.18.1:
+• Neu: lange Transkriptionen pausieren und laufen danach weiter, auch nach Absturz oder Neustart
+• Neu: GigaAM v4, unsere beste russische Engine, ersetzt die alte (versteht auch Englisch; ein Download-Fehler vom Launch ist behoben)
+• Neu: Oberfläche auf Japanisch und vereinfachtem Chinesisch
+• Behoben: importierte Modelle verschwinden nicht mehr; Whisper schneidet lange Aufnahmen nicht mehr ab; das deutsche Community-Modell importiert wieder
+
+
+Neuigkeiten in Version 1.18.0:
+• Neu: lange Transkriptionen lassen sich pausieren und fortsetzen, auch nach Absturz oder Neustart
+• Neu: GigaAM v4 ersetzt die integrierte russische Engine (beste russische Qualität, jetzt auch Englisch)
+• Behoben: importierte Modelle werden beim Öffnen des Modell-Tab nicht mehr gelöscht
+• Behoben: Whisper-Transkripte werden auf langen Aufnahmen nicht mehr abgeschnitten
+
 Neuigkeiten in Version 1.17.1:
 • Behoben: ein seltener Absturz, wenn auf einigen Geräten eine Transkription im Hintergrund startet; ein vom System blockierter Start bleibt jetzt als tippbare Benachrichtigung erhalten, statt verloren zu gehen
 • Behoben: die Transkription konnte mit Modellen abstürzen, die ein Silence-Pad anhängen, darunter das Standard-Parakeet und GigaAM
@@ -381,6 +432,23 @@ Neuigkeiten in Version 1.14.0:
 • Verbessert: kompakter Erweitert-Bereich, Gemma-Downloads auf eigener Seite</de-DE>
 
 <es-ES>
+Novedades de la versión 1.18.2:
+• Corregido: si usabas el antiguo motor ruso GigaAM v3, la actualización ya no lo rompe ni obliga a descargar de nuevo: v3 sigue funcionando y el nuevo v4 sigue siendo una mejora opcional
+• Corregido: las copias de seguridad de versiones anteriores se restauran de nuevo en la ranura del modelo integrado
+
+Novedades de la versión 1.18.1:
+• Nuevo: las transcripciones largas se pausan y reanudan, incluso tras un cierre o reinicio
+• Nuevo: GigaAM v4, nuestro mejor motor ruso, sustituye al anterior (también entiende inglés; corregido un fallo de descarga del lanzamiento)
+• Nuevo: interfaz en japonés y chino simplificado
+• Corregidos: los modelos importados ya no desaparecen; Whisper ya no corta las grabaciones largas; el modelo alemán de la comunidad vuelve a importarse
+
+
+Novedades de la versión 1.18.0:
+• Nuevo: las transcripciones largas se pausan y se reanudan: una pausa desde la notificación deja el trabajo en espera, y tras un cierre o reinicio se retoma donde se quedó
+• Nuevo: GigaAM v4 sustituye al motor ruso integrado (la mejor calidad de ruso, ahora también inglés)
+• Corregido: los modelos importados ya no se borran al abrir la pestaña de Modelos
+• Corregido: las transcripciones de Whisper ya no se cortan en grabaciones largas
+
 Novedades de la versión 1.17.1:
 • Corregido: un fallo poco frecuente al iniciar una transcripción en segundo plano en algunos dispositivos; un inicio bloqueado por el sistema se conserva ahora como notificación tocable en lugar de perderse
 • Corregido: la transcripción podía fallar con modelos que añaden un colchón de silencio, incluidos el Parakeet predeterminado y GigaAM
@@ -419,6 +487,23 @@ Novedades de la versión 1.14.0:
 • Mejorado: sección Avanzado compacta, descargas de Gemma en su propia página</es-ES>
 
 <fr-FR>
+Nouveautés de la version 1.18.2 :
+• Corrigé : si vous utilisiez l'ancien moteur russe GigaAM v3, la mise à jour ne le casse plus et n'impose plus de retéléchargement : v3 continue de fonctionner et le nouveau v4 reste une mise à niveau facultative
+• Corrigé : les sauvegardes des anciennes versions se restaurent à nouveau sur l'emplacement du modèle intégré
+
+Nouveautés de la version 1.18.1 :
+• Nouveau : les longues transcriptions se mettent en pause et reprennent, même après un redémarrage
+• Nouveau : GigaAM v4, notre meilleur moteur russe, remplace l'ancien (comprend aussi l'anglais ; un bug de téléchargement corrigé)
+• Nouveau : interface en japonais et chinois simplifié
+• Corrigés : les modèles importés ne disparaissent plus ; Whisper ne coupe plus les longs enregistrements ; le modèle allemand communautaire s'importe à nouveau
+
+
+Nouveautés de la version 1.18.0 :
+• Nouveau : les longues transcriptions se mettent en pause et reprennent, même après un plantage
+• Nouveau : GigaAM v4 remplace le moteur russe intégré (meilleure qualité russe, désormais aussi l'anglais)
+• Corrigé : les modèles importés ne sont plus supprimés à l'ouverture de l'onglet Modèles
+• Corrigé : les transcriptions Whisper ne sont plus tronquées sur les longs enregistrements
+
 Nouveautés de la version 1.17.1 :
 • Corrigé : un plantage rare au démarrage en arrière-plan d'une transcription sur certains appareils ; un démarrage bloqué par le système est désormais conservé dans une notification tapable au lieu d'être perdu
 • Corrigé : la transcription pouvait planter avec les modèles qui ajoutent un bourrage de silence, dont le Parakeet par défaut et GigaAM
@@ -457,6 +542,23 @@ Nouveautés de la version 1.14.0 :
 • Amélioré : section Avancé compacte, téléchargements Gemma sur leur propre page</fr-FR>
 
 <pt-BR>
+Novidades da versão 1.18.2:
+• Corrigido: se você usava o antigo motor russo GigaAM v3, a atualização não o quebra mais nem força um novo download: o v3 continua funcionando e o novo v4 continua sendo uma atualização opcional
+• Corrigido: backups de versões antigas são restaurados novamente no slot do modelo integrado
+
+Novidades da versão 1.18.1:
+• Novo: transcrições longas pausam e retomam, mesmo após uma interrupção ou reinício
+• Novo: o GigaAM v4, nosso melhor motor russo, substitui o antigo (entende inglês também; corrigido um bug de download do lançamento)
+• Novo: interface em japonês e chinês simplificado
+• Corrigidos: modelos importados não desaparecem mais; o Whisper não corta mais gravações longas; o modelo alemão da comunidade importa de novo
+
+
+Novidades da versão 1.18.0:
+• Novo: transcrições longas pausam e retomam: uma pausa pela notificação deixa o trabalho em espera, e depois de uma interrupção ou reinício ela continua de onde parou
+• Novo: o GigaAM v4 substitui o motor russo integrado (melhor qualidade em russo, agora também inglês)
+• Corrigido: modelos importados não são mais apagados ao abrir a aba de Modelos
+• Corrigido: transcrições do Whisper não são mais cortadas nas gravações longas
+
 Novidades da versão 1.17.1:
 • Corrigido: uma falha rara ao iniciar uma transcrição em segundo plano em alguns dispositivos; um início bloqueado pelo sistema agora fica guardado como notificação tocável em vez de perder-se
 • Corrigido: a transcrição podia falhar com modelos que acrescentam um intervalo de silêncio, incluindo o Parakeet padrão e o GigaAM
@@ -498,6 +600,23 @@ Novidades da versão 1.14.0:
 • Melhorado: seção Avançada compacta, downloads do Gemma em página própria</pt-BR>
 
 <ru-RU>
+Что нового в версии 1.18.2:
+• Исправлено: если вы пользовались старым русским движком GigaAM v3, обновление больше его не ломает и не заставляет скачивать заново: v3 продолжает работать, а новый v4 остаётся необязательным обновлением
+• Исправлено: резервные копии старых версий снова восстанавливаются во встроенный слот модели
+
+Что нового в версии 1.18.1:
+• Новое: длинные расшифровки ставятся на паузу и продолжаются, даже после закрытия или перезагрузки
+• Новое: GigaAM v4, наш лучший русский движок, заменяет прежний (понимает и английский; исправлена ошибка загрузки, найденная при выпуске)
+• Новое: интерфейс на японском и упрощённом китайском
+• Исправлено: импортированные модели больше не исчезают; Whisper больше не обрезает длинные записи; импорт немецкой модели сообщества снова работает
+
+
+Что нового в версии 1.18.0:
+• Новое: длинные расшифровки ставятся на паузу и возобновляются: пауза из уведомления паркует задачу, а после закрытия приложения или перезагрузки работа продолжается с того же места
+• Новое: GigaAM v4 заменяет встроенный движок для русского (лучшее качество русского, теперь и английский)
+• Исправлено: импортированные модели больше не удаляются при открытии вкладки «Модели»
+• Исправлено: расшифровки Whisper больше не обрезаются на длинных записях
+
 Что нового в версии 1.17.1:
 • Исправлено: редкий сбой при запуске транскрипции в фоновом режиме на некоторых устройствах; заблокированный системой запуск теперь сохраняется как уведомление вместо потери
 • Исправлено: транскрипция могла завершаться сбоем на моделях, добавляющих тишину в конец, включая стандартный Parakeet и GigaAM
@@ -536,6 +655,23 @@ Novidades da versão 1.14.0:
 • Улучшено: компактный раздел «Дополнительно», загрузки Gemma на отдельной странице</ru-RU>
 
 <tr-TR>
+Sürüm 1.18.2 yenilikler:
+• Düzeltildi: eski Rus GigaAM v3 motorunu kullanıyorsanız, güncelleme artık onu bozmuyor ve yeniden indirmeye zorlamıyor: v3 çalışmaya devam ediyor ve yeni v4 isteğe bağlı bir yükseltme olarak kalıyor
+• Düzeltildi: eski sürümlerin yedekleri yeniden yerleşik model yuvasına geri yükleniyor
+
+Sürüm 1.18.1 yenilikler:
+• Yeni: uzun transkripsiyonlar duraklatılıp devam ettirilebiliyor, uygulama kapatıldıktan veya yeniden başlatıldıktan sonra bile
+• Yeni: en iyi Rusça motorumuz GigaAM v4 eskisinin yerini aldı (İngilizce de anlıyor; lansmanda bulunan bir indirme hatası düzeltildi)
+• Yeni: Japonca ve Basitleştirilmiş Çince arayüz
+• Düzeltildi: içe aktarılan modeller artık kaybolmuyor; Whisper uzun kayıtları kesmiyor; topluluk Almanca modeli yeniden içe aktarılabiliyor
+
+
+Sürüm 1.18.0 yenilikler:
+• Yeni: uzun deşifreler duraklatılır ve sürdürülür: bildirimden duraklatma işi beklemeye alır, kapatma veya yeniden başlatma sonrası kaldığı yerden devam edilir
+• Yeni: GigaAM v4 yerleşik Rusça motorun yerini alıyor (en iyi Rusça kalitesi, artık İngilizce de)
+• Düzeltildi: içe aktarılan modeller Modeller sekmesi açıldığında artık silinmiyor
+• Düzeltildi: Whisper deşifreleri uzun kayıtlarda artık erken kesilmiyor
+
 Sürüm 1.17.1 yenilikler:
 • Düzeltildi: bazı cihazlarda arka planda transkripsiyon başlarken nadir yaşanan çökme; sistem tarafından engellenen bir başlatma artık kaybolmak yerine dokunulabilir bir bildirimde saklanıyor
 • Düzeltildi: sessizlik dolgusu ekleyen modellerde (varsayılan Parakeet ve GigaAM dahil) transkripsiyon çökebiliyordu
@@ -574,6 +710,23 @@ Sürüm 1.14.0'daki yenilikler:
 • İyileştirildi: kompakt Gelişmiş bölümü, Gemma indirmeleri kendi sayfasında</tr-TR>
 
 <pl-PL>
+Nowości w wersji 1.18.2:
+• Naprawiono: jeśli używałeś starego rosyjskiego silnika GigaAM v3, aktualizacja już go nie psuje i nie wymusza ponownego pobierania: v3 dalej działa, a nowy v4 pozostaje opcjonalną aktualizacją
+• Naprawiono: kopie zapasowe starszych wersji przywracają się z powrotem na wbudowane miejsce modelu
+
+Nowości w wersji 1.18.1:
+• Nowość: długie transkrypcje pauzują i wznawiają się, nawet po zamknięciu lub restarcie
+• Nowość: GigaAM v4, nasz najlepszy rosyjski silnik, zastępuje stary (rozumie też angielski; naprawiono błąd pobierania z premiery)
+• Nowość: interfejs po japońsku i chińsku uproszczonym
+• Naprawiono: zaimportowane modele nie znikają; Whisper nie ucina już długich nagrań; import niemieckiego modelu społeczności znów działa
+
+
+Nowości w wersji 1.18.0:
+• Nowość: długie transkrypcje można pauzować i wznawiać: pauza z powiadomienia parkuje zadanie, a po ubiciu aplikacji lub restarcie praca wraca tam, gdzie się zatrzymała
+• Nowość: GigaAM v4 zastępuje wbudowany silnik rosyjski (najlepsza jakość rosyjskiego, teraz także angielski)
+• Naprawiono: importowane modele nie są już usuwane przy otwarciu karty Modeli
+• Naprawiono: transkrypcje Whisper nie są już ucinane na długich nagraniach
+
 Nowości w wersji 1.17.1:
 • Naprawiono: rzadka awaria przy uruchamianiu transkrypcji w tle na niektórych urządzeniach; start zablokowany przez system jest teraz zachowany jako powiadomienie do dotknięcia, zamiast przepaść
 • Naprawiono: transkrypcja mogła się kończyć awarią przy modelach dopisujących ciszę na końcu, w tym domyślny Parakeet i GigaAM
@@ -612,6 +765,23 @@ Nowości w wersji 1.14.0:
 • Ulepszone: kompaktowa sekcja Zaawansowane, pobieranie Gemma na osobnej stronie</pl-PL>
 
 <hi-IN>
+संस्करण 1.18.2 में नया क्या है:
+• ठीक किया: अगर आप पुराना रूसी GigaAM v3 इंजन इस्तेमाल करते थे, तो अपडेट अब उसे नहीं तोड़ता और दोबारा डाउनलोड नहीं करवाता: v3 काम करता रहता है और नया v4 वैकल्पिक अपग्रेड रहता है
+• ठीक किया: पुराने वर्शन के बैकअप फिर से बिल्ट-इन मॉडल स्लॉट पर रिस्टोर होते हैं
+
+संस्करण 1.18.1 में नया क्या है:
+• नया: लंबी ट्रांसक्रिप्शन रुककर फिर जारी होती हैं, ऐप बंद होने या रीस्टार्ट के बाद भी
+• नया: GigaAM v4, हमारा सबसे अच्छा रूसी मॉडल, पुराने की जगह लेता है (अंग्रेज़ी भी समझता है; लॉन्च का डाउनलोड बग ठीक किया गया)
+• नया: जापानी और सरलीकृत चीनी इंटरफ़ेस
+• ठीक: इंपोर्ट किए मॉडल अब गायब नहीं होते; Whisper लंबी रिकॉर्डिंग काटता नहीं; समुदाय का जर्मन मॉडल फिर इंपोर्ट होता है
+
+
+संस्करण 1.18.0 में नया क्या है:
+• नया: लंबी ट्रांसक्रिप्शन रोकी और फिर चलाई जा सकती हैं: नोटिफ़िकेशन से पॉज़ काम को रोक कर रख देता है, और ऐप बंद या रीबूट होने पर वहीं से फिर चलती है जहाँ रुकी थी
+• नया: GigaAM v4 बिल्ट-इन रूसी इंजन की जगह लेता है (सबसे अच्छी रूसी क्वालिटी, अब अंग्रेज़ी भी)
+• सुधार: इंपोर्ट किए मॉडल अब मॉडल्स टैब खुलने पर नहीं मिटते
+• सुधार: लंबी रिकॉर्डिंग पर Whisper ट्रांसक्रिप्शन अब समय से पहले नहीं कटती
+
 संस्करण 1.17.1 में नया क्या है:
 • सुधार: कुछ डिवाइस पर बैकग्राउंड में ट्रांसक्रिप्शन शुरू होने पर एक दुर्लभ क्रैश; सिस्टम द्वारा रोका गया आरंभ अब खोने के बजाय एक टैप की जा सकने वाली नोटिफ़िकेशन में सुरक्षित रहता है
 • सुधार: साइलेंस पैड जोड़ने वाले मॉडल के साथ ट्रांसक्रिप्शन क्रैश हो सकता था, जिनमें डिफ़ॉल्ट Parakeet और GigaAM शामिल हैं
@@ -650,6 +820,16 @@ Nowości w wersji 1.14.0:
 • बेहतर: कॉम्पैक्ट एडवांस्ड सेक्शन, Gemma डाउनलोड अलग पेज पर</hi-IN>
 
 <uk>
+Новинки версії 1.18.2:
+• Виправлено: якщо ви користувалися старим російським рушієм GigaAM v3, оновлення більше його не ламає і не змушує завантажувати наново: v3 продовжує працювати, а новий v4 лишається необов'язковим оновленням
+• Виправлено: резервні копії старих версій знову відновлюються у вбудований слот моделі
+
+Новинки версії 1.18.0:
+• Нове: довгі розшифровки стають на паузу і відновлюються: пауза зі сповіщення паркує роботу, а після завершення процесу чи перезавантаження все триває з того ж місця
+• Нове: GigaAM v4 замінює вбудований рушій для російської (найкраща якість російської, тепер і англійська)
+• Виправлено: імпортовані моделі більше не видаляються при відкритті вкладки «Моделі»
+• Виправлено: розшифровки Whisper більше не обрізаються на довгих записах
+
 Новинки версії 1.17.1:
 • Виправлено: рідкий збій під час фонового запуску транскрипції на деяких пристроях; запуск, заблокований системою, тепер зберігається як сповіщення замість втрати
 • Виправлено: транскрибування могло завершуватися збоєм на моделях, що додають хвіст тиші, зокрема стандартний Parakeet і GigaAM
@@ -687,6 +867,23 @@ Nowości w wersji 1.14.0:
 • Нове: інтерфейс китайською; каталог спільноти понад 30 моделей з фільтром мови
 • Покращено: компактний розділ «Додатково», завантаження Gemma на окремій сторінці</uk>
 <he-IL>
+מה חדש בגרסה 1.18.2:
+• תוקן: אם השתמשתם במנוע הרוסי הישן GigaAM v3, העדכון כבר לא שובר אותו ולא מכריח הורדה מחדש: v3 ממשיך לעבוד וה-v4 החדש נשאר שדרוג אופציונלי
+• תוקן: גיבויים מגרסאות ישנות משוחזרים שוב לחריץ הדגם המובנה
+
+מה חדש בגרסה 1.18.1:
+• חדש: תמלולים ארוכים נכנסים להשהיה וממשיכים, גם אחרי סגירה או הפעלה מחדש
+• חדש: GigaAM v4, המנוע הרוסי הטוב שלנו, מחליף את הישן (מבין גם אנגלית; תוקן באג ההורדה מההשקה)
+• חדש: ממשק ביפנית וסינית מפושטת
+• תוקנו: מודלים מיובאים כבר לא נעלמים; Whisper כבר לא חותך הקלטות ארוכות; מודל הגרמנית הקהילתי נכנס שוב
+
+
+מה חדש בגרסה 1.18.0:
+• חדש: תמלולים ארוכים נכנסים להשהיה וממשיכים מאוחר יותר: השהיה מההתראה מקפיאה את העבודה, ואחרי סגירת האפליקציה או הפעלה מחדש ממשיכים מאיפה שהפסקנו
+• חדש: GigaAM v4 מחליף את מנוע הרוסית המובנה (איכות הרוסית הטובה ביותר, עכשיו גם אנגלית)
+• תוקן: מודלים מיובאים כבר לא נמחקים בפתיחת לשונית המודלים
+• תוקן: תמלילי Whisper כבר לא נקטעים בהקלטות ארוכות
+
 מה חדש בגרסה 1.17.1:
 • תוקן: קריסה נדירה בהתחלת תמלול ברקע בחלק מהמכשירים; התחלה שהמערכת חוסמת נשמרת עכשיו כהתראה שניתן להקיש במקום ללכת לאיבוד
 • תוקן: התמלול יכול היה לקרוס עם מודלים שמוסיפים ריפוד שקט, לרבות Parakeet ברירת המחדל ו-GigaAM
@@ -727,6 +924,23 @@ Nowości w wersji 1.14.0:
 • חדש: ממשק בסינית; קטלוג הקהילה מעל 30 מודלים, מסונן לפי שפה
 • שופר: מקטע מתקדם קומפקטי, הורדות Gemma בעמוד משלהן</he-IL>
 <fa-IR>
+چه چیز جدید‌های نسخه 1.18.2:
+• اصلاح شد: اگر از موتور روسی قدیمی GigaAM v3 استفاده می‌کردید، به‌روزرسانی دیگر آن را خراب نمی‌کند و دانلود مجدد را الزامی نمی‌کند: v3 به کار خود ادامه می‌دهد و v4 جدید یک ارتقای اختیاری می‌ماند
+• اصلاح شد: پشتیبان‌گیری‌های نسخه‌های قدیمی دوباره روی جایگاه مدل داخلی بازگردانی می‌شوند
+
+چه چیز جدید‌های نسخه 1.18.1:
+• جدید: رونوشت‌های طولانی متوقف و ادامه می‌یابند، حتی پس از بسته‌شدن یا راه‌اندازی دوباره
+• جدید: GigaAM v4، بهترین موتور روسی ما، جای قبلی را می‌گیرد (انگلیسی هم می‌فهمد؛ باگ دانلود روز انتشار اصلاح شد)
+• جدید: رابط ژاپنی و چینی ساده‌شده
+• اصلاح شد: مدل‌های واردشده دیگر گم نمی‌شوند؛ Whisper دیگر ضبط‌های طولانی را قطع نمی‌کند؛ مدل آلمانی انجمن دوباره وارد می‌شود
+
+
+چه چیز جدید‌های نسخه 1.18.0:
+• جدید: رونوشت‌های طولانی توقف و ادامه دارند: توقف از اعلان کار را کنار می‌گذارد، و پس از بسته‌شدن یا راه‌اندازی مجدد از همان‌جا ادامه می‌یابد
+• جدید: GigaAM v4 جایگزین موتور داخلی روسی می‌شود (بهترین کیفیت روسی، اکنون با انگلیسی)
+• رفع اشکال: مدل‌های درون‌ریزی‌شده دیگر با باز شدن سربرگ مدل‌ها پاک نمی‌شوند
+• رفع اشکال: رونوشت‌های Whisper دیگر در ضبط‌های طولانی کوتاه نمی‌شوند
+
 چه چیز جدید‌های نسخه 1.17.1:
 • رفع اشکال: خرابی نادر هنگام شروع پس‌زمینه‌ای تبدیل گفتار به متن روی برخی دستگاه‌ها؛ شروعی که سیستم مسدودش می‌کند اکنون به‌جای از دست رفتن در یک اعلان قابل لمس حفظ می‌شود
 • رفع اشکال: تبدیل گفتار به متن با مدل‌هایی که سکوت انتهایی اضافه می‌کنند (از جمله Parakeet پیش‌فرض و GigaAM) می‌توانست خرابی ایجاد کند
@@ -764,6 +978,23 @@ Nowości w wersji 1.14.0:
 • جدید: رابط چینی؛ کاتالوگ جامعه بالای 30 مدل، فیلتر زبان
 • بهبود: بخش پیشرفته فشرده، دانلودهای Gemma در صفحه خودشان</fa-IR>
 <zh-CN>
+1.18.2 版本更新:
+• 修复: 如果你使用旧的 GigaAM v3 俄语引擎，更新不再破坏它或强制重新下载: v3 继续工作，新的 v4 仍是可选升级
+• 修复: 旧版本的备份再次恢复到内置模型槽位
+
+1.18.1 版本更新:
+• 新增：长语音转写可暂停并续转，应用被杀或重启后也能继续
+• 新增：GigaAM v4（我们最好的俄语引擎）取代旧版（也能听懂英语；修复了发布时的下载问题）
+• 新增：日语和简体中文界面
+• 修复：导入的模型不再消失；Whisper 不再截断长录音；社区德语模型可重新导入
+
+
+1.18.0 版本更新:
+• 新增：长转录支持暂停与续传：从通知暂停会保留任务，进程被杀或重启后从上次进度继续
+• 新增：GigaAM v4 取代内置俄语引擎（最佳俄语质量，现在也支持英语）
+• 修复：打开模型页时不再删除已导入的模型
+• 修复：长录音上 Whisper 转录不再被提前截断
+
 1.17.1 版本更新:
 • 修复：部分设备上在后台开始转录时偶发的崩溃；被系统阻止的启动现在保留为一条可点按的通知，而不是丢失
 • 修复：使用追加静音填充的模型（包括默认 Parakeet 和 GigaAM）转录时可能崩溃

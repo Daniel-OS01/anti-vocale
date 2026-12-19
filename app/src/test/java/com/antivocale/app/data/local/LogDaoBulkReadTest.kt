@@ -56,7 +56,7 @@ class LogDaoBulkReadTest {
     fun bulkReadPreservesOriginAndSpillFlagsAndBulkDeleteCascadesBothKinds() = runBlocking {
         val row = entity(1, "tree-a").copy(
             sourceKind = "folder_watch", sourceFolderName = "Voice", sourceSubPath = "2026/11",
-            resultInParts = true, segmentsInParts = true,
+            resultInParts = true, segmentsInParts = true, speakerSkipReason = "no_timeline",
         )
         dao.insertAll(listOf(row, entity(2)))
         val parts = db.transcriptPartDao()

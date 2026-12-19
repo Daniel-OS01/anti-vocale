@@ -143,25 +143,34 @@ class ExternalCatalogTest {
         // and surface via both name and language-code search.
         val text = RepoFiles.readText(BUNDLED_INDEX_PATH)
         val entries = ExternalCatalog.parseIndex(text)
-        // Count pin, 43 today. The per-entry why (measurements, licenses,
+        // Count pin, 44 today (the gigaam-v4 community entry left with the 1.18.0 built-in slot swap). The per-entry why (measurements, licenses,
         // hosting, and the removal rationale) is docs/model-catalog.md's
         // community table: the doc-listing test at the bottom ties every
         // index entry to a row there, so a count change lands with its doc
         // row instead of a new stanza here. Not counted: zipformer korean
         // (removed on measurement, TASK-864) and the 2026-11-12 parakeet
         // redux (caught in review, never shipped).
-        assertEquals(43, entries.size)
+        assertEquals(44, entries.size)
 
-        // TASK-1082: the GigaAM v4 entry surfaces under "ru" and "en";
-        // its entryUrl pin is the generic our-repo + committed-asset rule
-        // in the asset-pairing test (trimmed here per the simplify round).
+        // TASK-1155 closeout: TWO GigaAM entries are back, both
+        // nemo_transducer e2e int8. v3 keeps the pre-swap engine importable
+        // beside its built-in compat variant; the Multilingual v2 covers the
+        // 11 CIS languages nothing else serves (TASK-1082 note iii: its
+        // 30-second training window is enforced by the entry's chunk.seconds
+        // tightener under the family's 60).
         val gigaam = ExternalCatalog.filter(entries, "gigaam")
-        assertEquals(1, gigaam.size)
-        assertEquals(ModelFamily.TRANSDUCER, gigaam[0].family)
-        assertEquals(listOf("ru", "en"), gigaam[0].languages)
-        // "ru" matches gigaam + zipformer russian + the two multilingual
-        // catalogs that declare ru (parakeet ultra, transcribepsy).
-        assertEquals(4, ExternalCatalog.filter(entries, "ru").size)
+        assertEquals(2, gigaam.size)
+        assertEquals(setOf(ModelFamily.TRANSDUCER), gigaam.map { it.family }.toSet())
+        // "ru" = zipformer russian + the two multilingual catalogs that
+        // declare ru (parakeet ultra, transcribepsy) + both GigaAM entries.
+        assertEquals(5, ExternalCatalog.filter(entries, "ru").size)
+        // The CIS codes surface the Multilingual entry ("be" also matches
+        // the pre-existing "best ..." name words, so presence, not exclusivity).
+        val m2Name = "GigaAM Multilingual v2 int8 (Russian and 11 CIS languages, 30-second window)"
+        listOf("kk", "ky", "uz", "be", "ba", "ka", "hy", "tk", "az", "tg", "tt").forEach { code ->
+            assertTrue("filter($code) must surface the GigaAM Multilingual entry",
+                ExternalCatalog.filter(entries, code).any { it.name == m2Name })
+        }
 
         // The three schema-1 manifest entries: family/languages from the index,
         // entryUrl is the live manifest (no committed asset; see the
@@ -256,14 +265,14 @@ class ExternalCatalogTest {
             Triple("french.json", "WHISPER" to "", 3),
             // TASK-970: the Ultra quality alternative (4-file transducer).
             Triple("parakeet-ultra.json", "TRANSDUCER" to "nemo_transducer", 4),
-            // TASK-1082: the RU quality pick; nemo_transducer is
-            // load-critical (the generic transducer path needs decoder
-            // vocab_size metadata these exports do not carry).
-            Triple("gigaam-v4-russian.json", "TRANSDUCER" to "nemo_transducer", 5),
             // GH #183 maintainer decision: the German full fine-tune ships
             // ALONGSIDE turbo (domain pick: CV15 3.00 on its training
             // domain, FLEURS 7.48 vs turbo 6.01 on ours).
             Triple("german-large.json", "WHISPER" to "", 3),
+            // TASK-1155 closeout: both GigaAM entries (v3 carries bpe.vocab
+            // as its fifth file; the Multilingual exports ship none).
+            Triple("gigaam-v3-russian.json", "TRANSDUCER" to "nemo_transducer", 5),
+            Triple("gigaam-multilingual-v2-cis.json", "TRANSDUCER" to "nemo_transducer", 4),
         ).forEach { (file, pin, fileCount) ->
             val obj = org.json.JSONObject(
                 RepoFiles.readText("src/main/assets/external-catalog/$file"))
@@ -276,6 +285,13 @@ class ExternalCatalogTest {
                 // lowering option or its transcripts arrive shouting-case.
                 assertEquals("true",
                     obj.getJSONObject("options").getString("text.lowercase"))
+            }
+            if (file == "gigaam-multilingual-v2-cis.json") {
+                // TASK-1082 note iii: the 30s training-window constraint is
+                // load-bearing; a dropped or mistyped option ships the entry
+                // with the family's 60s cap and degraded long-chunk output.
+                assertEquals("30",
+                    obj.getJSONObject("options").getString("chunk.seconds"))
             }
             // sha/size pins: a flipped hex digit must fail HERE, not at
             // download verification on a user device (review round 2).
@@ -300,8 +316,7 @@ class ExternalCatalogTest {
             "french.json" to "fr",
             "parakeet-ultra.json" to "en",
             "german-large.json" to "de",
-            "gigaam-v4-russian.json" to "ru",
-        ).forEach { (file, lang) ->
+                    ).forEach { (file, lang) ->
             val obj = org.json.JSONObject(
                 RepoFiles.readText("src/main/assets/external-catalog/$file"))
             assertEquals("$file language", lang, obj.getJSONArray("languages").getString(0))

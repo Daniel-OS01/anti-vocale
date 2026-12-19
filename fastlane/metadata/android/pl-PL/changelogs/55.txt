@@ -1,0 +1,4 @@
+• Nowość: długie transkrypcje pauzują i wznawiają się, nawet po zamknięciu lub restarcie
+• Nowość: GigaAM v4, nasz najlepszy rosyjski silnik, zastępuje stary (rozumie też angielski; naprawiono błąd pobierania z premiery)
+• Nowość: interfejs po japońsku i chińsku uproszczonym
+• Naprawiono: zaimportowane modele nie znikają; Whisper nie ucina już długich nagrań; import niemieckiego modelu społeczności znów działa

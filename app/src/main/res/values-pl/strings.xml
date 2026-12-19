@@ -111,6 +111,11 @@
     <string name="summary_skipped_failed">Nie udało się wygenerować podsumowania; transkrypcja jest nienaruszona.</string>
     <string name="summary_skipped_timeout">Podsumowanie przekroczyło limit czasu; transkrypcja jest nienaruszona.</string>
     <string name="summary_skipped_guard">Pominięto podsumowanie: wygenerowane podsumowanie wyszło poza limity długości (za krótkie lub za długie na podsumowanie).</string>
+        <string name="speaker_skipped_pass_failed">Pominięto etykiety mówców: przebieg mówców nie powiódł się; transkrypcja jest nienaruszona.</string>
+<string name="speaker_skipped_no_timeline">Pominięto etykiety mówców: os czasu mowy tego nagrania jest niedostępna.</string>
+    <string name="speaker_skipped_native_labels">Pominięto etykiety mówców: transkrypcja zawiera już etykiety mówców.</string>
+    <string name="speaker_skipped_memory_budget">Pominięto etykiety mówców: to nagranie jest zbyt długie, by przeanalizować je na tym urządzeniu.</string>
+    <string name="speaker_skipped_resumed_stint">Pominięto etykiety mówców: wznowienie nie odbudowuje osi czasu mowy.</string>
     <string name="summary_partial_note">(niektórych części transkrypcji nie udało się podsumować)</string>
     <string name="copy_summary">Kopiuj podsumowanie</string>
     <string name="copy_original">Kopiuj oryginał</string>
@@ -207,17 +212,17 @@
     <string name="nemotron_downloaded">Pomyślnie pobrano %1$s</string>
     <string name="nemotron_deleted">Usunięto %1$s</string>
 
-    <!-- GigaAM v3 model -->
-    <string name="gigaam_title">GigaAM v3</string>
-    <string name="gigaam_description">~%1$dMB • Szybki • Rosyjski ASR z interpunkcją</string>
-    <string name="gigaam_name">GigaAM v3</string>
+    <!-- GigaAM v4 model -->
+    <string name="gigaam_description">~%1$dMB • Szybki • Rosyjski i angielski ASR z interpunkcją</string>
+    <string name="gigaam_name">GigaAM</string>
+    <string name="gigaam_v4_title">GigaAM v4</string>
+    <string name="gigaam_v3_title">GigaAM v3</string>
+    <string name="gigaam_v3_description">~%1$dMB • Szybki • Rosyjski ASR z interpunkcją</string>
     <string name="whistle_name">Whistle (%1$d MB)</string>
     <string name="whistle_description">~%1$dMB • Bardzo szybki • %2$d języków, wykrywane automatycznie</string>
     <string name="benchmark_unsupported_engine">Benchmark nie jest obslugiwany dla tego silnika</string>
     <string name="model_info_best_for_whistle">Najszybszy start na urządzeniu: %1$d MB, %2$d języków, natychmiastowy pierwszy tekst</string>
     <string name="model_info_notes_whistle">Mniejsza dokładność niż Parakeet w języku włoskim; muzyka może zostać zapisana jako tekst (brak filtra muzyki)</string>
-    <string name="gigaam_download_confirm_title">Pobrać GigaAM v3?</string>
-    <string name="gigaam_download_confirm_message">To pobierze ok. %1$dMB. GigaAM v3 to rosyjski model ASR od Sber z wysoką dokładnością rosyjskiego.</string>
     <string name="gigaam_download">Pobierz GigaAM</string>
     <string name="gigaam_downloaded">Pomyślnie pobrano %1$s</string>
     <string name="gigaam_deleted">Usunięto %1$s</string>
@@ -792,9 +797,9 @@
     <string name="speed_comparison_qwen3_name">Qwen3-ASR</string>
     <string name="speed_comparison_qwen3_speed">~2x</string>
     <string name="speed_comparison_qwen3_quality">%1$d języków, zmienna</string>
-    <string name="speed_comparison_gigaam_name">GigaAM v3</string>
+    <string name="speed_comparison_gigaam_name">GigaAM v4</string>
     <string name="speed_comparison_gigaam_speed">Szybki</string>
-    <string name="speed_comparison_gigaam_quality">Tylko rosyjski</string>
+    <string name="speed_comparison_gigaam_quality">Rosyjski i angielski</string>
     <string name="speed_comparison_nemotron_name">Nemotron 3.5</string>
     <string name="speed_comparison_nemotron_speed">Strumieniowanie</string>
     <string name="speed_comparison_nemotron_quality">Eksperymentalny</string>
@@ -1005,7 +1010,7 @@
     <string name="model_info_best_for_parakeet">Najszybsza transkrypcja (4.0%% WER w języku włoskim)</string>
     <string name="model_info_notes_parakeet">Brak limitu długości audio. VAD niepotrzebny. Najlepszy dla użytkowników ceniących szybkość.</string>
 <string name="model_info_best_for_gigaam">Najlepsza dokładność rosyjskiego na urządzeniu</string>
-<string name="model_info_notes_gigaam">Tylko rosyjski. Natywna interpunkcja i wielkie litery.</string>
+<string name="model_info_notes_gigaam">Natywna interpunkcja i wielkie litery.</string>
 <string name="model_info_best_for_nemotron">Transkrypcja strumieniowa dla długiego audio</string>
 <string name="model_info_notes_nemotron">Transducer strumieniowy o niskich opóźnieniach. Wielojęzyczna autodetekcja z opcją języka dla strumienia.</string>
     <string name="model_info_best_for_gemma">Multimodalny LLM do zadań tekst + audio</string>
@@ -1226,6 +1231,8 @@
     <string name="voices_chip_label">Głosy</string>
     <string name="voices_dialog_title">Uruchom ponownie z liczbą głosów</string>
     <string name="voices_dialog_body">Dźwięk zostanie przetranskrybowany ponownie, zachowując co najwyżej tę liczbę głosów. Przydatne, gdy liczba wyszła błędnie.</string>
+    <string name="identify_speakers">Identyfikuj mówców</string>
+    <string name="identify_speakers_started">Ponowne uruchomienie z identyfikacją mówców…</string>
     <string name="curated_section_title">Dla Twojego języka</string>
     <string name="curated_browse_all">Przeglądaj wszystkie języki</string>
     <string name="text_size_title">Rozmiar tekstu</string>
@@ -1238,6 +1245,7 @@
     <string name="copy_first_pass">Skopiuj pierwsze przejście</string>
     <string name="refining_status">Ulepszanie przez %1$s…</string>
     <string name="speaker_labels_status">Identyfikowanie mówców…</string>
+    <string name="speaker_labels_window_progress">Identyfikowanie mówców, okno %1$s z %2$s…</string>
     <string name="speaker_labels_title">Identyfikuj mówców</string>
     <string name="speaker_labels_description">Dodaje etykietę mówcy do każdego zdania. Przy pierwszym użyciu pobiera ok.~47 MB modeli; wydłuża czas przetwarzania.</string>
     <string name="speaker_id_title">Tożsamości mówców</string>

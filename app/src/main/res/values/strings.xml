@@ -103,6 +103,11 @@
     <string name="summary_skipped_failed">Summary failed while generating; the transcript is intact.</string>
     <string name="summary_skipped_timeout">Summary ran out of time; the transcript is intact.</string>
     <string name="summary_skipped_guard">Summary skipped: the generated summary fell outside the length limits (too short or too long to be a summary).</string>
+        <string name="speaker_skipped_pass_failed">Speaker labels skipped: the speaker pass failed; the transcript is intact.</string>
+<string name="speaker_skipped_no_timeline">Speaker labels skipped: the voice timeline for this recording is not available.</string>
+    <string name="speaker_skipped_native_labels">Speaker labels skipped: the transcription already carries speaker labels.</string>
+    <string name="speaker_skipped_memory_budget">Speaker labels skipped: this recording is too long to analyze on this device.</string>
+    <string name="speaker_skipped_resumed_stint">Speaker labels skipped: a resumed run does not rebuild the voice timeline.</string>
     <string name="summary_partial_note">(some parts of the transcript could not be summarized)</string>
     <string name="copy_summary">Copy summary</string>
     <string name="copy_original">Copy original</string>
@@ -205,17 +210,17 @@
     <string name="nemotron_downloaded">%1$s downloaded successfully</string>
     <string name="nemotron_deleted">%1$s deleted</string>
 
-    <!-- GigaAM v3 model -->
-    <string name="gigaam_title">GigaAM v3</string>
-    <string name="gigaam_description">~%1$dMB • Fast • Russian ASR with punctuation</string>
-    <string name="gigaam_name">GigaAM v3</string>
+    <!-- GigaAM v4 model -->
+    <string name="gigaam_description">~%1$dMB • Fast • Russian and English ASR with punctuation</string>
+    <string name="gigaam_name">GigaAM</string>
+    <string name="gigaam_v4_title">GigaAM v4</string>
+    <string name="gigaam_v3_title">GigaAM v3</string>
+    <string name="gigaam_v3_description">~%1$dMB • Fast • Russian ASR with punctuation</string>
     <string name="whistle_name">Whistle (%1$d MB)</string>
     <string name="whistle_description">~%1$dMB • Very fast • %2$d languages, detected automatically</string>
     <string name="benchmark_unsupported_engine">Benchmarking is not supported for this engine</string>
     <string name="model_info_best_for_whistle">Fastest on-device start: %1$d MB, %2$d languages, instant first text</string>
     <string name="model_info_notes_whistle">Word accuracy trails Parakeet on Italian; music can transcribe as text (the engine has no music filter)</string>
-    <string name="gigaam_download_confirm_title">Download GigaAM v3?</string>
-    <string name="gigaam_download_confirm_message">This will download ~%1$dMB. GigaAM v3 is a Russian-only ASR model from Sber with strong Russian accuracy.</string>
     <string name="gigaam_download">Download GigaAM</string>
     <string name="gigaam_downloaded">%1$s downloaded successfully</string>
     <string name="gigaam_deleted">%1$s deleted</string>
@@ -818,9 +823,9 @@
     <string name="speed_comparison_qwen3_name">Qwen3-ASR</string>
     <string name="speed_comparison_qwen3_speed">~2x</string>
     <string name="speed_comparison_qwen3_quality">%1$d langs, variable</string>
-    <string name="speed_comparison_gigaam_name">GigaAM v3</string>
+    <string name="speed_comparison_gigaam_name">GigaAM v4</string>
     <string name="speed_comparison_gigaam_speed">Fast</string>
-    <string name="speed_comparison_gigaam_quality">Russian only</string>
+    <string name="speed_comparison_gigaam_quality">Russian and English</string>
     <string name="speed_comparison_nemotron_name">Nemotron 3.5</string>
     <string name="speed_comparison_nemotron_speed">Streaming</string>
     <string name="speed_comparison_nemotron_quality">Experimental</string>
@@ -1022,7 +1027,7 @@
     <string name="model_info_best_for_parakeet">Fastest transcription (4.0%% WER in Italian)</string>
     <string name="model_info_notes_parakeet">No audio length limit. VAD not needed. Best for users who prioritize speed.</string>
 <string name="model_info_best_for_gigaam">Best Russian accuracy on-device</string>
-<string name="model_info_notes_gigaam">Russian only. Native punctuation and capitalization.</string>
+<string name="model_info_notes_gigaam">Native punctuation and capitalization.</string>
 <string name="model_info_best_for_nemotron">Streaming transcription for long audio</string>
 <string name="model_info_notes_nemotron">Low-latency streaming transducer. Multilingual auto-detect with a per-stream language option.</string>
     <string name="model_info_best_for_gemma">Multimodal LLM for text + audio tasks</string>
@@ -1244,6 +1249,12 @@
     <string name="voices_chip_label">Voices</string>
     <string name="voices_dialog_title">Re-run with a speaker count</string>
     <string name="voices_dialog_body">The audio is transcribed again, keeping at most this many speakers. Useful when the count came out wrong.</string>
+    <!-- TASK-1060.6: the History row chip on an UNLABELED audio row; it
+         re-runs the row's audio with the speaker pass forced on. Text
+         matches speaker_labels_title per locale on purpose: the Settings
+         toggle and this action name the same feature. -->
+    <string name="identify_speakers">Identify speakers</string>
+    <string name="identify_speakers_started">Restarting with speaker identification…</string>
     <!-- Curated Model-tab profiles (GH #70): per-language recommendation copy -->
     <string name="curated_section_title">For your language</string>
     <string name="curated_browse_all">Browse all languages</string>
@@ -1263,6 +1274,7 @@
     <string name="copy_first_pass">Copy first pass</string>
     <string name="refining_status">Refining with %1$s…</string>
     <string name="speaker_labels_status">Identifying speakers…</string>
+    <string name="speaker_labels_window_progress">Identifying speakers, window %1$s of %2$s…</string>
     <string name="speaker_labels_title">Identify speakers</string>
     <string name="speaker_labels_description">Adds a speaker label to each sentence. Downloads ~47 MB of speaker models on first use; adds processing time.</string>
     <!-- TASK-670 (GH #83): speaker identities. Voiceprints are biometric-adjacent:

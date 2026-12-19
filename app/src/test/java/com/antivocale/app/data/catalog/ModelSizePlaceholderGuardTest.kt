@@ -120,7 +120,8 @@ class ModelSizePlaceholderGuardTest {
         "whisper_small_description", "whisper_turbo_description",
         "whisper_medium_description", "whisper_distil_large_v3_description",
         "qwen3_asr_0_6b_description", "qwen3_asr_description",
-        "nemotron_description", "gigaam_description", "whistle_description",
+        "nemotron_description", "gigaam_description", "gigaam_v3_description",
+        "whistle_description",
         "qwen3_asr_title", "whistle_name",
     )
 
@@ -196,7 +197,7 @@ class ModelSizePlaceholderGuardTest {
         val rows = listOf(
             "whisper" to "turbo", "whisper" to "medium", "whisper" to "small",
             "whisper" to "distil-large-v3-it", "sherpa-onnx" to "stock-int8",
-            "qwen3-asr" to "0.6b-int4", "gigaam" to "v3",
+            "qwen3-asr" to "0.6b-int4", "gigaam" to "v4",
             "nemotron-streaming" to "1120ms-int8",
         )
         rows.forEach { (entryId, variantName) ->

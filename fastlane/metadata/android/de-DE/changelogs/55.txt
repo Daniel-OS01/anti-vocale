@@ -1,0 +1,4 @@
+• Neu: lange Transkriptionen pausieren und laufen danach weiter, auch nach Absturz oder Neustart
+• Neu: GigaAM v4, unsere beste russische Engine, ersetzt die alte (versteht auch Englisch; ein Download-Fehler vom Launch ist behoben)
+• Neu: Oberfläche auf Japanisch und vereinfachtem Chinesisch
+• Behoben: importierte Modelle verschwinden nicht mehr; Whisper schneidet lange Aufnahmen nicht mehr ab; das deutsche Community-Modell importiert wieder
