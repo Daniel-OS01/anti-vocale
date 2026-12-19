@@ -1,17 +1,22 @@
 package com.antivocale.app.data
 
+import android.content.Context
+import android.content.SharedPreferences
+import com.antivocale.app.work.AutomationPause
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
@@ -42,6 +47,7 @@ class VoiceNoteDetectionCoordinatorTest {
         val detections = MutableSharedFlow<VoiceNoteEntry>(extraBufferCapacity = 8)
         val detector = mockk<VoiceNoteDetector>()
         val enqueued = mutableListOf<String>()
+        val firstEnqueue = CompletableDeferred<String>()
         val enqueuedCatchups = mutableListOf<Boolean>()
         val enqueuedUris = mutableListOf<String?>()
         val preferences = FakePreferencesManager()
@@ -60,6 +66,7 @@ class VoiceNoteDetectionCoordinatorTest {
                     enqueued += firstArg<String>()
                     enqueuedUris += thirdArg<String?>()
                     enqueuedCatchups += arg<Boolean>(4)
+                    firstEnqueue.complete(firstArg<String>())
                     VoiceNoteAutoTranscriber.EnqueueOutcome.ENQUEUED
                 }
             },
@@ -290,6 +297,40 @@ class VoiceNoteDetectionCoordinatorTest {
         h.coordinator.reconcile(prefEnabled = true, treeUri = TREE_URI)
         verify(exactly = 0) { h.detector.subscribe(any()) }
         h.scope.cancel()
+    }
+
+    @Test
+    fun `automation pause disarms detection and resume reuses the existing grant and preference`() = runBlocking {
+        val h = Harness(permissionGranted = { true })
+        val prefs = mockk<SharedPreferences>()
+        val context = mockk<Context>()
+        every { context.getSharedPreferences("automation_control", Context.MODE_PRIVATE) } returns prefs
+        fun pause(value: Boolean) {
+            every { prefs.getBoolean("paused", false) } returns value
+            AutomationPause.initialize(context)
+        }
+        try {
+            pause(false)
+            h.preferences._voiceNoteDetectionEnabled.value = true
+            h.coordinator.start()
+            withTimeout(5_000) { h.detections.subscriptionCount.first { it == 1 } }
+            pause(true)
+            withTimeout(5_000) { h.detections.subscriptionCount.first { it == 0 } }
+            verify(exactly = 1) { h.detector.dispose() }
+            h.detections.emit(entry("/voice/paused.opus"))
+            assertTrue(h.enqueued.isEmpty())
+            assertTrue(h.preferences._voiceNoteDetectionEnabled.value)
+
+            pause(false)
+            withTimeout(5_000) { h.detections.subscriptionCount.first { it == 1 } }
+            verify(exactly = 2) { h.detector.subscribe(TREE_URI) }
+            h.detections.emit(entry("/voice/resumed.opus"))
+            assertEquals("/voice/resumed.opus", withTimeout(5_000) { h.firstEnqueue.await() })
+            assertEquals(listOf("/voice/resumed.opus"), h.enqueued)
+        } finally {
+            h.scope.cancel()
+            pause(false)
+        }
     }
 
     @Test

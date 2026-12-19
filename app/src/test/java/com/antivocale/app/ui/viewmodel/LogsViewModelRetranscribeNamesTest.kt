@@ -12,6 +12,11 @@ import com.antivocale.app.transcription.TranscriptionBackendManager
 import com.antivocale.app.transcription.staticRegistry
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -69,9 +74,14 @@ class LogsViewModelRetranscribeNamesTest : ViewModelTeardownTest() {
             taskId = "retry", type = LogEntry.Type.AUDIO, status = LogEntry.Status.SUCCESS,
             filePath = temp.newFile().absolutePath,
         )
-        requireNotNull(viewModel.multilingualRetryLabel(row, context))
+        val expected = requireNotNull(viewModel.multilingualRetryLabel(row, context))
         saved.value = installed("distil-large-v3-it")
         assertNull(viewModel.multilingualRetryLabel(row, context))
+
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val rejection = async(start = CoroutineStart.UNDISPATCHED) { viewModel.historyError.first() }
+        viewModel.retryMultilingual(row, expected, context)
+        assertEquals(context.getString(com.antivocale.app.R.string.error_model_unavailable), rejection.await())
     }
 
     @Before

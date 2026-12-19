@@ -4,6 +4,16 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.antivocale.app.data.FileSnapshot
 import com.antivocale.app.data.FolderScanPlanner
+import androidx.work.OneTimeWorkRequest
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.antivocale.app.data.WatchedFolder
+import com.google.common.util.concurrent.ListenableFuture
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.unmockkObject
+import io.mockk.verify
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -57,20 +67,45 @@ class AutomationPauseTest {
     }
 
     @Test
-    fun `restored pause blocks automatic scheduling before WorkManager initializes`() {
+    fun `automatic schedules cancel while paused and enqueue again after resume`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val prefs = context.getSharedPreferences("automation_control", Context.MODE_PRIVATE)
+        val folder = WatchedFolder("content://example/test", "Test")
+        val wm = mockk<WorkManager>(relaxed = true)
+        val infos = mockk<ListenableFuture<List<WorkInfo>>>()
+        every { infos.get() } returns emptyList()
+        every { wm.getWorkInfosByTag(any()) } returns infos
+
+        fun scheduleAll() {
+            ScheduledFolderScheduler.enqueueFolder(context, folder)
+            ScheduledFolderScheduler.armMediaTrigger(context)
+            ScheduledFolderScheduler.triggeredScan(context, folder.treeUri)
+            ScheduledFolderScheduler.recheck(context, folder.treeUri, 0)
+            ScheduledFolderScheduler.sync(context, listOf(folder))
+        }
+
+        mockkObject(WorkManager.Companion)
         try {
+            every { WorkManager.getInstance(context) } returns wm
             prefs.edit().putBoolean("paused", true).commit()
             AutomationPause.initialize(context)
-            assertTrue(AutomationPause.paused.value)
-            ScheduledFolderScheduler.armMediaTrigger(context)
-            ScheduledFolderScheduler.triggeredScan(context, "content://example/test")
-            ScheduledFolderScheduler.recheck(context, "content://example/test", 1)
+            scheduleAll()
+            verify(exactly = 0) { wm.enqueueUniquePeriodicWork(any(), any(), any()) }
+            verify(exactly = 0) { wm.enqueueUniqueWork(any(), any(), any<OneTimeWorkRequest>()) }
+            for (name in ScheduledFolderScheduler.automaticNamesOf(folder.treeUri)) {
+                verify { wm.cancelUniqueWork(name) }
+            }
+
+            prefs.edit().putBoolean("paused", false).commit()
+            AutomationPause.initialize(context)
+            scheduleAll()
+            // Both folder entry points also arm the media trigger.
+            verify(exactly = 2) { wm.enqueueUniquePeriodicWork(any(), any(), any()) }
+            verify(exactly = 5) { wm.enqueueUniqueWork(any(), any(), any<OneTimeWorkRequest>()) }
         } finally {
+            unmockkObject(WorkManager.Companion)
             prefs.edit().remove("paused").commit()
             AutomationPause.initialize(context)
         }
-        assertFalse(AutomationPause.paused.value)
     }
 }
