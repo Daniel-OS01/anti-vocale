@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.antivocale.app.data.ScopeProfileSource
+import com.antivocale.app.data.catalog.BundledCatalog
 import com.antivocale.app.data.local.LogDao
 import com.antivocale.app.data.PreferencesManager
 import com.antivocale.app.transcription.SherpaBackend
@@ -19,7 +20,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Before
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -45,6 +49,30 @@ class LogsViewModelRetranscribeNamesTest : ViewModelTeardownTest() {
 
     // A field (not the constructor default) so the harness cancels it.
     private val appScope = register(CoroutineScope(SupervisorJob() + Dispatchers.IO))
+
+    @get:Rule
+    val temp = TemporaryFolder()
+
+    @Test
+    fun `retry revalidation rejects a switch to an Italian-only Whisper variant`() = runTest {
+        val entry = requireNotNull(BundledCatalog.byId("whisper"))
+        fun installed(name: String): String {
+            val variant = requireNotNull(entry.variant(name))
+            val dir = temp.newFolder(variant.dirName)
+            variant.files.forEach { dir.resolve(it.name).writeBytes(byteArrayOf(1)) }
+            return dir.absolutePath
+        }
+        val saved = MutableStateFlow<String?>(installed("small"))
+        every { preferences.sherpaModelPath("whisper") } returns saved
+        every { manager.getAvailableBackends() } returns listOf(SherpaBackend("whisper", mockk(relaxed = true)))
+        val row = LogEntry(
+            taskId = "retry", type = LogEntry.Type.AUDIO, status = LogEntry.Status.SUCCESS,
+            filePath = temp.newFile().absolutePath,
+        )
+        requireNotNull(viewModel.multilingualRetryLabel(row, context))
+        saved.value = installed("distil-large-v3-it")
+        assertNull(viewModel.multilingualRetryLabel(row, context))
+    }
 
     @Before
     fun setUp() {

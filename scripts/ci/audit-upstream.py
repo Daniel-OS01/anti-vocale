@@ -12,11 +12,15 @@ import sys
 import tempfile
 
 
-def git(*args, env=None, allowed=(0,)):
+def git_result(*args, env=None, allowed=(0,)):
     result = subprocess.run(["git", *args], stdout=subprocess.PIPE, env=env)
     if result.returncode not in allowed:
         raise ValueError(f"git {args[0]} failed ({result.returncode})")
-    return result.stdout
+    return result
+
+
+def git(*args, **kwargs):
+    return git_result(*args, **kwargs).stdout
 
 
 def resolve(ref):
@@ -32,9 +36,9 @@ def conflicts(fork, upstream):
         env["GIT_ALTERNATE_OBJECT_DIRECTORIES"] = os.pathsep.join(
             filter(None, (objects, env.get("GIT_ALTERNATE_OBJECT_DIRECTORIES")))
         )
-        output = git("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z",
+        result = git_result("merge-tree", "--write-tree", "--name-only", "--no-messages", "-z",
                      fork, upstream, env=env, allowed=(0, 1))
-    return [path for path in output.split(b"\0")[1:] if path]
+    return result.returncode == 1, [path for path in result.stdout.split(b"\0")[1:] if path]
 
 
 def main():
@@ -64,11 +68,11 @@ def main():
         if int(size) >= 200:
             print(f"Large first-parent commit {sha.decode()} changes {int(size)} files")
 
-    paths = conflicts(fork, upstream)
-    print(f"Direct merge conflicts ({len(paths)} paths). Recheck after each actual merge.")
+    conflicted, paths = conflicts(fork, upstream)
+    print(f"Direct merge conflict status {conflicted} ({len(paths)} paths). Recheck after each actual merge.")
     for path in paths:
         print(ascii(os.fsdecode(path)))
-    return int(blocked or bool(paths))
+    return int(blocked or conflicted)
 
 
 if __name__ == "__main__":

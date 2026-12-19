@@ -71,14 +71,8 @@ object SpeakerResplit {
         // segment the boundary will be picked from, not the summed total:
         // two sub-floor blips sum past the floor while each is jitter, and
         // the split would chase one blip's edge.
-        if (ranked.size < 2 ||
-            longestInteriorOverlapMs(cue, segments, ranked[1].key) < MIN_SECOND_VOICE_MS
-        ) {
-            return Outcome(
-                listOf(cue.untimedCopy(cueTokens, speaker = fallbackSpeaker)), null)
-        }
-        val boundaryMs = speakerBoundaryMs(cue, segments, ranked[1].key)
-            ?: return mixed(cue, cueTokens)
+        val boundaryMs = ranked.getOrNull(1)?.let { speakerBoundaryMs(cue, segments, it.key) }
+            ?: return Outcome(listOf(cue.untimedCopy(cueTokens, speaker = fallbackSpeaker)), null)
 
         // Words come from the TEXT (conservation by construction); the token
         // groups only TIME them. A count disagreement degrades the tier.
@@ -232,20 +226,14 @@ object SpeakerResplit {
     }
 
     /**
-     * The second voice's longest single overlap clipped to the cue, the
-     * same quantity [speakerBoundaryMs] picks the turnover from, so the
-     * straddle gate and the boundary measure one thing (TASK-1117).
-     * Touching same-speaker pieces merge first: one interjection cut by
-     * a diarizer window seam arrives as two sub-floor halves, and the
-     * seam must not demote a real straddle to jitter. Overlaps that
-     * surround the cue are skipped, the same exclusion the boundary
-     * scan applies (a surround offers no turnover edge).
+     * Merge touching same-speaker windows before measuring both the
+     * acceptance threshold and the turnover. An internal seam is not a turn.
      */
-    private fun longestInteriorOverlapMs(
+    private fun speakerBoundaryMs(
         cue: TimedSegment,
         segments: List<DiarizedSegment>,
         speaker: Int,
-    ): Long {
+    ): Long? {
         val merged = mutableListOf<Pair<Long, Long>>()
         for ((startMs, endMs) in segments.asSequence()
             .filter { it.speaker == speaker }
@@ -259,35 +247,9 @@ object SpeakerResplit {
                 merged.add(startMs to endMs)
             }
         }
-        return merged.maxOfOrNull { (startMs, endMs) ->
-            (minOf(endMs, cue.endMs) - maxOf(startMs, cue.startMs)).coerceAtLeast(0L)
-        } ?: 0L
-    }
-
-    /**
-     * The interior TURNOVER edge of the second voice: its segment's
-     * clipped start when it begins inside the cue, its clipped end when it
-     * ends inside (the end marks where the second voice STOPS and the
-     * majority takes over again). Null when neither is interior (the
-     * overlap surrounds the cue: no boundary to split at, the honest mix;
-     * surrounds are excluded from the longest-overlap selection).
-     */
-    private fun speakerBoundaryMs(
-        cue: TimedSegment,
-        segments: List<DiarizedSegment>,
-        secondVoice: Int,
-    ): Long? {
-        // Review: the boundary is the turnover edge of the second voice's
-        // LONGEST interior overlap. Returning the first interior edge in
-        // list order let a brief interjection beat the sustained run, and
-        // returning the clipped START unconditionally handed back the cue's
-        // own start edge when the second voice opens the cue (TASK-1116),
-        // measuring every split from the cue start instead of the turnover.
         var best: Long? = null
         var bestDuration = 0L
-        for (segment in segments.filter { it.speaker == secondVoice }) {
-            val startMs = (segment.startSec * 1000).toLong()
-            val endMs = (segment.endSec * 1000).toLong()
+        for ((startMs, endMs) in merged) {
             val interiorStart = maxOf(startMs, cue.startMs)
             val interiorEnd = minOf(endMs, cue.endMs)
             if (interiorEnd <= interiorStart) continue
@@ -307,7 +269,7 @@ object SpeakerResplit {
                 best = turnover
             }
         }
-        return best
+        return best.takeIf { bestDuration >= MIN_SECOND_VOICE_MS }
     }
 
     private val WHITESPACE = Regex("\\s+")

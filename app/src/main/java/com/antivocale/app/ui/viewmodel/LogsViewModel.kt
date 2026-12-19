@@ -1585,7 +1585,8 @@ class LogsViewModel @Inject constructor(
             !CatalogModelValidator.isValidModelDir(dir, variant.files.map { it.name }) ||
             row.filePath?.let { File(it).isFile } != true
         ) return@withContext null
-        displayNameFor(id, context)
+        // Use the same saved path that passed validation even if preferences change mid-read.
+        variantAwareDisplayName(context, backendRegistry.byBackendId(id), path).takeIf { it.isNotBlank() }
     }
 
     fun retryMultilingual(row: LogEntry, expectedModel: String, context: Context) {
@@ -1594,7 +1595,10 @@ class LogsViewModel @Inject constructor(
                 reportHistoryError(context.getString(R.string.error_model_unavailable))
                 return@launch
             }
-            reTranscribe(row, BuiltInBackendIds.WHISPER, context, TranscriptionLanguagePolicy.PREF_AUTO)
+            reTranscribe(
+                row, BuiltInBackendIds.WHISPER, context, TranscriptionLanguagePolicy.PREF_AUTO,
+                expectedRetryModel = expectedModel,
+            )
         }
     }
 
@@ -1635,7 +1639,8 @@ class LogsViewModel @Inject constructor(
         backendId: String,
         context: android.content.Context,
         /** TASK-546 AC3: request-scoped language; absent on the backend retranscribe. */
-        languageOverride: String? = null
+        languageOverride: String? = null,
+        expectedRetryModel: String? = null,
     ) {
         val filePath = originalEntry.filePath ?: return
         if (!File(filePath).exists()) {
@@ -1656,7 +1661,19 @@ class LogsViewModel @Inject constructor(
             watchedFolders.value ?: scheduledFolderStore.folders(),
         )
         longAudioGate(backendId, filePath, appContext, proceed = {
-            dispatchTranscription(originalEntry, origin, backendId, filePath, appContext, languageOverride)
+            fun dispatch() = dispatchTranscription(originalEntry, origin, backendId, filePath, appContext, languageOverride)
+            if (expectedRetryModel == null) {
+                dispatch()
+            } else {
+                // Confirmation can be delayed while the user changes the saved Whisper variant.
+                viewModelScope.launch {
+                    if (multilingualRetryLabel(originalEntry, appContext) == expectedRetryModel) {
+                        dispatch()
+                    } else {
+                        reportHistoryError(context.getString(R.string.error_model_unavailable))
+                    }
+                }
+            }
         })
     }
 

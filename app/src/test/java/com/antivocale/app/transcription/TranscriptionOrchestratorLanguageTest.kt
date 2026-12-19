@@ -16,9 +16,9 @@ import java.io.File
 /**
  * The wiring of the transcription-language mapping through
  * [TranscriptionOrchestrator.loadCatalogBackend] against the REAL bundled
- * catalog (seeded by the test base): the sentinels keep model-side detection
- * (TASK-457 removed the app-locale pinning the "system" default used to
- * carry), pinned codes pass through, and single-language forcing in
+ * catalog (seeded by the test base): the untouched default respects the
+ * preferred primary, explicit auto detects, pinned codes pass through, and
+ * single-language forcing in
  * SherpaBackend still wins. The pure mapping matrix lives in
  * [TranscriptionLanguagePolicyTest].
  */
@@ -196,6 +196,33 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
         every { backendManager.hasActiveBackend() } returns true
         every { backendManager.getActiveBackend() } returns warmBackend(dir, residentLanguage)
         coEvery { backendManager.setActiveBackend(any(), any(), any()) } returns Result.success(Unit)
+    }
+
+    @Test
+    fun `changing the primary reloads a warm default exactly once`() = runTest {
+        val dir = createVariantDir("small")
+        stubWarmWhisper(dir, residentLanguage = "he")
+        every { preferencesManager.transcriptionLanguage } returns flowOf(TranscriptionLanguagePolicy.PREF_SYSTEM)
+        every { preferencesManager.preferredLanguages } returns flowOf(listOf("ru", "he", "en"))
+
+        suspend fun request(id: String) {
+            orchestrator.processRequest(
+                taskId = id, requestType = "text", prompt = "hi", filePath = null,
+                source = null, sourcePackage = null, languageOverride = null,
+                queuePosition = 1, queueTotal = 1, context = createMockContext(),
+                cacheDir = File("/cache"), listener = listener, coroutineScope = this@runTest,
+            )
+        }
+        request("warm-default-changed")
+        every { backendManager.getActiveBackend() } returns warmBackend(dir, "ru")
+        request("warm-default-same")
+        coVerify(exactly = 1) {
+            backendManager.setActiveBackend(
+                backendId = BuiltInBackendIds.WHISPER, context = any(),
+                config = match { it is BackendConfig.SherpaOnnxConfig && it.language == "ru" },
+            )
+        }
+        coVerify(exactly = 1) { backendManager.setActiveBackend(any(), any(), any()) }
     }
 
     @Test

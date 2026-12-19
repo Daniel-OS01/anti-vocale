@@ -19,7 +19,7 @@ Run the following from the repository root after fetching the relevant refs. Thi
 
 A nonzero audit result flags conflicts, oversized ranges or invocation errors. Counts are upstream ranges only. Check each actual PR with git diff --shortstat BASE...HEAD and repeat after retargeting. Use fewer than 300 files per PR. The nightly APK workflow does not synchronize upstream.
 
-The first range ends at 9c9e6e69. Preserve the installed fork Room 17 schema. Upstream b1320100 uses the same version for different tables. Regenerate a combined successor through Room and test upgrades from both fork 16 and 17 before accepting session changes. Preserve source fields through backup, retry and resume. Recheck reporting guards and release workflows after every merge.
+The service branch already integrates through 9c9e6e69. The command above audits the remaining ranges, starting with 9c9e6e69..e46f3d35. Preserve the installed fork Room 17 schema. Upstream b1320100 uses the same version for different tables. Regenerate a combined successor through Room and test upgrades from both fork 16 and 17 before accepting session changes. Preserve source fields through backup, retry and resume. Recheck reporting guards and release workflows after every merge.
 
 ## Verification
 

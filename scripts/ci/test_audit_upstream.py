@@ -1,6 +1,8 @@
 """Exercise the upstream preflight against synthetic, disposable Git histories."""
 
 import os
+import runpy
+from unittest.mock import patch
 from pathlib import Path
 import subprocess
 import sys
@@ -37,6 +39,19 @@ class AuditTests(unittest.TestCase):
                              capture_output=True, text=True)
         self.assertEqual(run.returncode, code, run.stdout + run.stderr)
         return run.stdout
+
+    def test_conflict_without_paths_still_blocks(self):
+        audit = runpy.run_path(str(SCRIPT))
+        run = subprocess.run
+
+        def simulate(args, **kwargs):
+            if args[:2] == ["git", "merge-tree"]:
+                return subprocess.CompletedProcess(args, 1, stdout=b"tree\0")
+            return run(args, cwd=self.repo, env=self.env, stdout=subprocess.PIPE)
+
+        with patch.object(sys, "argv", [str(SCRIPT), self.base, self.base]), \
+                patch.object(subprocess, "run", side_effect=simulate):
+            self.assertEqual(audit["main"](), 1)
 
     def test_conflict_preserves_dirty_checkout_and_objects(self):
         fork = self.commit("fork")

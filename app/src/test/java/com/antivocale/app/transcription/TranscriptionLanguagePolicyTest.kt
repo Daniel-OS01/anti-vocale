@@ -151,6 +151,28 @@ class TranscriptionLanguagePolicyTest {
         )
 
     @Test
+    fun `benchmark and sibling retry resolve the target variant independently`() = kotlinx.coroutines.test.runTest {
+        val prefs = com.antivocale.app.data.FakePreferencesManager()
+        val entry = whisperEntry(
+            variant("multilingual", listOf("he", "en", "ru")),
+            variant("limited", listOf("en", "ru")),
+        )
+        suspend fun language(path: String): String {
+            val pin = prefs.preferredLanguageFor { TranscriptionLanguagePolicy.offeredLanguages(path, entry) }
+            return TranscriptionLanguagePolicy.resolveForEntry(entry, pin)
+        }
+
+        prefs.saveTranscriptionLanguage("system")
+        assertEquals("he", language("/models/multilingual"))
+        assertEquals("", language("/models/limited"))
+        assertEquals("he", language("/models/multilingual"))
+        prefs.saveTranscriptionLanguage("ru")
+        assertEquals("ru", language("/models/limited"))
+        prefs.saveTranscriptionLanguage("auto")
+        assertEquals("", language("/models/multilingual"))
+    }
+
+    @Test
     fun `whisper offers the installed variant's languages`() {
         val entry = whisperEntry(
             variant("sherpa-onnx-whisper-small", Language.WHISPER_MULTILINGUAL.toList()),

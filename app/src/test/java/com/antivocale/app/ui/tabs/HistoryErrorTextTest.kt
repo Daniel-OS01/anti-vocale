@@ -2,6 +2,8 @@ package com.antivocale.app.ui.tabs
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class HistoryErrorTextTest {
@@ -10,6 +12,16 @@ class HistoryErrorTextTest {
         for (limit in listOf(11, 28, 120)) {
             assertEquals(limit, historyDurationLimit("Audio exceeds $limit minute limit on this path"))
         }
+    }
+
+    @Test
+    fun `streaming wrappers retain exact failure semantics`() {
+        assertEquals(120, historyDurationLimit("Pipeline failed: Audio exceeds 120 minute limit on this path"))
+        assertTrue(historyHasNoText("Pipeline failed: No transcription produced"))
+        assertTrue(historyHasNoText("No transcription produced"))
+        assertFalse(historyHasNoText("Pipeline failed: No transcription produced (detail)"))
+        assertFalse(historyHasNoText(null))
+        assertNull(historyDurationLimit("Pipeline failed: Audio exceeds 11 minute limit on this path (detail)"))
     }
 
     @Test

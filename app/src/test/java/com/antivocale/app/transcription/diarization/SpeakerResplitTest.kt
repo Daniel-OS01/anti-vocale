@@ -431,4 +431,21 @@ class SpeakerResplitTest {
         assertTrue(whole.mixedSpeakers)
         assertNull(whole.speaker)
     }
+
+    @Test
+    fun `an opening voice split by a window seam ends at the real turnover`() {
+        val measured = cue.copy(words = listOf(
+            com.antivocale.app.transcription.TimedWord(0, 600),
+            com.antivocale.app.transcription.TimedWord(900, 1400),
+            com.antivocale.app.transcription.TimedWord(1700, 2400),
+            com.antivocale.app.transcription.TimedWord(2600, 4000),
+        ))
+        val result = SpeakerResplit.resplit(measured, emptyList(), listOf(
+            DiarizedSegment(0f, 0.8f, 0, null),
+            DiarizedSegment(0.8f, 1.6f, 0, null),
+            DiarizedSegment(1.6f, 4f, 1, null),
+        ))
+        assertEquals(2, result.cues.size)
+        assertEquals(1550L, result.cues.first().endMs)
+    }
 }

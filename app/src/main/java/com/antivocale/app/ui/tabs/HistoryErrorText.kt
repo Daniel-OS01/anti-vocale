@@ -9,15 +9,18 @@ import com.antivocale.app.R
 private val durationLimit = Regex("""Audio exceeds ([0-9]+) minute limit on this path""")
 
 internal fun historyDurationLimit(message: String?): Int? =
-    message?.let { durationLimit.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
+    message?.removePrefix("Pipeline failed: ")?.let { durationLimit.matchEntire(it)?.groupValues?.get(1)?.toIntOrNull() }
         ?.takeIf { it > 0 }
+
+internal fun historyHasNoText(message: String?): Boolean =
+    message?.removePrefix("Pipeline failed: ") == "No transcription produced"
 
 @Composable
 internal fun historyErrorText(message: String?): String {
     val minutes = historyDurationLimit(message)
     return when {
         minutes != null -> stringResource(R.string.history_duration_limit, minutes)
-        message == "No transcription produced" -> stringResource(R.string.history_no_text)
+        historyHasNoText(message) -> stringResource(R.string.history_no_text)
         message.isNullOrBlank() -> stringResource(R.string.logs_unknown_error)
         else -> message
     }

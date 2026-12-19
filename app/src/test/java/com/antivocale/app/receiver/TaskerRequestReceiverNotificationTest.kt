@@ -59,6 +59,27 @@ class TaskerRequestReceiverNotificationTest {
     }
 
     @Test
+    fun `enabled automation explains how to resume when paused`() {
+        val prefs = context.getSharedPreferences("automation_control", Context.MODE_PRIVATE)
+        try {
+            prefs.edit().putBoolean("paused", true).commit()
+            com.antivocale.app.work.AutomationPause.initialize(context)
+            TaskerRequestReceiver().onReceive(context, Intent(TaskerRequestReceiver.ACTION_PROCESS_REQUEST).apply {
+                putExtra(TaskerRequestReceiver.EXTRA_TASK_ID, "paused")
+                putExtra(TaskerRequestReceiver.EXTRA_REQUEST_TYPE, "text")
+            })
+            val shadow = shadowOf(context.applicationContext as Application)
+            assertNull(shadow.nextStartedService)
+            val reply = shadow.broadcastIntents.last { it.action == TaskerRequestReceiver.ACTION_TASKER_REPLY }
+            assertEquals(context.getString(R.string.automation_paused_error),
+                reply.getStringExtra(TaskerRequestReceiver.EXTRA_ERROR_MESSAGE))
+        } finally {
+            prefs.edit().remove("paused").commit()
+            com.antivocale.app.work.AutomationPause.initialize(context)
+        }
+    }
+
+    @Test
     fun `fallback notification path creates tasker_fallback_channel with IMPORTANCE_HIGH and badge`() {
         // Use spyk to intercept startForegroundService and force the fallback path
         val contextSpy = spyk(context)
