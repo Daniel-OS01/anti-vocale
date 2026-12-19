@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">Sospendi l’automazione · Le attività manuali restano disponibili</string>
+    <string name="automation_resume">Automazione in pausa · Riprendi</string>
+    <string name="history_retry_multilingual">Riprova con %1$s · Rilevamento automatico della lingua</string>
+    <string name="automation_paused_error">L’automazione è in pausa. Riattivala nelle impostazioni.</string>
+    <string name="history_hebrew_only">Questo modello supporta solo l’ebraico.</string>
+    <string name="history_duration_limit">Questo metodo di elaborazione supporta fino a %1$d minuti. Prova un modello che elabora l’audio a segmenti oppure dividi la registrazione.</string>
+    <string name="history_no_text">Nessun testo prodotto. Verifica che le voci siano udibili e riprova con un modello che supporti la lingua parlata.</string>
+    <string name="preferred_speech_languages">Lingue parlate preferite</string>
+    <string name="preferred_speech_explainer">La prima lingua viene impostata se il modello la supporta. Altrimenti sceglie il modello. Le altre lingue compaiono in cima all’elenco per la selezione manuale. La modalità automatica non ha restrizioni. Impostare una lingua principale o ripristinare l’elenco sostituisce la scelta globale e mantiene le regole per mittente e cartella.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">Imposta come lingua principale</string>
+    <string name="preferred_speech_add">Aggiungi lingua preferita</string>
+    <string name="preferred_speech_reset">Ripristina ebraico, russo e inglese</string>
+</resources>

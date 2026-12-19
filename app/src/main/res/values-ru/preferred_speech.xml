@@ -1,0 +1,8 @@
+<resources>
+    <string name="preferred_speech_languages">Предпочитаемые языки речи</string>
+    <string name="preferred_speech_explainer">Если модель поддерживает первый язык в списке, она использует его. В остальных случаях модель сама определяет язык. Другие языки из списка показываются первыми при ручном выборе. В автоматическом режиме ограничений нет. Выбор основного языка или сброс списка меняет общую настройку и сохраняет правила для отправителей и папок.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">Сделать основным</string>
+    <string name="preferred_speech_add">Добавить предпочитаемый язык</string>
+    <string name="preferred_speech_reset">Вернуть исходный список — иврит, русский, английский</string>
+</resources>
