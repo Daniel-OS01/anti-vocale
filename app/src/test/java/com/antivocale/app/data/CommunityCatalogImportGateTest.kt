@@ -144,7 +144,11 @@ class CommunityCatalogImportGateTest {
 
     private fun publishedEntryFiles(): List<File> =
         RepoFiles.resolve("src/main/assets/external-catalog")
-            .listFiles { f: File -> f.isFile && f.name.endsWith(".json") && !f.name.startsWith("index") }
+            .listFiles { f: File ->
+                // The fork's second index links to the Hebrew entry tested here.
+                f.isFile && f.name.endsWith(".json") &&
+                    !f.name.startsWith("index") && f.name != "fork-extras.json"
+            }
             ?.sortedBy { it.name }
             ?: emptyList()
 

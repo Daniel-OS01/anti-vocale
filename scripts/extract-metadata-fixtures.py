@@ -144,7 +144,8 @@ def community_main(args) -> int:
     entries_dir = args.catalog_dir
     out_dir = args.out
     entry_files = sorted(
-        p for p in entries_dir.glob("*.json") if not p.name.startswith("index")
+        p for p in entries_dir.glob("*.json")
+        if not p.name.startswith("index") and p.name != "fork-extras.json"
     )
     out_dir.mkdir(parents=True, exist_ok=True)
     written, missing = [], []
