@@ -389,6 +389,44 @@ class SpeakerResplitTest {
     }
 
     @Test
+    fun `a split half that is mostly an unlabeled voice carries no speaker`() {
+        // TASK-1060.9: A 0-0.5 s, unknown 0.5-3.5 s, B 3.5-4 s. The labeler
+        // gives the cue no speaker; the straddle still splits at the B turn,
+        // and the first half (0.5 s of A, 2.5 s unknown) must not become A.
+        val segments = listOf(
+            DiarizedSegment(0f, 0.5f, 0, null),
+            DiarizedSegment(3.5f, 4.0f, 1, null),
+        )
+        val unknown = listOf(TimeSpan(0.5, 3.5))
+        val plain = TimedSegment(startMs = 0, endMs = 4000, text = "alpha beta gamma delta")
+        val outcome = SpeakerResplit.resplit(plain, emptyList(), segments, null, unknown)
+
+        assertEquals(SpeakerResplit.Tier.SILENCE_GAP, outcome.tier)
+        assertEquals(listOf("alpha beta gamma", "delta"), outcome.cues.map { it.text })
+        assertNull(outcome.cues[0].speaker)
+        assertEquals(1, outcome.cues[1].speaker)
+    }
+
+    @Test
+    fun `speakerless halves refuse the split and ship the honest mix`() {
+        // Review (TASK-1117): each half is mostly unlabeled voice, so both
+        // halves re-vote null; two speakerless fragments separate nothing,
+        // the same bail the same-voice case takes, and the cue stays whole
+        // under the mixed flag.
+        val segments = listOf(
+            DiarizedSegment(0f, 0.4f, 0, 0.9f),
+            DiarizedSegment(3.6f, 4.0f, 1, 0.9f),
+        )
+        val unknown = listOf(TimeSpan(0.4, 3.6))
+        val outcome = SpeakerResplit.resplit(cue, fourWordTokens(), segments, null, unknown)
+        assertEquals(SpeakerResplit.Tier.MIXED_LABEL, outcome.tier)
+        val whole = outcome.cues.single()
+        assertEquals("alpha beta gamma delta", whole.text)
+        assertTrue(whole.mixedSpeakers)
+        assertNull(whole.speaker)
+    }
+
+    @Test
     fun `touching second-voice pieces across a window seam pass the straddle gate`() {
         // Review (TASK-1117): one 400ms interjection can arrive as two
         // touching 200ms pieces when a diarizer window boundary cuts it.

@@ -287,8 +287,8 @@
     <string name="error_native">An internal error occurred during transcription. If this persists, try a different model.</string>
     <string name="error_not_initialized">No model is loaded. Open the Model tab to download or select one.</string>
     <string name="error_model_unavailable">The selected model is no longer available. Open the Model tab and select another one.</string>
-    <string name="error_audio_too_long_streaming">Audio longer than 4 hours is not supported.</string>
-    <string name="error_audio_too_long_whole_file">This audio is longer than the %1$d minute limit this device can process in a single pass (the limit depends on available memory). For long recordings use a model the app splits automatically, with VAD off.</string>
+    <string name="error_audio_too_long_streaming">Audio longer than 4 hours is not supported: 4 hours is the hard session limit of the streaming path.</string>
+    <string name="error_audio_too_long_whole_file">This audio is longer than the %1$d minute limit this device can process in a single pass (the limit depends on available memory). For long recordings use a model the app splits automatically, with VAD off: that path handles recordings up to 4 hours.</string>
     <string name="error_file_too_large">Audio files larger than 2GB are not supported.</string>
     <string name="error_file_not_found">Audio file not found</string>
     <string name="error_invalid_format">Unable to determine audio format</string>
@@ -412,7 +412,8 @@
     <string name="download_models">Gemma Models</string>
     <string name="gemma_advanced_features_description">Full multimodal LLMs with advanced features: transcription, text transformation, and enrichment.</string>
     <!-- GH #49: audio-length capability, shown in the model list BEFORE download -->
-    <string name="model_limit_chunked">Long audio is split automatically; up to %1$d hours per run</string>
+    <string name="model_limit_chunked">Long audio is split automatically; up to %1$d hours per run, device memory otherwise</string>
+    <string name="model_limit_chunked_memory_capped">Long audio is split automatically; length is limited by device memory</string>
     <string name="requires_huggingface_token">Requires HuggingFace token.</string>
     <string name="add_in_settings">Add in Settings</string>
     <string name="recommended">Recommended</string>
@@ -635,6 +636,8 @@
     <string name="share_format_no_cues">This entry has no timestamps stored; the timed options will share plain text.</string>
     <string name="share_format_txt_file_audio_name">Text file named after the audio (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Text file named after the audio, with date (%1$s)</string>
+    <string name="share_format_original_audio">Original audio</string>
+    <string name="share_audio">Share audio</string>
     <string name="saved_to_folder_nameless">Saved to %1$s</string>
 
     <!-- Settings Tab - Default Prompt -->
@@ -1236,6 +1239,12 @@
     <string name="language_chip_pinned_body">Pinned: %1$s. To change it, open the transcription language setting.</string>
     <string name="language_chip_open_setting">Open language setting</string>
     <string name="language_chip_re_run">Re-run with a language</string>
+    <!-- TASK-1084: the History voices chip + its re-run dialog. Exactly-k
+         semantics: the re-run keeps exactly the declared number of
+         speakers (the dendrogram cut). -->
+    <string name="voices_chip_label">Voices</string>
+    <string name="voices_dialog_title">Re-run with a speaker count</string>
+    <string name="voices_dialog_body">The audio is transcribed again, keeping at most this many speakers. Useful when the count came out wrong.</string>
     <!-- Curated Model-tab profiles (GH #70): per-language recommendation copy -->
     <string name="curated_section_title">For your language</string>
     <string name="curated_browse_all">Browse all languages</string>
@@ -1302,6 +1311,12 @@
   </plurals>
     <string name="speaker_settings_title">Diarization</string>
     <string name="speaker_settings_summary">Speaker labels and named identities</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">Speaker sensitivity</string>
+    <string name="speaker_sensitivity_group_description">How strictly similar voices are kept apart when a long recording is processed in windows: conservative merges more, aggressive keeps more voices separate. Short recordings are not affected.</string>
+    <string name="speaker_sensitivity_conservative">Conservative</string>
+    <string name="speaker_sensitivity_balanced">Balanced</string>
+    <string name="speaker_sensitivity_aggressive">Aggressive</string>
     <string name="performance_settings_title">Performance and memory</string>
     <string name="performance_settings_summary">Threads, provider, memory protection and diagnostics</string>
     <string name="automation_settings_title">Automation and offload</string>

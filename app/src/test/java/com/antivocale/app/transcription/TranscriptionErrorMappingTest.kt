@@ -135,7 +135,7 @@ class TranscriptionErrorMappingTest {
     @Test
     fun `blank decode with speech present maps to transcription_failed`() {
         val error = TranscriptionException.NoTranscriptionProduced(noSpeech = false)
-        assertEquals(R.string.transcription_failed, TranscriptionOrchestrator.blankDecodeErrorCopy(error).titleRes)
+        assertEquals(false, error.noSpeech)
         val msg = TranscriptionOrchestrator.userFacingErrorMessage(context, error)
         assertEquals(context.getString(R.string.transcription_failed), msg)
     }
@@ -143,7 +143,7 @@ class TranscriptionErrorMappingTest {
     @Test
     fun `blank decode without speech maps to no-speech title`() {
         val error = TranscriptionException.NoTranscriptionProduced(noSpeech = true)
-        assertEquals(R.string.no_speech_detected_title, TranscriptionOrchestrator.blankDecodeErrorCopy(error).titleRes)
+        assertEquals(R.string.no_speech_detected_message, TranscriptionOrchestrator.blankDecodeErrorMessageRes(error))
     }
 
     @Test

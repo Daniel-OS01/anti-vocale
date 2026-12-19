@@ -170,11 +170,11 @@ class TranscriptionNotificationListener(
         durationMs: Long,
         isMemoryFailure: Boolean,
         isDecodeError: Boolean,
-        titleRes: Int,
+        noSpeech: Boolean,
     ) {
         if (!isShareRequest) return
         if (isNoModelError) showNoModelNotification()
-        else showErrorNotification(errorMessage, isMemoryFailure, titleRes)
+        else showErrorNotification(errorMessage, isMemoryFailure, noSpeech)
     }
 
     // ---- Auto-Copy (ported from InferenceService to keep the service untouched) ----
@@ -244,10 +244,10 @@ class TranscriptionNotificationListener(
 
     // ---- Notifications (ported from InferenceService) ----
 
-    private fun showErrorNotification(errorMessage: String, isMemoryFailure: Boolean, titleRes: Int) {
+    private fun showErrorNotification(errorMessage: String, isMemoryFailure: Boolean, noSpeech: Boolean) {
         // TASK-625: composition lives in ResultNotificationFactory (both error
         // surfaces and the TEST_SPI simulate op share this one builder).
-        val notification = resultNotificationFactory.errorNotification(errorMessage, isMemoryFailure, titleRes)
+        val notification = resultNotificationFactory.errorNotification(errorMessage, isMemoryFailure, noSpeech)
         val id = ResultNotificationFactory.nextNotificationId()
         notificationManager.notify(id, notification)
         Log.i(TAG, "Worker showed error notification: $errorMessage (memoryAction=$isMemoryFailure, id=$id)")

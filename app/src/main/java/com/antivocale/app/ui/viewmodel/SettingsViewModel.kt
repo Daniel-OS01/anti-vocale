@@ -55,6 +55,7 @@ import com.antivocale.app.transcription.diarization.SpeakerEnrollError
 import com.antivocale.app.transcription.diarization.SpeakerEnroller
 import com.antivocale.app.transcription.diarization.SpeakerIdentity
 import com.antivocale.app.transcription.diarization.SpeakerIdentityStore
+import com.antivocale.app.transcription.diarization.SpeakerSensitivity
 import com.antivocale.app.ui.appearance.LauncherIconManager
 import com.antivocale.app.ui.appearance.LauncherIconVariant
 import com.antivocale.app.ui.theme.ThemeMode
@@ -608,6 +609,12 @@ class SettingsViewModel @Inject constructor(
     private val _speakerLabelsEnabled = MutableStateFlow(false)
     val speakerLabelsEnabled: StateFlow<Boolean> = _speakerLabelsEnabled.asStateFlow()
 
+    // TASK-1095: the diarization sensitivity step (BALANCED = the shipped
+    // params; an unknown stored value resolves to it).
+    private val _speakerSensitivity =
+        MutableStateFlow(SpeakerSensitivity.fromName(PreferencesManager.DEFAULT_SPEAKER_SENSITIVITY))
+    val speakerSensitivity: StateFlow<SpeakerSensitivity> = _speakerSensitivity.asStateFlow()
+
     // TASK-670 (GH #83): named speaker identities. The whole feature is
     // behind the default-off speakerIdEnabled privacy gate; while it is off
     // the card and this state have no surface.
@@ -1113,6 +1120,12 @@ class SettingsViewModel @Inject constructor(
         // GH #83: speaker labeling toggle
         viewModelScope.launch {
             preferencesManager.speakerLabelsEnabled.collect { _speakerLabelsEnabled.value = it }
+        }
+        // TASK-1095: the diarization sensitivity step.
+        viewModelScope.launch {
+            preferencesManager.speakerSensitivity.collect {
+                _speakerSensitivity.value = SpeakerSensitivity.fromName(it)
+            }
         }
         // TASK-670: the named-labels privacy gate + the enrolled list.
         // Review R5: the store is read ONLY when the gate turns true (the
@@ -1739,6 +1752,18 @@ class SettingsViewModel @Inject constructor(
                 _speakerLabelsEnabled.value = enabled
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to save speaker-labels toggle", e)
+            }
+        }
+    }
+
+    /** TASK-1095: persists the diarization sensitivity step. */
+    fun saveSpeakerSensitivity(sensitivity: SpeakerSensitivity) {
+        viewModelScope.launch {
+            try {
+                preferencesManager.saveSpeakerSensitivity(sensitivity.name)
+                _speakerSensitivity.value = sensitivity
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to save speaker sensitivity", e)
             }
         }
     }

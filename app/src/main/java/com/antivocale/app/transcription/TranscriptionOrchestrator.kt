@@ -19,9 +19,16 @@ import com.antivocale.app.transcription.diarization.DiarizationModels
 import com.antivocale.app.transcription.diarization.SpeakerDiarizer
 import com.antivocale.app.transcription.diarization.SpeakerEmbeddings
 import com.antivocale.app.transcription.diarization.SpeakerResplit
-import com.antivocale.app.transcription.diarization.VadSpeakerTimeline
 import com.antivocale.app.transcription.diarization.SpeakerIdentityStore
-import com.antivocale.app.transcription.diarization.SpeakerLabeler
+import com.antivocale.app.transcription.diarization.SpeakerLabelTail
+import com.antivocale.app.transcription.diarization.SpeakerTimeline
+import com.antivocale.app.transcription.diarization.TimeSpan
+import com.antivocale.app.transcription.diarization.DiarizedSegment
+import com.antivocale.app.transcription.diarization.SpeakerIdentity
+import com.antivocale.app.transcription.diarization.WindowedDiarization
+import com.antivocale.app.transcription.diarization.WindowedDiarizer
+import com.antivocale.app.transcription.diarization.SpeakerSensitivity
+import com.antivocale.app.transcription.diarization.WindowedDiarizationParams
 import com.antivocale.app.transcription.diarization.SpeakerNamer
 import com.antivocale.app.audio.MemoryReadings
 import com.antivocale.app.audio.PreprocessingErrorMessages
@@ -54,7 +61,9 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.filterIsInstance
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -108,6 +117,11 @@ class TranscriptionOrchestrator @Inject constructor(
 
     companion object {
         private const val TAG = "TranscriptionOrchestrator"
+
+        /** Row states a user cancel may give the chunks' text: in flight, or
+         *  already closed by the service's own "Cancelled" write. Never a
+         *  PAUSED or SUCCESS row. */
+        private val CANCEL_TEXT_STATUSES = setOf("QUEUED", "PROCESSING", "PENDING", "ERROR")
         /**
          * TASK-631 part 2: fixed id (reserved-range table, below the result
          * allocator's 3000 base) for the default path's dismissable
@@ -135,6 +149,7 @@ class TranscriptionOrchestrator @Inject constructor(
          * included).
          */
         internal const val SESSION_SAMPLE_RATE = 16000
+
         /** TASK-520: map -> reduce recursion budget; partials shrink hard per level. */
         private const val MAX_SUMMARY_LEVELS = 3
 
@@ -154,14 +169,8 @@ class TranscriptionOrchestrator @Inject constructor(
                 error is TranscriptionException.ExternalModelUnavailable
         }
 
-        internal data class BlankDecodeErrorCopy(val titleRes: Int, val messageRes: Int)
-
-        internal fun blankDecodeErrorCopy(error: TranscriptionException.NoTranscriptionProduced): BlankDecodeErrorCopy =
-            if (error.noSpeech) {
-                BlankDecodeErrorCopy(R.string.no_speech_detected_title, R.string.no_speech_detected_message)
-            } else {
-                BlankDecodeErrorCopy(R.string.transcription_failed, R.string.transcription_failed)
-            }
+        internal fun blankDecodeErrorMessageRes(error: TranscriptionException.NoTranscriptionProduced): Int =
+            if (error.noSpeech) R.string.no_speech_detected_message else R.string.transcription_failed
 
         /**
          * Maps a [TranscriptionException] to a user-facing localized message via the given [context].
@@ -213,7 +222,7 @@ class TranscriptionOrchestrator @Inject constructor(
                     // message; the user just needs to pick another model (TASK-342).
                     context.getString(R.string.error_model_unavailable)
                 is TranscriptionException.NoTranscriptionProduced ->
-                    context.getString(blankDecodeErrorCopy(error).messageRes)
+                    context.getString(blankDecodeErrorMessageRes(error))
                 // TASK-681: the LAN-offload failure classes; each carries its
                 // own advice (budget tripped, box unreachable, server said no)
                 // instead of the generic failure string.
@@ -319,6 +328,17 @@ class TranscriptionOrchestrator @Inject constructor(
      */
     @Volatile
     private var runIsSessionRun: Boolean = false
+
+    /**
+     * TASK-1084: the retranscribe flow's speaker-count hint (0 = auto),
+     * assigned from the request inside [runMutex] and restored from the
+     * session row for a resumed stint (TASK-1088; the resume intent carries
+     * no hint). It reaches BOTH arms (the whole-file arm rides sherpa's
+     * num_clusters, the windowed arm's Kotlin cut takes it in its params)
+     * and is frozen into the session row at the engage.
+     */
+    @Volatile
+    private var runSpeakerCountHint: Int = 0
 
     /**
      * TASK-1037 phase 4 review: THIS run was a session CANDIDATE at
@@ -459,25 +479,10 @@ class TranscriptionOrchestrator @Inject constructor(
     suspend fun processRequest(
         taskId: String,
         requestType: String,
-        prompt: String = "",
         filePath: String?,
-        source: String?,
-        sourcePackage: String?,
-        backendOverride: String? = null,
-        /**
-         * TASK-546 AC3: request-scoped language override (the chip's re-run
-         * arm). Speaks the preference vocabulary ("auto" or a concrete code),
-         * replaces the persisted preference for THIS request only, and never
-         * writes it. Null (every other caller) keeps reading the preference.
-         */
-        languageOverride: String? = null,
-        trackIndex: Int = -1,
-        /**
-         * TASK-1037: the matched voice-note sender (share flow), part of a
-         * session's frozen identity; default null keeps every other caller
-         * unchanged.
-         */
-        senderName: String? = null,
+        /** The per-request overrides and frozen identity; see
+         *  [RequestOverrides] for the boundary and the resume precedence. */
+        overrides: RequestOverrides,
         queuePosition: Int,
         queueTotal: Int,
         context: Context,
@@ -491,28 +496,30 @@ class TranscriptionOrchestrator @Inject constructor(
          */
         keepBackendLoaded: Boolean = false,
     ): Result<String> {
-        runArmedSeed = false
-        // TASK-1037: the session-run disarm resets with the same lifetime as
-        // the seed arming (runs are serialized by runMutex below, so the flag
-        // is always THIS run's when read).
-        runIsSessionRun = false
-        runIsSessionCandidate = false
         // TASK-699 stage 2: ONE heartbeat span for the whole run, the only
         // one left (the ten former per-stretch spans are stripped; see the
-        // LadderRoutingContractTest count). runArmedSeed resets here so the
-        // tick judges THIS run's seeding, never a stale foreign seed. It
-        // covers the pre-decode
+        // LadderRoutingContractTest count). runArmedSeed resets inside the
+        // lock so the tick judges THIS run's seeding, never a stale foreign
+        // seed. It covers the pre-decode
         // stretches (accurate-model load, whole-file preprocessing) and
         // everything between, which the per-stretch chase kept missing. The
         // subtitle arms never seed (verified: no savePartial in their
         // scopes) so their stay inside the span is a no-op.
         return runMutex.withLock {
+            // Run-scoped resets INSIDE the lock (Fable advisor review
+            // 2026-12-01): a concurrent direct processRequest (Open
+            // Transcribe, subtitle timeout) must not zero a running pass's
+            // fields. Serialized here, each field is always THIS run's when
+            // read. The hint coerces at the boundary: the extra is
+            // externally suppliable and the whole-file arm already coerces.
+            runArmedSeed = false
+            runIsSessionRun = false
+            runIsSessionCandidate = false
+            runSpeakerCountHint = overrides.speakerCountHint.coerceAtLeast(0)
             withSeedHeartbeat {
                 processRequestInner(
-                    taskId, requestType, prompt, filePath, source, sourcePackage,
-                    backendOverride, languageOverride, trackIndex, senderName,
-                    queuePosition, queueTotal, context, cacheDir, listener, coroutineScope,
-                    keepBackendLoaded)
+                    taskId, requestType, filePath, overrides,
+                    queuePosition, queueTotal, context, cacheDir, listener, coroutineScope, keepBackendLoaded)
             }
         }
     }
@@ -520,14 +527,8 @@ class TranscriptionOrchestrator @Inject constructor(
     private suspend fun processRequestInner(
         taskId: String,
         requestType: String,
-        prompt: String,
         filePath: String?,
-        source: String?,
-        sourcePackage: String?,
-        backendOverride: String?,
-        languageOverride: String?,
-        trackIndex: Int,
-        senderName: String?,
+        overrides: RequestOverrides,
         queuePosition: Int,
         queueTotal: Int,
         context: Context,
@@ -536,6 +537,18 @@ class TranscriptionOrchestrator @Inject constructor(
         coroutineScope: CoroutineScope,
         keepBackendLoaded: Boolean,
     ): Result<String> {
+        // TASK-1089: the bundle's fields, unpacked once so the pipeline
+        // below reads them as the plain names it always had. All of them
+        // are consumed in this body (trackIndex by the subtitle arm,
+        // senderName by the row write); speakerCountHint is consumed at
+        // processRequest entry above.
+        val prompt = overrides.prompt
+        val source = overrides.source
+        val sourcePackage = overrides.sourcePackage
+        val backendOverride = overrides.backendOverride
+        val languageOverride = overrides.languageOverride
+        val trackIndex = overrides.trackIndex
+        val senderName = overrides.senderName
         val isShareRequest = source == InferenceService.SOURCE_SHARE
 
         // Log request start
@@ -641,10 +654,17 @@ class TranscriptionOrchestrator @Inject constructor(
                 closeSessionAsPartial(taskId, reason, context)
                 return Result.failure(IllegalStateException(reason))
             }
-            if (resumeSession != null) runIsSessionRun = true
-            // Phase 4 review: candidacy is dispatch knowledge (resume or a
-            // probe-eligible request), set before any pass can write.
-            if (resumeSession != null) runIsSessionCandidate = true
+            if (resumeSession != null) {
+                runIsSessionRun = true
+                // TASK-1088: the resume intent holds only the task id; the
+                // stint's hint is the row's frozen count (entity KDoc).
+                // Coerced like the entry path: a corrupt row must not feed
+                // a negative count into sherpa's num_clusters.
+                runSpeakerCountHint = resumeSession.speakerCountHint.coerceAtLeast(0)
+                // Phase 4 review: candidacy is dispatch knowledge (resume or a
+                // probe-eligible request), set before any pass can write.
+                runIsSessionCandidate = true
+            }
             // The probe's duration value rides down to the TASK-450 gate
             // (efficiency round): a session-candidate request with VAD on
             // would otherwise pay the same container-metadata open twice.
@@ -749,6 +769,13 @@ class TranscriptionOrchestrator @Inject constructor(
             }.onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
             }
+            // TASK-1108 review: snapshot the resolved backend id at LOAD time
+            // for the mid-stint NotInitialized self-heal's closure (the same
+            // load-time-snapshot discipline as the language pin below): a
+            // heal must reload THIS run's backend, never re-read a preference
+            // that a mid-run Settings flip may have moved (the TASK-545
+            // misattribution class).
+            val runBackendId = backendManager.getActiveBackend()?.id ?: backendOverride
 
             // TASK-546 AC3 review F2: snapshot the pin at LOAD time, when the
             // engine's language is decided. Reading the preference at success
@@ -792,13 +819,12 @@ class TranscriptionOrchestrator @Inject constructor(
             // GH #45/TASK-734: the credit is written pre-decode above (the
             // success-site rewrite was a duplicate of the same derivation).
 
-            // GH #83: collect the preprocessed chunks once for the optional
-            // speaker-labeling pass (references only; the concatenated copy
-            // is built lazily inside the pass, after ASR releases its own
-            // working set). The fast first pass passes no collector.
-            var diarizationChunks: List<FloatArray>? = null
-            var diarizationSampleRate = 16000
-            var vadTimeline: VadSpeakerTimeline? = null
+            // GH #83: the decode's speaker timeline for the optional
+            // speaker-labeling pass (retained chunks are references only;
+            // the concatenated copy is built lazily inside the pass, after
+            // ASR releases its own working set). The fast first pass passes
+            // no collector.
+            var speakerTimeline: SpeakerTimeline? = null
             val collectSpeakers = runCatching {
                 preferencesManager.speakerLabelsEnabled.first()
             }.getOrDefault(false)
@@ -812,20 +838,37 @@ class TranscriptionOrchestrator @Inject constructor(
                 runCatching { sessionDao.contiguousPrefixRows(taskId) }.getOrDefault(emptyList())
             else emptyList()
 
+            // TASK-1037: a resumed session whose chunk store already covers
+            // the whole file is a stint that died during the post-passes
+            // (the COMPLETING state). Completeness is derived from the DATA
+            // (prefix end vs the actual total recorded at the COMPLETING
+            // transition), never from the state string the cold-start
+            // recovery already rewrote to PAUSED_SYSTEM.
+            val completingResume = resumeSession != null && resumeSession.totalOutputSamples
+                ?.let { total -> (resumePrefixRows.lastOrNull()?.endSample ?: 0L) >= total } == true
+            // The last checkpoint zeroes crashAtOffsetCount, so a count on a
+            // completing resume means a native crash or low-memory kill AFTER
+            // the decode finished, inside the post-passes: rerunning the
+            // speaker pass (the heaviest of them) would die the same way on
+            // every Resume, so that resume delivers unlabeled.
+            val postPassCrashed = completingResume && (resumeSession?.crashAtOffsetCount ?: 0) > 0
+
             val result = when {
-                // TASK-1037: a resumed session whose chunk store already
-                // covers the whole file is a stint that died during the
-                // post-passes (the COMPLETING state): skip the decode
-                // entirely, rebuild the result from the chunk rows and let
-                // the post-pass chain below rerun exactly once at this true
-                // end (the plan's "resume skips decode and reruns
-                // post-passes" state row). Completeness is derived from the
-                // DATA (prefix end vs the actual total recorded at the
-                // COMPLETING transition), never from the state string the
-                // cold-start recovery already rewrote to PAUSED_SYSTEM.
-                resumeSession != null && resumeSession.totalOutputSamples
-                    ?.let { total -> (resumePrefixRows.lastOrNull()?.endSample ?: 0L) >= total } == true ->
-                    completedSessionFromStore(taskId, resumeSession, resumePrefixRows, context)
+                // A completing resume skips the decode entirely, rebuilds
+                // the result from the chunk rows and lets the post-pass
+                // chain below rerun exactly once at this true end (the
+                // plan's "resume skips decode and reruns post-passes" state
+                // row).
+                completingResume && resumeSession != null ->
+                    completedSessionFromStore(taskId, resumeSession, resumePrefixRows, context).also {
+                        // TASK-1060.4: no decode runs here, so the pass re-decodes the file.
+                        // The session row is the resume's source of truth for the path
+                        // (non-null by schema), so a delivery hydrated without one
+                        // cannot fail an already-complete transcript.
+                        if (collectSpeakers && !postPassCrashed) speakerTimeline = SpeakerTimeline.Windowed(
+                            SpeakerTimeline.Reason.RESUMED_SESSION,
+                            resumeSession.totalOutputSamples, resumeSession.filePath)
+                    }
                 requestType == "audio" -> if (f4LoadFailure != null) {
                     recoverFirstPass(fastFirstPass!!, f4LoadFailure,
                         DualRefinementPolicy.SKIP_REFINE_LOAD_FAILED)
@@ -846,33 +889,29 @@ class TranscriptionOrchestrator @Inject constructor(
                         // TASK-681: the override must reach the LAN-offload
                         // arm too (its language is a request field).
                         languageOverride = languageOverride,
+                        // TASK-1108 review: pin the heal to the backend the
+                        // entry load actually resolved (captured after it, not
+                        // re-read from the preference at heal time: a mid-run
+                        // Settings flip must not silently switch models
+                        // mid-transcript, the TASK-545 misattribution class
+                        // completedSessionFromStore freezes against).
+                        reEnsureBackend = {
+                            ensureBackendLoaded(context, runBackendId, languageOverride,
+                                onSiblingSwitch = { runCatching { logDao.setSwitchedToSibling(taskId) } })
+                        },
                         // TASK-1037: the session identity (fresh or resumed)
                         // rides to the pipeline with the dispatch-time prefix
-                        // rows (the one chunk-store read; a session run also
-                        // never collects a speaker timeline: a resumed stint
-                        // holds only the tail, so labels could never survive
-                        // a pause; labels are skipped for sessions outright,
-                        // the reason logged at the collector site).
+                        // rows (the one chunk-store read).
                         resumeSession = resumeSession,
                         resumePrefixRows = resumePrefixRows,
                         sessionRun = sessionRun,
                         probedDurationSeconds = probedDurationSeconds,
-                        // Simplify review F1: speaker labels skip applies ONLY
-                        // to resumed stints. A fresh-engage run keeps the
-                        // collector (the whole timeline IS in RAM on the
-                        // first stint); only a resumed stint cannot hold it.
-                        collectSamples = if (collectSpeakers && resumeSession == null) {
-                            { chunks, rate, timeline ->
-                                vadTimeline = timeline
-                                diarizationChunks = chunks
-                                diarizationSampleRate = rate
-                            }
-                        } else {
-                            if (collectSpeakers && resumeSession != null) {
-                                Log.i(TAG, "Speaker labels skipped: resumed stint (TASK-1037); a partial timeline cannot diarize")
-                            }
-                            null
-                        },
+                        // TASK-1060.4: a resumed stint holds only its tail,
+                        // so the pipeline hands it the windowed arm, which
+                        // re-decodes the whole file.
+                        collectSamples = if (collectSpeakers) {
+                            { timeline -> speakerTimeline = timeline }
+                        } else null,
                     )
                     if (fastFirstPass == null) {
                         phase2
@@ -973,10 +1012,25 @@ class TranscriptionOrchestrator @Inject constructor(
             // something to skip; a failed run (memory refusal, decode error,
             // pipeline exception) never decoded, so nothing was skipped and
             // the old blanket line misattributed those failures to the path.
-            if (collectSpeakers && diarizationChunks == null && requestType == "audio" &&
+            // TASK-1060.4: over-budget streaming runs, TASK-728 abandonments
+            // and resumed sessions no longer land here; they hand the
+            // windowed arm. TASK-1091: VAD-segmented whole-file runs hand it
+            // too, which leaves the TASK-681 offload arm (nothing decodes on
+            // the phone) as the one local-success shape without a timeline.
+            val deliveredFromFirstPass =
+                result.getOrNull()?.firstPass?.skipOutcome != null
+            if (collectSpeakers && speakerTimeline == null && requestType == "audio" &&
                 delivered.isSuccess && delivered.getOrNull()?.text?.isNotBlank() == true
             ) {
-                Log.i(TAG, "Speaker labels skipped: no sample timeline reached this pass (streaming, VAD-segmented, TASK-681 remote-offloaded, or TASK-728 memory-budget abandonment; the W-line above names which)")
+                val cause = when {
+                    postPassCrashed ->
+                        "the previous stint died in the post-passes by native crash or low-memory kill " +
+                            "(${resumeSession?.crashAtOffsetCount} since the last checkpoint)"
+                    deliveredFromFirstPass ->
+                        "dual-refinement fallback to the first pass, whose decode collects none"
+                    else -> "TASK-681 remote-offloaded"
+                }
+                Log.i(TAG, "Speaker labels skipped: no sample timeline reached this pass ($cause)")
             }
             // TASK-872 gate round: a backend whose output carries its own
             // speaker attribution (VibeVoice's literal "Speaker N:" lines)
@@ -993,28 +1047,29 @@ class TranscriptionOrchestrator @Inject constructor(
             // phase-2 one; keying on the active backend would skip the pass
             // on text with NO native labels of its own. The fast producer
             // never emits native labels, so first-pass delivery never skips.
-            val deliveredFromFirstPass =
-                result.getOrNull()?.firstPass?.skipOutcome != null
             val producerEmitsNativeLabels = !deliveredFromFirstPass &&
                 backendManager.getActiveBackend()?.emitsNativeSpeakerLabels == true
             // delivered.isSuccess: a failed run never decoded, so nothing
             // was skipped (the TASK-600 F13 rule).
-            if (producerEmitsNativeLabels && diarizationChunks != null && delivered.isSuccess) {
+            if (producerEmitsNativeLabels && speakerTimeline != null && delivered.isSuccess) {
                 Log.i(TAG, "Speaker labels skipped: the delivered text carries native speaker labels (TASK-872)")
-                diarizationChunks = null
+                speakerTimeline = null
             }
+            // TASK-698: diarization (plus the first-use model download) is a
+            // silent stretch. TASK-699 stage 2: the run-level span covers it.
             val speakerLabeled: Result<TranscriptionResult> =
-                if (delivered.isSuccess && diarizationChunks != null) {
-                    // TASK-698: whole-clip diarization (plus the first-use
-                    // model download) is a silent stretch. TASK-699 stage 2:
-                    // the run-level span covers it.
-                    applySpeakerLabels(
-                        context, delivered, diarizationChunks!!, diarizationSampleRate, listener, vadTimeline)
-                        // The concatenated copy must not outlive the pass.
-                        .also { diarizationChunks = null }
-                } else {
-                    delivered
+                if (!delivered.isSuccess) delivered
+                else when (val timeline = speakerTimeline) {
+                    is SpeakerTimeline.Retained ->
+                        applySpeakerLabels(context, delivered, timeline, listener)
+                    is SpeakerTimeline.Windowed ->
+                        // A timeline exists only for a file decode; the
+                        // source path rides on the timeline itself.
+                        applyWindowedSpeakerLabels(context, delivered, timeline, listener)
+                    null -> delivered
                 }
+            // The retained chunks must not outlive the pass.
+            speakerTimeline = null
 
             speakerLabeled.fold(
                 onSuccess = { transcriptionResult ->
@@ -1125,15 +1180,13 @@ class TranscriptionOrchestrator @Inject constructor(
                     listener.onError(taskId, "INFERENCE_ERROR", userMsg, isShareRequest, isNoModel, duration,
                         isMemoryFailure = isMemoryClassFailure(error),
                         isDecodeError = isDecodeFamilyError(error),
-                        titleRes = blankError?.let { blankDecodeErrorCopy(it).titleRes }
-                            ?: R.string.transcription_failed)
+                        noSpeech = blankError?.noSpeech == true)
                 }
             )
 
             return delivered.map { it.text }
 
         } catch (e: CancellationException) {
-            val duration = System.currentTimeMillis() - startTime
             cancelIfPending(taskId, "Transcription cancelled", durationMs = 0, context = context)
             throw e
         } catch (e: OutOfMemoryError) {
@@ -2475,6 +2528,13 @@ class TranscriptionOrchestrator @Inject constructor(
             queuePosition = queuePosition, queueTotal = queueTotal,
             context = context, cacheDir = cacheDir,
             listener = listener, coroutineScope = coroutineScope,
+            // TASK-1108: the fast pass's own identity (the id this pass
+            // loaded; a mid-stint NotInitialized reloads it, not the
+            // accurate backend).
+            reEnsureBackend = {
+                ensureBackendLoaded(context, fastId, languageOverride,
+                    onSiblingSwitch = { runCatching { logDao.setSwitchedToSibling(taskId) } })
+            },
         )
         val outcome = result.getOrNull()?.takeIf { it.text.isNotBlank() }
         if (outcome == null) {
@@ -2531,20 +2591,188 @@ class TranscriptionOrchestrator @Inject constructor(
     }
 
     /**
-     * GH #83: the optional speaker-labeling pass over a completed audio
-     * result. Downloads the two models on first use, runs the diarization
-     * engine on the concatenated preprocessed chunks (the cues' own
-     * timeline), and labels each cue by speech-time voting with the
-     * 2-speaker "phone call" preset. Additive only: any failure logs and
-     * returns the input unchanged.
+     * GH #83: the whole-file arm of the speaker-labeling pass. Runs the
+     * diarization engine on the concatenated preprocessed chunks (the cues'
+     * own timeline) and names the clusters from the same samples.
      */
     private suspend fun applySpeakerLabels(
         context: Context,
         result: Result<TranscriptionResult>,
-        chunks: List<FloatArray>,
-        sampleRate: Int,
+        timeline: SpeakerTimeline.Retained,
         listener: TranscriptionListener,
-        vadTimeline: VadSpeakerTimeline?,
+    ): Result<TranscriptionResult> = speakerPass(context, result, listener) { threads ->
+        // The preprocessor's own merge keeps this copy's memory-peak
+        // contract pinned with its tests (code review F8); the list is
+        // dead after the merge, so its destructive clear is fine.
+        val samples = audioPreprocessor.mergeAndResample(
+            timeline.chunks.toMutableList(), timeline.sampleRate).first
+        // TASK-1084: the hint reaches BOTH arms (the whole-file arm rides
+        // sherpa's num_clusters; the windowed arm's Kotlin cut takes it in
+        // its params), so the chip's promise holds on every diarized row.
+        val segments = wholeFileDiarization(context, samples, timeline.sampleRate, threads, runSpeakerCountHint)
+        // TASK-1095: the SAME sensitivity preference reaches this arm, but
+        // only as far as the summary: sherpa's native clustering exposes no
+        // absorb or second-stage knob, and its threshold is the clustering
+        // gate the sensitivity design forbids touching, so no step can move
+        // a knob here (the windowed arm is where the steps act).
+        val sensitivity = SpeakerSensitivity.fromName(preferencesManager.speakerSensitivity.first())
+        val statsSummary = wholeFileStatsSummary(segments, runSpeakerCountHint, sensitivity)
+        Log.i(TAG, "Speaker labels: whole-file stats $statsSummary")
+        // TASK-670 (GH #83): the optional naming pass, AFTER the diarizer's
+        // release (review R2: the extractor loads its own titanet; running
+        // both native sessions at once doubled the ~40MB footprint at
+        // exactly the moment TASK-679's OOM class hits).
+        SpeakerPassLabels(
+            segments,
+            speakerClusterNames(context, segments, samples, timeline.sampleRate, threads),
+            statsSummary = statsSummary)
+    }
+
+    /**
+     * TASK-1060.4: the windowed arm of the speaker-labeling pass, for runs
+     * that could not hold their decode, or (TASK-1091) segmented it by VAD
+     * ([SpeakerTimeline.Windowed]). It re-decodes the original file once
+     * from the start on the pipeline's contiguous 16 kHz timeline (no VAD),
+     * so its segments share the cues' timeline, and names clusters by their
+     * piece-embedding centroids.
+     *
+     * Resumed sessions keep the measured re-split when their persisted cues
+     * carry measured words (TASK-1115): cues rebuilt from the session store
+     * (TimedSegmentsConverter.fromJson) carry no tokens, which are transient
+     * and never serialized, but the persisted words back the same
+     * [SpeakerResplit.Tier.WORD_BOUNDARY] split. Only cues whose words are
+     * estimated, count-mismatched against the text, or absent (rows before
+     * TASK-928, positional cues) fall to the proportional SILENCE_GAP tier
+     * or the honest mixed label.
+     */
+    private suspend fun applyWindowedSpeakerLabels(
+        context: Context,
+        result: Result<TranscriptionResult>,
+        timeline: SpeakerTimeline.Windowed,
+        listener: TranscriptionListener,
+    ): Result<TranscriptionResult> = speakerPass(context, result, listener) { threads ->
+        Log.i(TAG, "Speaker labels: windowed pass, ${timeline.reason.logText}")
+        val status = context.getString(R.string.speaker_labels_status)
+        val startMs = System.currentTimeMillis()
+        val durationSeconds = timeline.totalSamples?.let { (it / SESSION_SAMPLE_RATE).toInt() } ?: 0
+        var lastPercent = -1
+        val diarization = windowedDiarization(context, timeline.filePath, timeline.totalSamples, threads, runSpeakerCountHint) { fraction ->
+            // The native callback fires per embedded chunk: post only percent changes.
+            val percent = (fraction * 100).toInt().coerceIn(0, 99)
+            if (percent != lastPercent) {
+                lastPercent = percent
+                listener.onProgress(status, percent, "", durationSeconds, startMs, 0)
+            }
+        }
+        with(diarization.stats) {
+            Log.i(TAG, "Speaker labels: windowed stats pieces=$piecesIn coarsened=$piecesAfterCoarsen " +
+                "rawClusters=$rawClusters absorbed=$absorbedClusters/${absorbedSec.toInt()}s " +
+                "dropped=$droppedClusters/${droppedSec.toInt()}s unusableEmbeddings=$unusableEmbeddings " +
+                "unlabeledUnsampled=$unlabeledUnsampled/${unlabeledUnsampledSec.toInt()}s " +
+                "subsampleRefused=$subsampleRefused " +
+                "stage2Merges=$stage2Merges reassigned=$reassignedPieces/${reassignedSec.toInt()}s " +
+                "speakers=${diarization.centroids.size}")
+            // TASK-1060.8: per-merge detail so a device under-merge (a real
+            // voice absorbed into another) is diagnosable from the log alone.
+            // The ids are RAW cluster ids (pre-densification), not Speaker N.
+            // Capped: logcat truncates a line around 4 KB, so a fragment-heavy
+            // file would silently lose the tail merges this exists to show.
+            if (stage2Detail.isNotEmpty()) {
+                val shown = stage2Detail.take(20)
+                val more = stage2Detail.size - shown.size
+                Log.i(TAG, "Speaker labels: stage2 merges (raw cluster ids) " +
+                    shown.joinToString(", ") +
+                    (if (more > 0) " and $more more" else ""))
+            }
+            // TASK-1058 owns surfacing this skip to the user; until then the
+            // log is the only trace that every cue came back unlabeled.
+            if (subsampleRefused) {
+                Log.w(TAG, "Speaker labels: $piecesAfterCoarsen pieces exceed twice the " +
+                    "cap $maxPieces, so nothing was clustered and every cue stays unlabeled")
+            }
+        }
+        SpeakerPassLabels(
+            diarization.segments,
+            SpeakerNamer.nameCentroids(diarization.segments, diarization.centroids, namingIdentities()),
+            diarization.unlabeledSpans,
+            statsSummary = speakerPassStatsSummary(diarization),
+        )
+    }
+
+    /**
+     * TASK-1084: the speaker pass's params and stats as one compact string
+     * for the row's processing context - the rotation-proof replacement for
+     * chasing the logcat (three lost-stats incidents 2026-11-30/12-01; the
+     * buffer rotates mid-run on a phone in use). Numbers only, merge
+     * profile capped at 20 like the log line.
+     */
+    private fun speakerPassStatsSummary(diarization: WindowedDiarization): String =
+        with(diarization.stats) {
+            buildString {
+                append("${diarization.paramsSummary ?: "params=?"} | ")
+                append("raw=$rawClusters absorbed=$absorbedClusters/${absorbedSec.toInt()}s ")
+                append("dropped=$droppedClusters/${droppedSec.toInt()}s unusable=$unusableEmbeddings ")
+                append("nullDrops=$nullEmbeddingDrops unsampled=$unlabeledUnsampled | ")
+                append("stage2=$stage2Merges reassigned=$reassignedPieces/${reassignedSec.toInt()}s ")
+                append("speakers=${diarization.centroids.size}")
+            if (stage2Detail.isNotEmpty()) {
+                val shown = stage2Detail.take(20)
+                append(" merges[${shown.joinToString(",")}")
+                if (stage2Detail.size > shown.size) append(";+${stage2Detail.size - shown.size}")
+                append("]")
+            }
+        }
+    }
+
+    /**
+     * TASK-1091: the whole-file arm's own row summary, closing the gap where
+     * only the windowed arm persisted one. sherpa's engine clusters natively
+     * and reports no per-cluster accounting (no absorbed/dropped/stage2
+     * analogs exist to read), so this carries the params plus what the
+     * returned dense segments can say; the arms are told apart by
+     * arm=whole against the windowed raw=/stage2= markers (the other
+     * keys overlap: both carry hint=, thr= and speakers=).
+     */
+    private fun wholeFileStatsSummary(
+        segments: List<DiarizedSegment>,
+        speakerCountHint: Int,
+        sensitivity: SpeakerSensitivity,
+    ): String =
+        buildString {
+            append("arm=whole hint=$speakerCountHint thr=${SpeakerDiarizer.AUTO_THRESHOLD} ")
+            // TASK-1095 review: the whole-file arm applies no sensitivity
+            // knob (sherpa's clustering has no absorb/stage-2 analog), so
+            // the stamp marks the STORED preference, not an applied one.
+            append("sens=${sensitivity.name.lowercase()}/inert ")
+            append("segs=${segments.size} speakers=${segments.distinctBy { it.speaker }.size} ")
+            append("labeled=${segments.sumOf { (it.endSec - it.startSec).toDouble() }.toInt()}s")
+        }
+
+    /**
+     * What a speaker-pass arm hands the shared labeling: the dense segments,
+     * the cluster names, and (windowed arm only, TASK-1060.9) the speech the
+     * pass left without a speaker.
+     */
+    private class SpeakerPassLabels(
+        val segments: List<DiarizedSegment>,
+        val names: Map<Int, String>,
+        val unlabeledSpans: List<TimeSpan> = emptyList(),
+        /** TASK-1084: the pass's params+stats summary for the row's
+         * processing context (rotation-proof; the logcat loses them). */
+        val statsSummary: String? = null,
+    )
+
+    /**
+     * GH #83: what both speaker-pass arms share: the status, the model
+     * download, the cue labeling and the failure contract. [diarize]
+     * returns the arm's [SpeakerPassLabels]. Additive only: any
+     * failure logs and returns the input unchanged.
+     */
+    private suspend fun speakerPass(
+        context: Context,
+        result: Result<TranscriptionResult>,
+        listener: TranscriptionListener,
+        diarize: suspend (threads: Int) -> SpeakerPassLabels,
     ): Result<TranscriptionResult> {
         val transcription = result.getOrNull() ?: return result
         if (transcription.segments.isEmpty()) return result
@@ -2557,76 +2785,105 @@ class TranscriptionOrchestrator @Inject constructor(
         // behind ~47 MB.
         return runCatching {
             listener.onStatusUpdate(context.getString(R.string.speaker_labels_status))
-            DiarizationModels.ensureDownloaded(context).getOrThrow()
-            val threads = preferencesManager.threadCount.first()
-            // The preprocessor's own merge keeps this copy's memory-peak
-            // contract pinned with its tests (code review F8); the list is
-            // dead after the merge, so its destructive clear is fine.
-            val (samples, decodedRate) = audioPreprocessor.mergeAndResample(
-                chunks.toMutableList(), sampleRate)
-            val diarizer = SpeakerDiarizer.create(
-                segmentationModel = DiarizationModels.segmentationFile(context),
-                embeddingModel = DiarizationModels.embeddingFile(context),
-                numThreads = threads,
-            ).getOrThrow()
-            var segmentsOut: List<com.antivocale.app.transcription.diarization.DiarizedSegment>? = null
-            // TASK-678: the tier summary and the split cues, set inside the
-            // try (the naming pass below consumes them after the release).
-            var resplitSummaryOut: String? = null
-            var outcomes: List<SpeakerResplit.Outcome> = emptyList()
-            try {
-                // Only cue voting uses original-file time. Voice matching indexes
-                // the retained speech buffer and must keep its local offsets.
-                val speech = diarizer.diarize(samples, decodedRate)
-                val segments = vadTimeline?.restore(speech) ?: speech
-                val labels = SpeakerLabeler.label(transcription.segments, segments)
-                // TASK-678 (GH #83): a cue straddling two voices is re-split
-                // at the word nearest the speaker boundary (tier chain:
-                // tokens, proportional, honest mixed). Split halves carry
-                // their OWN re-voted speakers; unsplit cues take the
-                // labeler's label by ORIGINAL index (the split changes the
-                // cue count, so the two lists must never be re-zipped). The
-                // transient tokens are consumed here and dropped.
-                outcomes = transcription.segments.mapIndexed { index, cue ->
-                    SpeakerResplit.resplit(cue, cue.tokens, segments, labels[index])
-                }
-                val tierCounts = outcomes.mapNotNull { it.tier }.groupingBy { it }.eachCount()
-                resplitSummaryOut = if (tierCounts.isEmpty()) null else
-                    tierCounts.entries.joinToString(",") { (tier, count) ->
-                        "${tier.name.lowercase()}=$count"
-                    }
-                segmentsOut = speech
-                // Labels only here: naming waits until the diarizer session
-                // is RELEASED (review R2: the extractor loads its own titanet;
-                // running both native sessions at once doubled the ~40MB
-                // footprint at exactly the moment TASK-679's OOM class hits).
-            } finally {
-                diarizer.release()
-            }
-            // TASK-670 (GH #83): the optional naming pass above the labels,
-            // AFTER the diarizer's release; every failure inside degrades to
-            // the generic SPEAKER N labels, never a dropped or misnamed result.
-            val segments = segmentsOut ?: return@runCatching result
-            val names = speakerClusterNames(context, segments, samples, decodedRate, threads)
-            // TASK-678 review: map the RESPLIT segments (outcomes carry the
-            // labeled/re-split cues; mapping the original result discarded
-            // them and every label with them).
-            val outcomesSegments = outcomes.flatMap { it.cues }
-            result.map { unlabeled ->
-                unlabeled.copy(
-                    segments = outcomesSegments.map { cue ->
-                        cue.copy(speakerName = cue.speaker?.let(names::get))
-                    },
-                    processing = unlabeled.processing?.copy(speakerResplit = resplitSummaryOut),
-                )
-            }
+            ensureDiarizationModels(context).getOrThrow()
+            val labels = diarize(preferencesManager.threadCount.first())
+            SpeakerLabelTail.withSpeakerLabels(
+                transcription, labels.segments, labels.names, labels.unlabeledSpans,
+                statsSummary = labels.statsSummary)
         }.fold(
-            onSuccess = { it },
+            onSuccess = { Result.success(it) },
             onFailure = { failure ->
                 Result.success(degradeTo(transcription, "Speaker labels", failure))
             },
         )
     }
+
+    /**
+     * TASK-1060.4 seams: the model download and the native diarization
+     * behind each speaker-pass arm (sessions created and released inside).
+     * Tests swap in fakes to pin the routing and the shared labeling.
+     */
+    internal var ensureDiarizationModels: suspend (Context) -> Result<Unit> =
+        DiarizationModels::ensureDownloaded
+
+    internal var wholeFileDiarization:
+        suspend (Context, FloatArray, Int, Int, Int) -> List<DiarizedSegment> =
+        { context, samples, sampleRate, threads, speakerCountHint ->
+            val diarizer = SpeakerDiarizer.create(
+                segmentationModel = DiarizationModels.segmentationFile(context),
+                embeddingModel = DiarizationModels.embeddingFile(context),
+                numThreads = threads,
+                speakerCountHint = speakerCountHint,
+            ).getOrThrow()
+            try {
+                diarizer.diarize(samples, sampleRate)
+            } finally {
+                diarizer.release()
+            }
+        }
+
+    /** The last parameter receives the pass's overall progress, 0..1. */
+    internal var windowedDiarization:
+        suspend (Context, String, Long?, Int, Int, (Float) -> Unit) -> WindowedDiarization =
+        { context, filePath, totalSamples, threads, speakerCountHint, onProgress ->
+            var windowsDone = 0
+            var windows: Int? = null
+            fun report(inWindow: Float) {
+                windows?.let { onProgress((windowsDone + inWindow) / it) }
+            }
+            // The pipeline's memory readings, or the STREAMING ceiling logs a
+            // misleading fail-open warning on every pass.
+            val availableRamBytes = runCatching { MemoryReadings.availableRamBytes(context) }.getOrNull()
+            val maxHeapBytes = MemoryReadings.maxHeapBytes()
+            // TASK-1060.7: the window buffer and the clustering matrix scale
+            // with the same raw budget the retention guard reads.
+            // TASK-1095: the sensitivity step layers its knob variants ON
+            // TOP of the budget-derived params (BALANCED layers nothing).
+            val sensitivity = SpeakerSensitivity.fromName(preferencesManager.speakerSensitivity.first())
+            val params = sensitivity.applyTo(WindowedDiarizationParams.forRetentionBudget(
+                AudioDurationPolicy.retentionBudgetBytes(availableRamBytes, maxHeapBytes),
+                WindowedDiarizer.SAMPLE_RATE,
+            ).copy(speakerCountHint = speakerCountHint))
+            val paramsSummary = "hint=${params.speakerCountHint} thr=${params.threshold} " +
+                "gate=${params.absorbMaxDistance} s2=${params.stage2MaxDistance} " +
+                "anti=${params.antiCollapseMaxDistance} sens=${sensitivity.name.lowercase()} " +
+                "win=${params.windowSec.toInt()}s maxPieces=${params.maxPieces}"
+            Log.d(TAG, "Speaker labels: windowed params $paramsSummary")
+            val diarizer = WindowedDiarizer.native(
+                segmentationModel = DiarizationModels.segmentationFile(context),
+                embeddingModel = DiarizationModels.embeddingFile(context),
+                numThreads = threads,
+                params = params,
+                onSegmentProgress = { done, total -> if (total > 0) report(done.toFloat() / total) },
+            )
+            windows = totalSamples?.let(diarizer::windowCount)
+            val chunks = audioPreprocessor.prepareAudioStream(
+                inputPath = filePath,
+                enableVad = false,
+                availableRamBytes = availableRamBytes,
+                maxHeapBytes = maxHeapBytes)
+                .filterIsInstance<StreamEvent.Chunk>()
+                .map { event ->
+                    check(event.chunk.sampleRate == WindowedDiarizer.SAMPLE_RATE) {
+                        "windowed diarization needs ${WindowedDiarizer.SAMPLE_RATE} Hz, got ${event.chunk.sampleRate}"
+                    }
+                    event.chunk.samples
+                }
+            var windowStartMs = System.currentTimeMillis()
+            val pass = diarizer.diarize(chunks, totalSamples) { done, total ->
+                val nowMs = System.currentTimeMillis()
+                Log.d(TAG, "Speaker labels: window $done/${total ?: "?"} took ${nowMs - windowStartMs}ms")
+                windowStartMs = nowMs
+                windowsDone = done
+                windows = total
+                report(0f)
+            }
+            // TASK-1084: carry the params out of the seam for the row's
+            // speakerPassStats (the summary needs them; the stats alone
+            // lost the hint line once already).
+            WindowedDiarization(
+                pass.segments, pass.centroids, pass.stats, pass.unlabeledSpans, paramsSummary)
+        }
 
     /**
      * TASK-670 (GH #83): the cluster -> enrolled-name map, or empty. Runs
@@ -2639,16 +2896,15 @@ class TranscriptionOrchestrator @Inject constructor(
      */
     private suspend fun speakerClusterNames(
         context: Context,
-        segments: List<com.antivocale.app.transcription.diarization.DiarizedSegment>,
+        segments: List<DiarizedSegment>,
         samples: FloatArray,
         sampleRate: Int,
         numThreads: Int,
     ): Map<Int, String> {
-        if (!preferencesManager.speakerIdEnabled.first()) return emptyMap()
-        val identities = speakerIdentityStore.list()
+        val identities = namingIdentities()
         if (identities.isEmpty()) return emptyMap()
-        // The models are already on disk: applySpeakerLabels downloaded them
-        // (or the pass degraded before reaching here).
+        // The models are already on disk: the speaker pass downloaded them
+        // (or degraded before reaching here).
         if (!DiarizationModels.isDownloaded(context)) return emptyMap()
         return SpeakerEmbeddings.create(
             embeddingModel = DiarizationModels.embeddingFile(context),
@@ -2673,6 +2929,10 @@ class TranscriptionOrchestrator @Inject constructor(
             },
         )
     }
+
+    /** TASK-670: the enrolled identities, empty unless the speakerIdEnabled privacy gate is on. */
+    private suspend fun namingIdentities(): List<SpeakerIdentity> =
+        if (preferencesManager.speakerIdEnabled.first()) speakerIdentityStore.list() else emptyList()
 
     /**
      * TASK-579: the phase-2 success arm of the dual fold. A refinement
@@ -3107,6 +3367,32 @@ class TranscriptionOrchestrator @Inject constructor(
         }
     }
 
+    /**
+     * TASK-1111: the session-sticky chunk cap (the ratchet). A resumed
+     * stint serves min(frozen, freshlyDerived) and persists the min back,
+     * so the frozen value is always the smallest cap this session has ever
+     * served and a resume continues the baseline's chunk grid whenever
+     * memory allows; a fresh derivation SMALLER than frozen wins, because
+     * memory safety keeps authority over grid consistency (an OOM kills
+     * the stint and possibly the process, a cap divergence costs only the
+     * lab property). Never widened mid-session.
+     */
+    private suspend fun ratchetSessionChunkCap(
+        fresh: Int?,
+        session: TranscriptionSessionEntity?,
+    ): Int? {
+        var capped = fresh
+        session?.chunkCapSeconds?.let { frozen ->
+            if (capped != null && frozen < capped) {
+                Log.i(TAG, "Session chunk-cap ratchet: ${capped}s -> ${frozen}s (frozen)")
+                capped = frozen
+            }
+            runCatching { sessionDao.updateChunkCapSeconds(session.taskId, capped!!) }
+                .onFailure { Log.w(TAG, "Session chunk-cap ratchet persist failed", it) }
+        }
+        return capped
+    }
+
     private suspend fun processAudioRequest(
         taskId: String,
         filePath: String?,
@@ -3121,9 +3407,19 @@ class TranscriptionOrchestrator @Inject constructor(
          *  pass's growing partials never overwrite the complete first-pass
          *  text already on the row (design D6: the text never regresses). */
         emitInterim: Boolean = true,
-        /** GH #83: when non-null, invoked once with the preprocessed chunks
-         *  and their sample rate. VAD runs also carry the time mapping. */
-        collectSamples: ((List<FloatArray>, Int, VadSpeakerTimeline?) -> Unit)? = null,
+        /** TASK-1108: the mid-stint NotInitialized self-heal seam, handed
+         *  to the pipeline. Null in the legacy tests (the behavior then
+         *  matches the pre-fix failure accounting exactly). */
+        reEnsureBackend: (suspend () -> Result<Unit>)? = null,
+        /** GH #83: when non-null, invoked once with the speaker-labeling
+         *  pass's [SpeakerTimeline]. The streaming pipeline (fresh or
+         *  resumed) and both whole-file arms invoke it: retained chunks
+         *  within the memory budget, the TASK-1060.4 windowed arm beyond it,
+         *  on a resumed session, or (TASK-1091) when VAD segmented the
+         *  decode, whose gap-stripped cues rule the retained arm out. Only
+         *  the TASK-681 offload arm never invokes it (nothing decodes on the
+         *  phone) and the pass is skipped for it. */
+        collectSamples: ((SpeakerTimeline) -> Unit)? = null,
         /** TASK-681: request-scoped language override, forwarded to the
          *  LAN-offload arm (its language is a request field, not engine
          *  config; local backends keep resolving it at load time). */
@@ -3157,12 +3453,10 @@ class TranscriptionOrchestrator @Inject constructor(
         // sample timeline here; the collector fires exactly once, at this
         // function's tail, instead of being re-plumbed per arm (the fixed
         // wiring bug was the recurrence proof).
-        var sampleTimeline: List<FloatArray>? = null
-        var sampleTimelineRate = 16000
-        var vadMapping: VadSpeakerTimeline? = null
+        var sampleTimeline: SpeakerTimeline? = null
 
         fun fireCollector() {
-            sampleTimeline?.let { collectSamples?.invoke(it, sampleTimelineRate, vadMapping) }
+            sampleTimeline?.let { collectSamples?.invoke(it) }
         }
 
 
@@ -3222,7 +3516,7 @@ class TranscriptionOrchestrator @Inject constructor(
         // TASK-406: the catalog cap is tightened to what free RAM can hold (attention
         // peak grows with the square of chunk length; both chunk paths below resolve
         // their sizes from this value).
-        val maxChunkDuration = backend.maxChunkDurationSeconds?.let { cap ->
+        var maxChunkDuration = backend.maxChunkDurationSeconds?.let { cap ->
             // avail first: the model-size walk is skipped when memory is unreadable,
             // preserving the TASK-314 rule that the filesystem is not touched when
             // the measurement is unavailable.
@@ -3303,6 +3597,23 @@ class TranscriptionOrchestrator @Inject constructor(
             }
             effective
         }
+        // TASK-1111: the session-sticky chunk cap (the ratchet). A resumed
+        // stint serves min(frozen, fresh) and persists the min back, so the
+        // frozen value is always the smallest cap this session has ever
+        // served and a resume continues the baseline's chunk grid whenever
+        // memory allows; a fresh derivation SMALLER than frozen wins,
+        // because memory safety keeps authority over grid consistency (an
+        // OOM kills the stint, a cap divergence costs only the lab
+        // property). Never widened mid-session.
+        // TASK-1111: the ratchet's persist must survive the stint's
+        // checkpoint upserts: the session entity handed downstream carries
+        // the ratcheted cap, or every checkpoint would re-write the stale
+        // frozen value over the persisted min.
+        maxChunkDuration = ratchetSessionChunkCap(maxChunkDuration, resumeSession)
+        val ratchetedSession = resumeSession?.let { session ->
+            maxChunkDuration?.let { cap -> session.copy(chunkCapSeconds = cap) } ?: session
+        } ?: resumeSession
+
         // streamingChunkSeconds is the single source of the usePipeline rule:
         // the chunk cap when this request streams, null when it decodes whole-file.
         // TASK-450: when the VAD preference routes a file the whole-file path
@@ -3313,10 +3624,20 @@ class TranscriptionOrchestrator @Inject constructor(
         // guards sit BEFORE the duration probe so VAD-off and forced-VAD
         // requests (Gemma, Canary) never pay the metadata open.
         val canStreamWithoutVad = !backend.requiresVadAlignedChunking && maxChunkDuration != null
+        // TASK-1037/1091: the metadata duration, opened at most once per
+        // run. Laziness matters: the gate's && short-circuits, so VAD-off
+        // and forced-VAD requests never pay the open, and the VAD synthesis
+        // below reuses the SAME memo instead of a second one (one open per
+        // labeled VAD run, total).
+        var metadataDurationSeconds: Double? = null
+        fun resolvedDurationSeconds(): Double =
+            probedDurationSeconds ?: metadataDurationSeconds
+                ?: audioPreprocessor.getAudioDuration(filePath)
+                    .also { metadataDurationSeconds = it }
         val fellBackFromVad = vadEnabled && canStreamWithoutVad &&
             AudioDurationPolicy.shouldFallBackToStreaming(
                 // TASK-1037: reuse the session probe's open when it ran.
-                probedDurationSeconds ?: audioPreprocessor.getAudioDuration(filePath),
+                resolvedDurationSeconds(),
                 AudioDurationPolicy.ceilingSeconds(
                     AudioDurationPolicy.DecodePath.WHOLE_FILE_PCM,
                     MemoryReadings.availableRamBytes(context),
@@ -3347,6 +3668,7 @@ class TranscriptionOrchestrator @Inject constructor(
                 backend = backend,
                 maxChunkDurationSeconds = pipelineChunkSeconds,
                 streamedWithoutVad = streamedWithoutVadForRun,
+                reEnsureBackend = reEnsureBackend,
                 context = context,
                 coroutineScope = coroutineScope,
                 listener = listener,
@@ -3360,7 +3682,7 @@ class TranscriptionOrchestrator @Inject constructor(
                 // the would-be session for an eligible fresh run). Null on
                 // every non-session run: the sink no-ops and the engage
                 // never fires.
-                resumeSession = resumeSession,
+                resumeSession = ratchetedSession,
                 resumePrefixRows = resumePrefixRows,
                 sessionRun = sessionRun,
                 // GH #83: the pipeline is the DEFAULT contiguous path
@@ -3369,12 +3691,7 @@ class TranscriptionOrchestrator @Inject constructor(
                 // labels (caught on the first real device trial).
                 // TASK-600 F11: the arm only RECORDS the timeline; the
                 // collector fires once at this function's tail.
-                collectSamples = collectSamples?.let {
-                    { chunks, rate ->
-                        sampleTimeline = chunks
-                        sampleTimelineRate = rate
-                    }
-                }
+                collectSamples = collectSamples?.let { { timeline -> sampleTimeline = timeline } }
             )
             fireCollector()
             return applyFinalGenerativePass(backend, promptPlan.finalPass, pipelined)
@@ -3412,20 +3729,35 @@ class TranscriptionOrchestrator @Inject constructor(
             return Result.failure(IllegalStateException("Audio preprocessing failed: ${e.message}"))
         }
 
-        // The whole-file path already passed the PCM budget. Reuse its
-        // samples and VAD anchors, without decoding or buffering silence again.
+        // GH #83: hand the caller the preprocessed chunks while they are all
+        // in hand, only when NO VAD preprocessing ran: VAD-segmented runs
+        // carry gap-stripped cues on the original timeline, and even the
+        // single-speech-span arm offsets cues by originMs while the
+        // concatenation starts at the speech onset (code review F3).
+        // TASK-1091: rather than mapping those offsets, the VAD branch hands
+        // the pass the windowed arm, which re-decodes the ORIGINAL file with
+        // VAD off; its segments and the cues are then both in original-file
+        // coordinates, aligned by construction.
+        // Nobody collects, nothing builds: the sole consumer is the
+        // collector below, so a labels-off or fast-first-pass run pays none
+        // of this (the /simplify hoist, review 2026-12-02).
         if (collectSamples != null) {
-            if (effectiveVad) {
-                vadMapping = VadSpeakerTimeline.create(
-                    preprocessingResult.chunks, preprocessingResult.sampleRate,
-                    preprocessingResult.chunkRangesMs, preprocessingResult.chunkAnchorsMs,
-                )
-            }
-            if (!effectiveVad || vadMapping != null) {
-                sampleTimeline = preprocessingResult.chunks
-                sampleTimelineRate = preprocessingResult.sampleRate
+            if (!vadEnabled) {
+                sampleTimeline = SpeakerTimeline.Retained(preprocessingResult.chunks, preprocessingResult.sampleRate)
             } else {
-                Log.i(TAG, "Speaker labels skipped: missing or inconsistent VAD ranges")
+                // The 16 kHz length comes from the container metadata, not
+                // the preprocess result: under VAD its totalDuration is the
+                // SPEECH-stripped length, which would undercount the windows.
+                // resolvedDurationSeconds() reuses the TASK-450 gate's open
+                // when it read the metadata (every capped non-forced-VAD
+                // backend); a backend that cannot stream without VAD (an
+                // external Transducer) skipped the gate, so this IS its one
+                // fresh open. Zero (a tagless container) means unknown, not
+                // empty: the diarizer would never grow its window.
+                sampleTimeline = SpeakerTimeline.Windowed(
+                    SpeakerTimeline.Reason.VAD_SEGMENTED,
+                    resolvedDurationSeconds().takeIf { it > 0.0 }?.let { (it * SESSION_SAMPLE_RATE).toLong() },
+                    filePath)
             }
         }
 
@@ -3498,6 +3830,14 @@ class TranscriptionOrchestrator @Inject constructor(
             ladderResult?.exceptionOrNull()?.let {
                 return Result.failure(WedgeAbortException(it, ladderRetried))
             }
+            // TASK-1105: the whole-file arm's verdict, shared by its
+            // success-shaped and failure-shaped blank arms (same inputs,
+            // one copy). A call, not a val, so the probe only runs on the
+            // blank arms that reach it.
+            suspend fun wholeFileNoSpeech(): Boolean =
+                preprocessingResult.vadFoundNoSpeech ||
+                    (!effectiveVad && isSpeechlessAfterBlankDecode(
+                        context, preprocessingResult.chunks.first(), threadCount, resolvedProvider))
             return when {
                 result.isSuccess -> {
                     val tr = ladderResult?.getOrNull() ?: result.getOrThrow()
@@ -3554,9 +3894,7 @@ class TranscriptionOrchestrator @Inject constructor(
                             // TASK-664: the ladder count rides the failure
                             // context too (the run reached here after it).
                             retriedChunks = ladderRetried,
-                            noSpeech = preprocessingResult.vadFoundNoSpeech ||
-                                (!effectiveVad && isSpeechlessAfterBlankDecode(
-                                    context, preprocessingResult.chunks.first(), threadCount, resolvedProvider)))
+                            noSpeech = wholeFileNoSpeech())
                     }
                 }
                 else -> {
@@ -3569,9 +3907,7 @@ class TranscriptionOrchestrator @Inject constructor(
                         silentDecodeFailure<TranscriptionResult>(
                             backend, failure.blankChunks ?: 1,
                             vadEnabled && preprocessingResult.totalDurationSeconds > 0.0,
-                            noSpeech = preprocessingResult.vadFoundNoSpeech ||
-                                (!effectiveVad && isSpeechlessAfterBlankDecode(
-                                    context, preprocessingResult.chunks.first(), threadCount, resolvedProvider)))
+                            noSpeech = wholeFileNoSpeech())
                     } else {
                         Result.failure(failure)
                     }
@@ -3613,6 +3949,7 @@ class TranscriptionOrchestrator @Inject constructor(
             processParallelChunks(
                 taskId = taskId,
                 context = context,
+                reEnsureBackend = reEnsureBackend,
                 chunkCapSeconds = maxChunkDuration,
                 availableRamBytes = availableRamBytes,
                 vadRequested = vadRequested,
@@ -3779,7 +4116,6 @@ class TranscriptionOrchestrator @Inject constructor(
     ): Boolean {
         if (samples.isEmpty()) return false
         if (samples.isDigitalSilence()) return true
-        // A cancelled run must not pay for a VAD pass.
         currentCoroutineContext().ensureActive()
         return try {
             !blankDecodeSpeechProbe.detectsSpeech(context, samples, threadCount, onnxProvider)
@@ -3993,6 +4329,11 @@ class TranscriptionOrchestrator @Inject constructor(
     private suspend fun processParallelChunks(
         taskId: String,
         context: Context,
+        /** TASK-1108 review: the parallel arm's chunks sit behind the whole
+         *  file's bracket-free preprocessing, which can outlast the idle
+         *  window; without the heal every deferred decode burns on the
+         *  unloaded engine (the same class the sequential arm heals). */
+        reEnsureBackend: (suspend () -> Result<Unit>)? = null,
         chunkCapSeconds: Int?,
         availableRamBytes: Long?,
         vadRequested: Boolean,
@@ -4161,7 +4502,22 @@ class TranscriptionOrchestrator @Inject constructor(
                             return@fold
                         }
                         Log.w(TAG, "Parallel chunk ${index + 1} failed, retrying with memory cleanup", error)
-                        val retried = retryChunkWithGc(backend, chunks[index], sampleRate, prompt)
+                        // TASK-1108 review: the same NotInitialized self-heal
+                        // as the sequential pipeline (the whole file's
+                        // preprocessing is bracket-free, so an idle unload
+                        // during it would burn every deferred decode).
+                        var retryBackend = backend
+                        if (error is TranscriptionException.NotInitialized && reEnsureBackend != null) {
+                            reEnsureBackend().fold(
+                                onSuccess = {
+                                    retryBackend = backendManager.getActiveBackend() ?: backend
+                                    Log.i(TAG, "Parallel chunk ${index + 1}: backend reloaded after NotInitialized, retrying")
+                                },
+                                onFailure = { ensureError ->
+                                    Log.w(TAG, "Parallel chunk ${index + 1}: backend re-ensure failed", ensureError)
+                                })
+                        }
+                        val retried = retryChunkWithGc(retryBackend, chunks[index], sampleRate, prompt)
                         retried.fold(
                             onSuccess = { tr ->
                                 Log.i(TAG, "Parallel chunk ${index + 1} retry succeeded")
@@ -4309,17 +4665,27 @@ class TranscriptionOrchestrator @Inject constructor(
         threadCount: Int,
         resolvedProvider: String,
         prompt: String = "",
+        /** TASK-1108: invoked once per chunk that fails NotInitialized
+         *  mid-stint. The idle timer can unload the engine during the
+         *  bracket-free pre-transcript phase of a resumed run (the cold
+         *  2-minute window an idle unload re-arms), and nothing re-ensures
+         *  per chunk otherwise: the whole stint would burn as instant
+         *  failures. The closure re-ensures THIS run's backend; the retry
+         *  then rides the reloaded engine (the manager's per-id singleton,
+         *  so the captured backend reference stays valid after re-init). */
+        reEnsureBackend: (suspend () -> Result<Unit>)? = null,
         progressiveEnabled: Boolean = false,
         /** TASK-186: the conjoined preview gate (flag plus interim emission);
          *  the collector re-checks only the chunk-0 geometry. */
         earlyPreviewActive: Boolean = false,
         emitInterim: Boolean = true,
-        /** GH #83: when non-null, invoked after the stream completes with the
-         *  decoded chunk list. The pipeline's stream never strips silence
-         *  (enableVad is false by construction here) and cue times derive
-         *  from the same accumulated decoded seconds, so the timelines
-         *  match by construction. */
-        collectSamples: ((List<FloatArray>, Int) -> Unit)? = null,
+        /** GH #83: when non-null, invoked once after the stream completes
+         *  with the speaker pass's timeline: the decoded chunks when they fit
+         *  the memory budget (the stream never strips silence and cue times
+         *  derive from the same accumulated decoded seconds, so the
+         *  timelines match by construction), else the TASK-1060.4 windowed
+         *  arm with its reason. */
+        collectSamples: ((SpeakerTimeline) -> Unit)? = null,
         /** TASK-1037 (GH #190) phase 3: a resumed stint's frozen session row,
          *  or null on a fresh run. Non-null arms the checkpoint sink, seeds
          *  the accumulator from the chunk rows (the prefill), and starts the
@@ -4337,49 +4703,57 @@ class TranscriptionOrchestrator @Inject constructor(
     ): Result<TranscriptionResult> {
         val resolvedPrompt = resolvePrompt(prompt)
         // TASK-597: the streaming path's sample retention has no memory
-        // budget (the valve is a flat 14400s while the whole-file arm gates
-        // on min(ram/4, heap/2)); with speaker labels on, every decoded
-        // chunk is pinned for the whole run (64KiB/s: 115MB at 30min,
-        // ~920MB at 4h) and applySpeakerLabels' merge allocates a second
-        // copy. Apply the SAME budget: estimate the retention cost from
-        // the source duration, and if it exceeds the memory-derived
-        // ceiling, disable collection (labels skipped, the reason logged
-        // and reported like the whole-file arm's ceiling).
-        val effectiveCollectSamples = if (collectSamples != null) {
-            // Both budgets derive from the same reads; taken INSIDE the
-            // branch so labels-off runs (the default) pay nothing.
-            val speakerRamBytes = availableMemoryBytes(context).takeIf { it > 0 }
-            val speakerHeapBytes = MemoryReadings.maxHeapBytes().takeIf { it > 0 }
-            val speakerCeilingSec = AudioDurationPolicy.ceilingSeconds(
-                AudioDurationPolicy.DecodePath.WHOLE_FILE_PCM,
-                speakerRamBytes, speakerHeapBytes)
-            val sourceDurationSec = runCatching {
-                audioPreprocessor.getAudioDuration(filePath)
-            }.getOrNull()
-            if (sourceDurationSec != null && sourceDurationSec > speakerCeilingSec) {
-                Log.w(TAG, "Speaker labels skipped: audio ${sourceDurationSec.toInt()}s exceeds the " +
-                    "memory budget ${speakerCeilingSec}s (streaming retention " +
-                    "${sourceDurationSec.toLong() * AudioDurationPolicy.PCM_BYTES_PER_SECOND / MB}MB); " +
-                    "TASK-597 gate")
-                null
-            } else collectSamples
-        } else null
+        // budget of its own (the valve is a flat 4h while the whole-file arm
+        // gates on min(ram/4, heap/2)); with speaker labels on, every decoded
+        // chunk is pinned for the whole run (64KiB/s: 115MB at 30min) and
+        // applySpeakerLabels' merge allocates a second copy. Apply the SAME
+        // budget: estimate the retention cost from the source duration, and
+        // when it exceeds the memory-derived ceiling retain nothing; the
+        // speaker pass then takes the TASK-1060.4 windowed arm, which
+        // re-decodes the file. A resumed session never retains either: its
+        // earlier stints' audio is gone.
+        // One state var carries the arm: Retained while the chunks stay in
+        // memory, replaced wholesale by Windowed at either gate, null when
+        // this decode collects nothing.
+        val speakerRetainedChunks = mutableListOf<FloatArray>()
+        var speakerTimeline: SpeakerTimeline? = when {
+            collectSamples == null -> null
+            resumeSession != null -> SpeakerTimeline.Windowed(
+                SpeakerTimeline.Reason.RESUMED_SESSION, totalSamples = null, filePath)
+            else -> {
+                // Both budgets derive from the same reads; taken INSIDE the
+                // branch so labels-off runs (the default) pay nothing.
+                val speakerCeilingSec = AudioDurationPolicy.ceilingSeconds(
+                    AudioDurationPolicy.DecodePath.WHOLE_FILE_PCM,
+                    availableMemoryBytes(context).takeIf { it > 0 },
+                    MemoryReadings.maxHeapBytes().takeIf { it > 0 })
+                val sourceDurationSec = runCatching {
+                    audioPreprocessor.getAudioDuration(filePath)
+                }.getOrNull()
+                if (AudioDurationPolicy.speakerPass(sourceDurationSec, speakerCeilingSec) ==
+                    AudioDurationPolicy.SpeakerPass.WINDOWED
+                ) {
+                    Log.i(TAG, "Speaker labels: windowed pass, audio ${sourceDurationSec?.toInt()}s exceeds the " +
+                        "memory budget ${speakerCeilingSec}s (TASK-597 gate)")
+                    SpeakerTimeline.Windowed(
+                        SpeakerTimeline.Reason.OVER_BUDGET, totalSamples = null, filePath)
+                } else SpeakerTimeline.Retained(speakerRetainedChunks, 16000)
+            }
+        }
         // TASK-728: the TASK-597 gate above is metadata-based and fail-opens
         // when the container duration is unreadable; the 1.13.2 OOM crash
         // class (Moto G55, 256MB heap) dies mid-stream at the per-chunk
         // allocation. The runtime guard at the add site measures what is
-        // ACTUALLY retained and nulls the collection at the raw byte budget
-        // (note: the gate's ceiling divides by 3 PCM copies, so it trips
-        // earlier; both share retentionBudgetBytes as the one rule).
+        // ACTUALLY retained and drops the collection at the raw byte budget
+        // (replacing the state with the windowed arm).
         // /PCM_PEAK_COPIES: the same divisor the whole-file ceiling applies,
         // so the guard trips at the same effective point as the metadata gate.
-        val speakerRetentionBudgetBytes = if (collectSamples != null)
+        val speakerRetentionBudgetBytes = if (speakerTimeline is SpeakerTimeline.Retained)
             AudioDurationPolicy.retentionBudgetBytes(
                 availableMemoryBytes(context).takeIf { it > 0 },
                 MemoryReadings.maxHeapBytes().takeIf { it > 0 }) / AudioDurationPolicy.PCM_PEAK_COPIES
         else 0L
         var speakerRetainedBytes = 0L
-        var speakerChunks = if (effectiveCollectSamples != null) mutableListOf<FloatArray>() else null
         var speakerSampleRate = 16000
 
         val pipelineStartMs = System.currentTimeMillis()
@@ -4396,6 +4770,12 @@ class TranscriptionOrchestrator @Inject constructor(
         // silence, or the VAD probe found no speech in it. Only consulted at
         // the all-blank raise, where every counted chunk is blank.
         var blankChunksSpeechless = true
+        // How many blanks THIS stint actually probed: the latch starts true,
+        // so without a probe witness the raise would assert the verdict on
+        // evidence that never ran (a resumed stint seeds blankChunks from
+        // the prefix without its PCM, and a stint with no blanks at all
+        // must stay vacuous).
+        var probedBlankChunks = 0
         var firstChunkDecodeMs = 0L
         var firstChunkInferStartMs = 0L
         var failedChunks = 0
@@ -4443,6 +4823,14 @@ class TranscriptionOrchestrator @Inject constructor(
         // [SessionDao.contiguousPrefixRows]; the simplify round removed the
         // orchestrator's second copy and the duplicate read it caused).
         var resumeOffsetSamples = 0L
+        // TASK-1065: blanks inside the prefix have rows now, so the resume
+        // never re-runs them; they stay in the reported stint counts below.
+        // A crash-loop tombstone is an empty row too and cannot be told
+        // apart, hence the cap at the stored blank count.
+        var prefixBlankRows = 0
+        // TASK-1105 review: true when this stint continued a paused run
+        // (prefix PCM gone, its blanks unprobed here).
+        val resumedStint = resumeSession != null
         if (resumeSession != null) {
             val prefillRows = resumePrefixRows
             val prefixEnd = prefillRows.lastOrNull()?.endSample ?: 0L
@@ -4460,6 +4848,7 @@ class TranscriptionOrchestrator @Inject constructor(
             processedChunks += prefillRows.size
             failedChunks += resumeSession.failedChunkCount
             blankChunks += resumeSession.blankChunkCount
+            prefixBlankRows = minOf(prefillRows.count { it.text.isBlank() }, resumeSession.blankChunkCount)
             retriedChunks += resumeSession.retriedChunkCount
             decodedSamplesGlobal = prefixEnd
             decodedSeconds = prefixEnd / SESSION_SAMPLE_RATE.toDouble()
@@ -4493,22 +4882,73 @@ class TranscriptionOrchestrator @Inject constructor(
         // missing audio) but never in the majority-failed park ratio: a
         // tombstone is a deliberate skip, not engine poisoning.
         var stintTombstonedChunks = 0
-        val stintBlankBase = blankChunks
+        val stintBlankBase = blankChunks - prefixBlankRows
         val stintRetriedBase = retriedChunks
 
+        /** TASK-1037: one chunk-row insert plus the session counters IS the checkpoint. */
+        suspend fun checkpointChunk(row: SessionChunkEntity) {
+            val session = activeSession ?: return
+            runCatching {
+                sessionDao.insertChunk(row)
+                val now = System.currentTimeMillis()
+                sessionDao.upsertSession(session.copy(
+                    state = TranscriptionSessionEntity.STATE_ACTIVE,
+                    totalOutputSamples = session.totalOutputSamples ?: row.endSample,
+                    accumulatedComputeMs = sessionBaseComputeMs + (now - pipelineStartMs),
+                    failedChunkCount = failedChunks,
+                    blankChunkCount = blankChunks,
+                    retriedChunkCount = retriedChunks,
+                    crashAtOffsetCount = 0,
+                    updatedAtMs = now,
+                ).also { activeSession = it })
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                // A failed checkpoint degrades to today's behavior (the
+                // chunk is in memory; the final result is unaffected; a
+                // later resume simply re-decodes this chunk's range).
+                Log.w(TAG, "Session checkpoint failed for chunk starting at ${row.startSample}", it)
+            }
+        }
+
         /**
-         * Counts a chunk that decoded blank and, while the run is still
-         * all-blank, probes [samples] (this chunk's own PCM, alive here, decoded
-         * inline on this collector) for speech. Probing stops once a blank chunk
-         * may hold speech or any chunk produced text: either way the run can no
-         * longer end as "No speech detected".
+         * TASK-1065: a blank chunk is counted AND checkpointed with an empty
+         * row (the crash-loop tombstone shape), so the contiguous-prefix walk
+         * continues past it. A FAILED chunk keeps no row on purpose: the
+         * majority-failure park relies on a resume re-decoding failures with
+         * a fresh engine (TASK-1077).
          */
-        suspend fun countBlankChunk(samples: FloatArray) {
-            blankChunks++
+        /**
+         * TASK-1105 (Daniel-OS01 c6f68716): probes [samples] (this chunk's
+         * own PCM, alive here, decoded inline on this collector) for speech,
+         * while the run is still all-blank. Probing stops once a blank chunk
+         * may hold speech or any chunk produced text: either way the run can
+         * no longer end as "No speech detected".
+         */
+        suspend fun probeBlankChunk(samples: FloatArray) {
             if (blankChunksSpeechless && accumulatedText.isEmpty()) {
                 blankChunksSpeechless = isSpeechlessAfterBlankDecode(
                     context, samples, threadCount, resolvedProvider)
+                probedBlankChunks++
             }
+        }
+
+        /**
+         * TASK-1065 + TASK-1105: the blank chunk is counted, checkpointed
+         * with an empty row (the crash-loop tombstone shape, so the
+         * contiguous-prefix walk continues past it), and fed to the
+         * speechless probe, so the two blank bookkeepings cannot drift.
+         */
+        suspend fun recordBlankChunk(
+            startSample: Long,
+            endSample: Long,
+            samples: FloatArray,
+            tr: TranscriptionResult? = null,
+        ) {
+            blankChunks++
+            checkpointChunk(SessionChunkEntity(
+                taskId = taskId, startSample = startSample, endSample = endSample, text = "",
+                confidence = tr?.confidence?.toDouble(), detectedLanguage = tr?.detectedLanguage))
+            probeBlankChunk(samples)
         }
 
         /**
@@ -4550,38 +4990,16 @@ class TranscriptionOrchestrator @Inject constructor(
             // the offset proves the offset is not engine-poisoned (the
             // counter counts consecutive deaths without a landing chunk,
             // which is exactly "deaths at the same contiguousPrefixEnd").
-            val session = activeSession
-            if (session != null) {
-                runCatching {
-                    sessionDao.insertChunk(SessionChunkEntity(
-                        taskId = taskId,
-                        startSample = startSample,
-                        endSample = endSample,
-                        text = trimmed,
-                        cuesJson = chunkCues.takeIf { it.isNotEmpty() }
-                            ?.let { TimedSegmentsConverter.toJson(it) },
-                        confidence = tr.confidence?.toDouble(),
-                        detectedLanguage = tr.detectedLanguage,
-                    ))
-                    val now = System.currentTimeMillis()
-                    sessionDao.upsertSession(session.copy(
-                        state = TranscriptionSessionEntity.STATE_ACTIVE,
-                        totalOutputSamples = session.totalOutputSamples ?: endSample,
-                        accumulatedComputeMs = sessionBaseComputeMs + (now - pipelineStartMs),
-                        failedChunkCount = failedChunks,
-                        blankChunkCount = blankChunks,
-                        retriedChunkCount = retriedChunks,
-                        crashAtOffsetCount = 0,
-                        updatedAtMs = now,
-                    ).also { activeSession = it })
-                }.onFailure {
-                    if (it is kotlinx.coroutines.CancellationException) throw it
-                    // A failed checkpoint degrades to today's behavior (the
-                    // chunk is in memory; the final result is unaffected; a
-                    // later resume simply re-decodes this chunk's range).
-                    Log.w(TAG, "Session checkpoint failed for chunk starting at $startSample", it)
-                }
-            }
+            checkpointChunk(SessionChunkEntity(
+                taskId = taskId,
+                startSample = startSample,
+                endSample = endSample,
+                text = trimmed,
+                cuesJson = chunkCues.takeIf { it.isNotEmpty() }
+                    ?.let { TimedSegmentsConverter.toJson(it) },
+                confidence = tr.confidence?.toDouble(),
+                detectedLanguage = tr.detectedLanguage,
+            ))
             updateInterimResult(taskId, accumulatedText.toString(), writeRow = emitInterim)
             if (interimSubText != null && progressiveEnabled && emitInterim) {
                 listener.onInterimResult(
@@ -4627,7 +5045,7 @@ class TranscriptionOrchestrator @Inject constructor(
                 return
             }
             outcome?.exceptionOrNull()?.let { throw WedgeAbortException(it, retriedChunks) }
-            countBlankChunk(held.samples)
+            recordBlankChunk(held.startSample, held.endSample, held.samples)
             Log.i(TAG, "Pipeline chunk ${held.index + 1} stayed empty after the recovery ladder")
         }
 
@@ -4702,16 +5120,37 @@ class TranscriptionOrchestrator @Inject constructor(
             totalDurationSeconds = totalDurationSeconds,
         )
         try {
-            audioPreprocessor.prepareAudioStream(
-                inputPath = filePath,
-                maxChunkDurationSeconds = maxChunkDurationSeconds,
-                context = context,
-                enableVad = false,
-                availableRamBytes = availableRamBytes,
-                maxHeapBytes = MemoryReadings.maxHeapBytes(),
-                // TASK-1037: the resume offset (0 on every non-session run).
-                startOffsetSamples = resumeOffsetSamples
-            ).collect { event ->
+            // TASK-1041: on a resume (offset > 0) the remaining input is
+            // remuxed into packet-level segments and each decodes from its
+            // own zero with a bounded overlap+discard head (O(remaining +
+            // ~30s), replacing the O(offset) decode-and-discard); the
+            // wrapper emits the same one-header stream shape, so the
+            // checkpoint ledger, the cursor bookkeeping and the crash-loop
+            // tombstone (which already adjusted resumeOffsetSamples above)
+            // see no change. A zero offset (every fresh run) keeps the
+            // direct prepareAudioStream call: the segmented arm has nothing
+            // to offer it, and the call shape stays the one every existing
+            // consumer and test knows.
+            val decodedStream = if (resumeOffsetSamples > 0) {
+                audioPreprocessor.prepareSessionResumedStream(
+                    inputPath = filePath,
+                    maxChunkDurationSeconds = maxChunkDurationSeconds,
+                    resumeOffsetSamples = resumeOffsetSamples,
+                    context = context,
+                    availableRamBytes = availableRamBytes,
+                    maxHeapBytes = MemoryReadings.maxHeapBytes(),
+                )
+            } else {
+                audioPreprocessor.prepareAudioStream(
+                    inputPath = filePath,
+                    maxChunkDurationSeconds = maxChunkDurationSeconds,
+                    context = context,
+                    enableVad = false,
+                    availableRamBytes = availableRamBytes,
+                    maxHeapBytes = MemoryReadings.maxHeapBytes(),
+                )
+            }
+            decodedStream.collect { event ->
                 when (event) {
                     is AudioPreprocessor.StreamEvent.Header -> {
                         totalDurationSeconds = event.header.totalDurationSeconds
@@ -4741,6 +5180,12 @@ class TranscriptionOrchestrator @Inject constructor(
                                 backendId = backend.id,
                                 modelPath = modelPathForBackend(backend.id),
                                 languagePin = sessionRun.languagePin,
+                                // TASK-1088: the declared speaker count, frozen at
+                                // the engage; a resumed stint restores it.
+                                speakerCountHint = runSpeakerCountHint,
+                                // TASK-1111: the first stint's cap frozen at the
+                                // engage; the resume ratchet never widens it.
+                                chunkCapSeconds = maxChunkDurationSeconds,
                                 // Simplify review F2: freeze the RESOLVED
                                 // prompt at the engage, so a resumed stint
                                 // runs under the first stint's prompt, never
@@ -4801,20 +5246,26 @@ class TranscriptionOrchestrator @Inject constructor(
                             pauseSentinel = sessionPausedNow()
                             throw CancellationException("session-pause-boundary")
                         }
-                        val collected = speakerChunks
-                        if (collected != null) {
-                            // TASK-728 runtime guard: null the collection at
-                            // the budget instead of OOM-ing mid-stream; labels
-                            // are skipped for this run (same UX as the
+                        if (speakerTimeline is SpeakerTimeline.Retained) {
+                            // TASK-728 runtime guard: drop the collection at
+                            // the budget instead of OOM-ing mid-stream; the
+                            // pass takes the windowed arm (same as the
                             // metadata gate, but measured, so unreadable
                             // durations are covered too).
                             val chunkBytes = chunk.samples.size * Float.SIZE_BYTES.toLong()
                             if (speakerRetainedBytes + chunkBytes > speakerRetentionBudgetBytes) {
-                                speakerChunks = null
-                                Log.w(TAG, "Speaker labels abandoned at ${speakerRetainedBytes / MB}MB retained: " +
+                                speakerTimeline = SpeakerTimeline.Windowed(
+                                    SpeakerTimeline.Reason.RETENTION_ABANDONED,
+                                    totalSamples = null, filePath)
+                                Log.i(TAG, "Speaker labels: windowed pass, retention dropped at ${speakerRetainedBytes / MB}MB: " +
                                     "over the ${speakerRetentionBudgetBytes / MB}MB memory budget (TASK-728 guard)")
+                                // The list outlives the state swap (the
+                                // collect lambda captures it): release the
+                                // chunks here, or the guard frees nothing.
+                                speakerRetainedChunks.clear()
+                                speakerRetainedBytes = 0L
                             } else {
-                                collected.add(chunk.samples)
+                                speakerRetainedChunks.add(chunk.samples)
                                 speakerRetainedBytes += chunkBytes
                                 speakerSampleRate = chunk.sampleRate
                             }
@@ -4926,7 +5377,7 @@ class TranscriptionOrchestrator @Inject constructor(
                                         startSample = chunkStartSample,
                                         endSample = chunkEndSample)
                                 } else {
-                                    countBlankChunk(chunk.samples)
+                                    recordBlankChunk(chunkStartSample, chunkEndSample, chunk.samples, tr)
                                 }
                                 minConfidence = aggregateConfidence(minConfidence, tr.confidence)
                                 if (detectedLang == null) detectedLang = tr.detectedLanguage
@@ -4939,14 +5390,33 @@ class TranscriptionOrchestrator @Inject constructor(
                                     throw WedgeAbortException(error, retriedChunks)
                                 }
                                 Log.w(TAG, "Pipeline chunk ${chunk.chunkIndex} failed, retrying with memory cleanup", error)
-                                val retried = retryChunkWithGc(backend, chunk.samples, chunk.sampleRate, resolvedPrompt)
+                                // TASK-1108: NotInitialized mid-stint means the
+                                // idle timer dropped the engine (the resumed
+                                // pre-transcript phase holds no work brackets).
+                                // One bounded re-ensure; the retry rides the
+                                // reloaded singleton.
+                                var retryBackend = backend
+                                if (error is TranscriptionException.NotInitialized && reEnsureBackend != null) {
+                                    reEnsureBackend().onSuccess {
+                                        retryBackend = backendManager.getActiveBackend() ?: backend
+                                        Log.i(TAG, "Pipeline chunk ${chunk.chunkIndex}: backend reloaded after NotInitialized, retrying")
+                                    }
+                                }
+                                val retried = retryChunkWithGc(retryBackend, chunk.samples, chunk.sampleRate, resolvedPrompt)
                                 retried.fold(
                                     onSuccess = { tr ->
                                         Log.i(TAG, "Pipeline chunk ${chunk.chunkIndex} retry succeeded")
                                         if (tr.text.isNotBlank()) {
                                             deliverDecodedChunk(tr, chunk.chunkIndex, chunkStartMs, chunkEndMs, chunkStartSample, chunkEndSample, "$chunkLabel (retry)")
                                         } else {
-                                            countBlankChunk(chunk.samples)
+                                            // Blank only after a FAILED first decode: a
+                                            // degraded engine, not proven silence. No row,
+                                            // like a failure, so a resume re-decodes the
+                                            // range with a fresh engine (TASK-1065 review).
+                                            // TASK-1105: still probed, because a retry that
+                                            // stays blank on speechless PCM is evidence too.
+                                            blankChunks++
+                                            probeBlankChunk(chunk.samples)
                                         }
                                         minConfidence = aggregateConfidence(minConfidence, tr.confidence)
                                         if (detectedLang == null) detectedLang = tr.detectedLanguage
@@ -5136,12 +5606,22 @@ class TranscriptionOrchestrator @Inject constructor(
         val totalMs = System.currentTimeMillis() - pipelineStartMs
         Log.i(TAG, "PERF: pipeline total ${totalMs}ms for ${totalDurationSeconds}s audio, $processedChunks chunks (expected $expectedChunkCount), backend=${backend.id}, ttft_decode=${firstChunkDecodeMs}ms")
 
-        // GH #83: hand the accumulated contiguous chunks to the caller's
-        // speaker-labeling pass. By construction the pipeline never strips
-        // silence and cue times derive from the same accumulated decoded
-        // seconds, so the timelines match; chunks are references, the
-        // concatenated copy is built lazily inside the pass.
-        speakerChunks?.let { effectiveCollectSamples?.invoke(it, speakerSampleRate) }
+        // GH #83: hand the caller's speaker-labeling pass its timeline. By
+        // construction the pipeline never strips silence and cue times
+        // derive from the same accumulated decoded seconds, so the timelines
+        // match; chunks are references, the concatenated copy is built
+        // lazily inside the pass. The windowed arm gets the exact decoded
+        // length (the whole file's, resumed prefix included).
+        if (collectSamples != null) {
+            when (val timeline = speakerTimeline) {
+                is SpeakerTimeline.Retained ->
+                    collectSamples(SpeakerTimeline.Retained(timeline.chunks, speakerSampleRate))
+                is SpeakerTimeline.Windowed ->
+                    collectSamples(
+                        SpeakerTimeline.Windowed(timeline.reason, decodedSamplesGlobal, filePath))
+                null -> {}
+            }
+        }
 
         // TASK-622: logged BEFORE the blank fail-fast so an all-blank run
         // (the swallowed-decode signature) still leaves the tell in logcat;
@@ -5163,7 +5643,13 @@ class TranscriptionOrchestrator @Inject constructor(
             // confirm-gate rule wins over coverage: no demotion here.
             silentDecodeFailure(backend, blankChunks, false,
                 retriedChunks = retriedChunks.takeIf { it > 0 },
-                noSpeech = blankChunks > 0 && failedChunks == 0 && blankChunksSpeechless)
+                // TASK-1105 review: the verdict needs THIS stint's probe
+                // evidence. blankChunks is seeded from the prefix on a
+                // resume (its PCM is gone), so a resumed all-blank run
+                // keeps the generic failure rather than claim no speech
+                // over chunks it never probed here.
+                noSpeech = !resumedStint &&
+                    probedBlankChunks > 0 && failedChunks == 0 && blankChunksSpeechless)
         } else {
             // TASK-1043: the reported counts describe what the FINAL pass
             // delivered. A resumed stint re-runs every chunk past the
@@ -5236,8 +5722,7 @@ class TranscriptionOrchestrator @Inject constructor(
         // with an armed seed would raise the interrupted-run dialog
         // beside the paused notification (runs are serialized; the slot
         // is this run's, the logError discipline).
-        seedSaveMutex.withLock { preferencesManager.clearPartialTranscriptionState() }
-        lastPartialSaveMs = 0L
+        clearRecoverySeed()
         val session = runCatching { sessionDao.getSession(taskId) }.getOrNull()
         if (session == null) {
             Log.w(TAG, "SessionPaused without a session row for $taskId; only the row was parked")
@@ -5403,6 +5888,16 @@ class TranscriptionOrchestrator @Inject constructor(
     private fun assembledSessionText(rows: List<SessionChunkEntity>): String =
         rows.mapNotNull { it.text.trim().takeIf { t -> t.isNotEmpty() } }.joinToString(" ")
 
+    /** [assembledSessionText] of the stored prefix; empty when the store read fails. */
+    private suspend fun assembledSessionTextOf(taskId: String): String =
+        assembledSessionText(runCatching { sessionDao.contiguousPrefixRows(taskId) }.getOrDefault(emptyList()))
+
+    /** The terminal recovery-seed clear every close site shares (TASK-699: one mutex for every seed write). */
+    private suspend fun clearRecoverySeed() {
+        seedSaveMutex.withLock { preferencesManager.clearPartialTranscriptionState() }
+        lastPartialSaveMs = 0L
+    }
+
     /**
      * The one terminal session-cleanup write shared by every close site
      * (success, error, cancel, close-as-partial): contained, and a no-op
@@ -5424,10 +5919,8 @@ class TranscriptionOrchestrator @Inject constructor(
         // Phase 4 review: same terminal seed clear as logError (this arm
         // also bypasses it; a closed-as-partial session must not leave a
         // recovery offer behind).
-        seedSaveMutex.withLock { preferencesManager.clearPartialTranscriptionState() }
-        lastPartialSaveMs = 0L
-        val text = assembledSessionText(
-            runCatching { sessionDao.contiguousPrefixRows(taskId) }.getOrDefault(emptyList()))
+        clearRecoverySeed()
+        val text = assembledSessionTextOf(taskId)
         runCatching {
             if (text.isNotEmpty()) logDao.updateInterimResult(taskId, text, isPartial = true)
             logDao.closePausedAsError(taskId, reason)
@@ -5456,6 +5949,17 @@ class TranscriptionOrchestrator @Inject constructor(
         prefixRows: List<SessionChunkEntity>,
         context: Context,
     ): Result<TranscriptionResult> {
+        // TASK-1065: blank chunks now checkpoint, so an all-blank file can
+        // reach this path; it fails like the live all-blank arm, before any
+        // backend load (nothing left to decode). The live stint usually did
+        // not reach the silent-model demoter (it died between the COMPLETING
+        // write and its verdict); skipping it here is safe because the
+        // pipeline arm passes speechPresent = false, which never demotes.
+        if (assembledSessionText(prefixRows).isBlank()) {
+            return Result.failure(TranscriptionException.NoTranscriptionProduced(
+                blankChunks = session.blankChunkCount,
+                retriedChunks = session.retriedChunkCount.takeIf { it > 0 }))
+        }
         // TASK-1048: the session's FROZEN backend, never the ambient active
         // one. The transcript text in the store came from the frozen model;
         // the user may have switched the active backend between the stint
@@ -5858,8 +6362,7 @@ class TranscriptionOrchestrator @Inject constructor(
         // before the clear (mutex) or starts after it (the seed is already
         // null, the isNullOrBlank guard no-ops). No join, no field, no
         // ordering hazard - and no resurrection window (TASK-692 class).
-        seedSaveMutex.withLock { preferencesManager.clearPartialTranscriptionState() }
-        lastPartialSaveMs = 0L
+        clearRecoverySeed()
         lastInterimRoomWriteMs.remove(taskId)
         // TASK-1037: terminal transition of the state machine ("COMPLETING +
         // logSuccess -> session rows deleted"). Unconditional and no-op when
@@ -5894,8 +6397,7 @@ class TranscriptionOrchestrator @Inject constructor(
         // TASK-699: same mutex discipline as logSuccess (see there); the
         // error path is the WORSE resurrection case (persistPipelineFailure
         // writes the seed right before this clear on mid-stream failures).
-        seedSaveMutex.withLock { preferencesManager.clearPartialTranscriptionState() }
-        lastPartialSaveMs = 0L
+        clearRecoverySeed()
         lastInterimRoomWriteMs.remove(taskId)
         // TASK-1037: the close-as-partial arm of the state machine ("any +
         // error -> session rows deleted, assembled text kept as partial").
@@ -5916,6 +6418,14 @@ class TranscriptionOrchestrator @Inject constructor(
         ).toEntity())
     }
 
+    /**
+     * Settles a cancelled or failed run. A user cancel ([markUserCancel])
+     * settles everything under NonCancellable, because its callers sit in
+     * the cancelled run's catch where Room writes throw (TASK-1071): the
+     * session goes, then the recovery seed, then the row closes with the
+     * chunks' text when it extends the row's interim. A scope teardown
+     * leaves the session and the row to the cold-start recovery.
+     */
     internal suspend fun cancelIfPending(
         taskId: String,
         errorMessage: String,
@@ -5936,14 +6446,34 @@ class TranscriptionOrchestrator @Inject constructor(
         // (the job the service cancels for the user is inactive on this
         // path too), so the marker is the one signal.
         if (userCancelRequested.remove(taskId)) {
-            deleteSessionQuietly(taskId, "cancel")
+            withContext(NonCancellable) {
+                val sessionText = assembledSessionTextOf(taskId)
+                // Session first: a death between the writes leaves a PROCESSING
+                // row for the cold-start sweep, never a resumable cancelled run.
+                deleteSessionQuietly(taskId, "cancel")
+                clearRecoverySeed()
+                runCatching {
+                    val row = logDao.getByTaskId(taskId)
+                    val rowText = row?.result.orEmpty().trim()
+                    if (row?.status in CANCEL_TEXT_STATUSES &&
+                        sessionText.length > rowText.length && sessionText.startsWith(rowText)) {
+                        logDao.updateInterimResult(taskId, sessionText, isPartial = true)
+                    }
+                    logDao.failNonTerminal(taskId, errorMessage, durationMs)
+                }.onFailure { Log.w(TAG, "Cancel row close failed for $taskId", it) }
+                if (context != null) {
+                    runCatching { PausedSessionNotifier.post(context, sessionDao) }
+                }
+            }
         } else {
             Log.i(TAG, "Session left ACTIVE for cold-start recovery (scope teardown, not user cancel)")
+            // A cancelled caller leaves the row PROCESSING for that recovery;
+            // a live one (the Open Transcribe failure arm) closes it.
+            if (currentCoroutineContext().isActive) {
+                runCatching { logDao.failNonTerminal(taskId, errorMessage, durationMs) }
+                    .onFailure { Log.w(TAG, "Row close failed for $taskId", it) }
+            }
         }
-        if (context != null) {
-            runCatching { com.antivocale.app.service.PausedSessionNotifier.post(context, sessionDao) }
-        }
-        logDao.failNonTerminal(taskId, errorMessage, durationMs)
     }
 
     private suspend fun updateInterimResult(

@@ -233,8 +233,8 @@
     <string name="error_native">Ocorreu um erro interno durante a transcrição. Se persistir, tente outro modelo.</string>
     <string name="error_not_initialized">Nenhum modelo carregado. Abra a aba Modelo para baixar ou selecionar um.</string>
     <string name="error_model_unavailable">O modelo selecionado não está mais disponível. Abra a aba Modelo e escolha outro.</string>
-    <string name="error_audio_too_long_streaming">Áudio com mais de 4 horas não é compatível.</string>
-    <string name="error_audio_too_long_whole_file">Este áudio ultrapassa o limite de %1$d minutos que este dispositivo consegue processar em uma única passada (o limite depende da memória disponível). Para gravações longas, use um modelo que o app divide automaticamente, com o VAD desativado.</string>
+    <string name="error_audio_too_long_streaming">Áudio com mais de 4 horas não é compatível: o caminho de streaming tem um limite de sessão rígido de 4 horas.</string>
+    <string name="error_audio_too_long_whole_file">Este áudio ultrapassa o limite de %1$d minutos que este dispositivo consegue processar em uma única passada (o limite depende da memória disponível). Para gravações longas, use um modelo que o app divide automaticamente, com o VAD desativado: esse caminho aceita gravações de até 4 horas.</string>
     <string name="error_file_too_large">Arquivos de áudio maiores que 2 GB não são suportados.</string>
     <string name="error_file_not_found">Arquivo de áudio não encontrado</string>
     <string name="error_invalid_format">Não foi possível determinar o formato do áudio</string>
@@ -518,6 +518,8 @@
     <string name="share_format_no_cues">Esta entrada não tem marcações de tempo salvas; as opções com tempo compartilharão texto simples.</string>
     <string name="share_format_txt_file_audio_name">Arquivo de texto com o nome do áudio (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Arquivo de texto com o nome do áudio, com data (%1$s)</string>
+    <string name="share_format_original_audio">Áudio original</string>
+    <string name="share_audio">Compartilhar áudio</string>
     <string name="default_prompt_title">Prompt padrão</string>
     <string name="default_prompt_description">Instrução dada ao modelo durante a transcrição. Vazio usa o prompt integrado.</string>
     <string name="default_prompt_placeholder">ex. Transcreva este discurso:</string>
@@ -1008,7 +1010,8 @@
     <string name="copy_summary">Copiar resumo</string>
     <string name="copy_original">Copiar original</string>
     <string name="logs_model_label">Modelo: %1$s</string>
-    <string name="model_limit_chunked">Áudio longo é dividido automaticamente; até %1$d horas por execução</string>
+    <string name="model_limit_chunked">Áudio longo é dividido automaticamente; até %1$d horas por execução, senão memória do dispositivo</string>
+    <string name="model_limit_chunked_memory_capped">Áudio longo é dividido automaticamente; a duração é limitada pela memória do dispositivo</string>
 
     <!-- TASK-336 -->
     <string name="battery_exemption_title">Permitir funcionamento em segundo plano</string>
@@ -1059,6 +1062,9 @@
     <string name="language_chip_pinned_body">Definido: %1$s. Para mudar, abra a configuração do idioma de transcrição.</string>
     <string name="language_chip_open_setting">Abrir configuração de idioma</string>
     <string name="language_chip_re_run">Executar novamente com um idioma</string>
+    <string name="voices_chip_label">Vozes</string>
+    <string name="voices_dialog_title">Executar novamente com uma contagem de vozes</string>
+    <string name="voices_dialog_body">O áudio é transcrito novamente mantendo no máximo este número de vozes. Útil quando a contagem saiu errada.</string>
     <string name="curated_section_title">Para o seu idioma</string>
     <string name="curated_browse_all">Ver todos os idiomas</string>
     <string name="text_size_title">Tamanho do texto</string>
@@ -1119,6 +1125,12 @@
   </plurals>
     <string name="speaker_settings_title">Diarização</string>
     <string name="speaker_settings_summary">Rótulos de falante e identidades nomeadas</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">Sensibilidade de falante</string>
+    <string name="speaker_sensitivity_group_description">Quão estritamente vozes semelhantes são mantidas separadas quando uma gravação longa é processada em janelas: conservador une mais, agressivo mantém mais vozes separadas. Gravações curtas não são afetadas.</string>
+    <string name="speaker_sensitivity_conservative">Conservador</string>
+    <string name="speaker_sensitivity_balanced">Equilibrado</string>
+    <string name="speaker_sensitivity_aggressive">Agressivo</string>
     <string name="performance_settings_title">Desempenho e memória</string>
     <string name="performance_settings_summary">Threads, provedor, proteção de memória e diagnóstico</string>
     <string name="automation_settings_title">Automação e offload</string>

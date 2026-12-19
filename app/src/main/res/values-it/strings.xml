@@ -282,8 +282,8 @@
     <string name="error_native">Si è verificato un errore interno durante la trascrizione. Se persiste, prova un modello diverso.</string>
     <string name="error_not_initialized">Nessun modello caricato. Apri la scheda Modello per scaricarne o selezionarne uno.</string>
     <string name="error_model_unavailable">Il modello selezionato non è più disponibile. Apri la scheda Modello e selezionane un altro.</string>
-    <string name="error_audio_too_long_streaming">Gli audio più lunghi di 4 ore non sono supportati.</string>
-    <string name="error_audio_too_long_whole_file">Questo audio supera il limite di %1$d minuti che questo dispositivo può elaborare in una sola passata (il limite dipende dalla memoria disponibile). Per le registrazioni lunghe usa un modello che l\'app suddivide automaticamente, con VAD spento.</string>
+    <string name="error_audio_too_long_streaming">Gli audio più lunghi di 4 ore non sono supportati: il percorso in streaming ha un limite di sessione rigido di 4 ore.</string>
+    <string name="error_audio_too_long_whole_file">Questo audio supera il limite di %1$d minuti che questo dispositivo può elaborare in una sola passata (il limite dipende dalla memoria disponibile). Per le registrazioni lunghe usa un modello che l\'app suddivide automaticamente, con VAD spento: quel percorso regge registrazioni fino a 4 ore.</string>
     <string name="error_file_too_large">I file audio oltre 2 GB non sono supportati.</string>
     <string name="error_file_not_found">File audio non trovato</string>
     <string name="error_invalid_format">Impossibile determinare il formato audio</string>
@@ -394,7 +394,8 @@
     <!-- Model Tab - Download section -->
     <string name="download_models">Modelli Gemma</string>
     <string name="gemma_advanced_features_description">LLM multimodali completi con funzionalità avanzate: trascrizione, trasformazione del testo e arricchimento.</string>
-    <string name="model_limit_chunked">Gli audio lunghi vengono divisi automaticamente; fino a %1$d ore per esecuzione</string>
+    <string name="model_limit_chunked">Gli audio lunghi vengono divisi automaticamente; fino a %1$d ore per esecuzione, altrimenti memoria del dispositivo</string>
+    <string name="model_limit_chunked_memory_capped">Gli audio lunghi vengono divisi automaticamente; la durata è limitata dalla memoria del dispositivo</string>
     <string name="requires_huggingface_token">Richiede token HuggingFace.</string>
     <string name="add_in_settings">Aggiungi in Impostazioni</string>
     <string name="recommended">Consigliato</string>
@@ -783,6 +784,8 @@
     <string name="share_format_no_cues">Questa voce non ha timestamp salvati; le opzioni con i tempi condivideranno testo semplice.</string>
     <string name="share_format_txt_file_audio_name">File di testo con il nome dell\'audio (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">File di testo con il nome dell\'audio, con data (%1$s)</string>
+    <string name="share_format_original_audio">Audio originale</string>
+    <string name="share_audio">Audio</string>
     <string name="progressive_initial">Preparazione del testo; risultato finale al completamento</string>
     <string name="processing_segment_progress">Segmento %1$d di %2$d…</string>
 
@@ -1196,6 +1199,9 @@
     <string name="language_chip_pinned_body">Fissata: %1$s. Per cambiarla, apri l\'impostazione della lingua di trascrizione.</string>
     <string name="language_chip_open_setting">Apri impostazione lingua</string>
     <string name="language_chip_re_run">Riesegui con una lingua</string>
+    <string name="voices_chip_label">Voci</string>
+    <string name="voices_dialog_title">Riesegui con un numero di voci</string>
+    <string name="voices_dialog_body">L\'audio viene trascritto di nuovo, mantenendo al massimo questo numero di voci. Utile quando il conteggio è uscito sbagliato.</string>
     <!-- Curated Model-tab profiles (GH #70): per-language recommendation copy -->
     <string name="curated_section_title">Per la tua lingua</string>
     <string name="curated_browse_all">Sfoglia tutte le lingue</string>
@@ -1257,6 +1263,12 @@
   </plurals>
     <string name="speaker_settings_title">Diarizzazione</string>
     <string name="speaker_settings_summary">Etichette dei parlanti e identità nominali</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">Sensibilità dei parlanti</string>
+    <string name="speaker_sensitivity_group_description">Quanto rigorosamente le voci simili vengono tenute distinte quando una registrazione lunga è elaborata a finestre: prudente unisce di più, aggressivo mantiene più voci distinte. Le registrazioni brevi non sono interessate.</string>
+    <string name="speaker_sensitivity_conservative">Conservativo</string>
+    <string name="speaker_sensitivity_balanced">Bilanciato</string>
+    <string name="speaker_sensitivity_aggressive">Aggressivo</string>
     <string name="performance_settings_title">Prestazioni e memoria</string>
     <string name="performance_settings_summary">Thread, provider, protezione memoria e diagnostica</string>
     <string name="automation_settings_title">Automazione e offload</string>

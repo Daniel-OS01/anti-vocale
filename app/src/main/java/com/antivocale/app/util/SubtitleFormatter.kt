@@ -3,6 +3,7 @@ package com.antivocale.app.util
 import com.antivocale.app.transcription.SubtitleExtractor.CUE_TIME_SEPARATOR
 import com.antivocale.app.transcription.SubtitleExtractor.MIME_SUBRIP
 import com.antivocale.app.transcription.SubtitleExtractor.MIME_VTT
+import com.antivocale.app.transcription.SubtitleExtractor.UNKNOWN_SPEAKER_LABEL
 import com.antivocale.app.transcription.SubtitleExtractor.VTT_HEADER
 import com.antivocale.app.transcription.TimedSegment
 import java.util.Locale
@@ -138,15 +139,22 @@ object SubtitleFormatter {
     }
 
     /**
-     * "SPEAKER k: " when this cue starts a labeled turn, else null.
+     * "SPEAKER k: " when this cue starts a labeled turn, "UNKNOWN SPEAKER: "
+     * when it starts an unlabeled turn after a labeled one, else null.
      * TASK-670 (GH #83): a cue carrying a matched [TimedSegment.speakerName]
      * renders the name instead; turn detection stays on the numeric id (a
      * named person is still one cluster), so this remains the ONE prefix
      * derivation every surface shares.
+     * TASK-1067: an unlabeled cue (an unknown vote or a TASK-678 mixed cue:
+     * either way not ONE identified voice) right after a labeled one opens an
+     * "UNKNOWN SPEAKER" turn; without it
+     * the cue read as the previous speaker continuing. The labeled cue after
+     * the unlabeled run re-prefixes because its previous speaker is null.
      */
     private fun speakerPrefix(segments: List<TimedSegment>, index: Int): String? {
-        val speaker = segments[index].speaker ?: return null
         val previous = segments.getOrNull(index - 1)?.speaker
+        val speaker = segments[index].speaker
+            ?: return if (previous != null) "$UNKNOWN_SPEAKER_LABEL: " else null
         if (speaker == previous) return null
         val label = segments[index].speakerName ?: "SPEAKER ${speaker + 1}"
         return "$label: "
@@ -166,8 +174,7 @@ object SubtitleFormatter {
      * keeps the raw cue texts, today's behavior.
      */
     fun speakerAnnotated(segments: List<TimedSegment>, polishedText: String? = null): String? {
-        if (segments.none { it.speaker != null }) return null
-        val cues = polishedText?.let { alignPolishedText(it, segments) } ?: segments
+        val cues = annotatedCues(segments, polishedText) ?: return null
         // TASK-600 F9: the shared cue-join body (renderBuffer convention like
         // renderCues/timedTxt), not a third hand-rolled loop.
         return with(renderBuffer(cues)) {
@@ -175,6 +182,93 @@ object SubtitleFormatter {
             toString()
         }
     }
+
+    /**
+     * TASK-1079: the preamble [speakerAnnotated] and its tap twin share:
+     * null when nothing is labeled; the polish-aligned cues when the
+     * candidate aligns, the raw cues otherwise (the honest fallback).
+     */
+    private fun annotatedCues(
+        segments: List<TimedSegment>,
+        polishedText: String?,
+    ): List<TimedSegment>? {
+        if (segments.none { it.speaker != null }) return null
+        return polishedText?.let { alignPolishedText(it, segments) } ?: segments
+    }
+
+    /**
+     * TASK-1079: the annotated rendering paired with the audio start of
+     * every one of its whitespace tokens, in render order. A cue-body word
+     * carries its own word start; a turn-prefix token ("SPEAKER 2",
+     * "UNKNOWN SPEAKER") carries the turn's first word start, so tapping
+     * the label lands on the turn. The consumer pairs [startsMs] with the
+     * rendered tokens by position. The two tokenizers are near-identical
+     * but not the same (this split is ASCII \s+, TranscriptWordTaps scans
+     * Unicode whitespace): a cue carrying exotic whitespace can make the
+     * consumer count more tokens than [startsMs] has, which degrades to a
+     * read-only row, never to a shifted pairing.
+     */
+    data class AnnotatedTaps(val text: String, val startsMs: List<Long>)
+
+    /**
+     * TASK-1079: the word-tap input for diarized rows, where the plain
+     * word-count alignment cannot see the turn prefixes. Null under
+     * [speakerAnnotated]'s own gates, plus the tap contract's: every cue
+     * must carry word timing its text's tokens can index (rows that fail
+     * stay read-only, never mis-timed). Blank cues (empty chunks) need no
+     * timing: they render no tokens, and cues whose measured words were
+     * never derived (re-split halves) tap on the envelope estimate.
+     */
+    fun speakerAnnotatedWithTaps(
+        segments: List<TimedSegment>,
+        polishedText: String? = null,
+    ): AnnotatedTaps? {
+        val cues = annotatedCues(segments, polishedText) ?: return null
+        val starts = ArrayList<Long>(cues.size * 4)
+        cues.forEachIndexed { index, segment ->
+            // A blank cue (a TASK-1065 empty chunk) renders no tokens, so it
+            // is harmless to the positional pairing. A cue whose measured
+            // words were never derived (a SpeakerResplit half) taps on the
+            // cue-envelope estimate, the same estimate wordsEstimated rows
+            // already tap on: presentation-only, never persisted.
+            if (segment.text.isBlank()) {
+                // A blank cue renders no body tokens, but a turn change on it
+                // still renders a prefix line: count that line's tokens, and
+                // let a tap there seek to the blank chunk's own start.
+                val blankTurn = segment.startMs
+                speakerPrefix(cues, index)?.let { prefix ->
+                    repeat(prefix.split(WHITESPACE).count { it.isNotBlank() }) {
+                        starts.add(blankTurn)
+                    }
+                }
+                return@forEachIndexed
+            }
+            val cueWords = segment.words.ifEmpty {
+                com.antivocale.app.transcription.TimedWords.proportionalEstimate(
+                    segment.text, segment.startMs, segment.endMs).orEmpty()
+            }
+            val firstWord = cueWords.firstOrNull() ?: return null
+            speakerPrefix(cues, index)?.let { prefix ->
+                repeat(prefix.split(WHITESPACE).count { it.isNotBlank() }) { starts.add(firstWord.startMs) }
+            }
+            var word = 0
+            segment.text.split(WHITESPACE).filter { it.isNotBlank() }.forEach {
+                starts.add(cueWords.getOrNull(word++)?.startMs ?: return null)
+            }
+        }
+        return AnnotatedTaps(with(renderBuffer(cues)) { appendCueBody(cues); toString() }, starts)
+    }
+
+    /**
+     * TASK-1079: the [nullableAnnotated] twin that also returns the tap
+     * starts: the History word-tap flow derives the rendering and its
+     * starts from one call, so they can never drift apart.
+     */
+    fun annotatedWithTaps(
+        storedText: String?,
+        segments: List<TimedSegment>,
+    ): AnnotatedTaps? =
+        storedText?.let { speakerAnnotatedWithTaps(segments, polishedCandidate(it, segments)) }
 
     /**
      * TASK-598 F2: re-texts each cue with its word-count slice of
@@ -237,14 +331,14 @@ object SubtitleFormatter {
         storedText?.takeIf { it != segments.joinToString(" ") { cue -> cue.text } }
 
     /**
-     * TASK-600 F9: one cue-join body shared by speakerAnnotated and timedTxt:
-     * newline-separated speaker-prefixed text, no timestamps (the caller
-     * prepends its own timing columns).
+     * TASK-600 F9: one cue-join body shared by speakerAnnotated and the tap
+     * pairing: newline-separated speaker-prefixed text, no timestamps (the
+     * caller prepends its own timing columns).
      */
-    private fun StringBuilder.appendCueBody(segments: List<TimedSegment>) {
-        segments.forEachIndexed { index, segment ->
+    private fun StringBuilder.appendCueBody(cues: List<TimedSegment>) {
+        cues.forEachIndexed { index, segment ->
             if (index > 0) append('\n')
-            speakerPrefix(segments, index)?.let { append(it) }
+            speakerPrefix(cues, index)?.let { append(it) }
             append(segment.text)
         }
     }
@@ -261,8 +355,9 @@ object SubtitleFormatter {
     }
     // TASK-600 F9 note: timedTxt keeps its inline loop because its body
     // interleaves the timing columns; appendCueBody serves the two
-    // no-timestamp joins (speakerAnnotated now, renderCues already shares
-    // renderBuffer).
+    // no-timestamp joins, speakerAnnotated and the tap pairing whose
+    // starts must track this loop's token sequence. renderCues shares only
+    // renderBuffer (it is a timestamped renderer).
 
     /** SRT and VTT clock: HH:MM:SS with [decimal] (comma or dot) plus milliseconds. */
     private fun fullClock(ms: Long, decimal: String): String {

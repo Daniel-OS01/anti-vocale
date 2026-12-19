@@ -286,8 +286,8 @@
     <string name="error_native">אירעה שגיאה פנימית במהלך התמלול. אם זה חוזר, נסה מודל אחר.</string>
     <string name="error_not_initialized">לא נטען מודל. פתח את הלשונית מודלים כדי להוריד או לבחור אחד.</string>
     <string name="error_model_unavailable">המודל שנבחר אינו זמין יותר. פתח את הלשונית מודלים ובחר מודל אחר.</string>
-    <string name="error_audio_too_long_streaming">אודיו ארוך מ-4 שעות אינו נתמך.</string>
-    <string name="error_audio_too_long_whole_file">האודיו הזה ארוך ממגבלת %1$d הדקות שהמכשיר מסוגל לעבד בהעברה אחת (המגבלה תלויה בזיכרון הזמין). להקלטות ארוכות השתמש במודל שהאפליקציה מפצלת איתו אוטומטית, כש-VAD כבוי.</string>
+    <string name="error_audio_too_long_streaming">אודיו ארוך מ-4 שעות אינו נתמך: לנתיב הסטרימינג הגבלת הפעלה קשיחה של 4 שעות.</string>
+    <string name="error_audio_too_long_whole_file">האודיו הזה ארוך ממגבלת %1$d הדקות שהמכשיר מסוגל לעבד בהעברה אחת (המגבלה תלויה בזיכרון הזמין). להקלטות ארוכות השתמש במודל שהאפליקציה מפצלת איתו אוטומטית, כש-VAD כבוי: הנתיב הזה מטפל בהקלטות של עד 4 שעות.</string>
     <string name="error_file_too_large">קובצי אודיו גדולים מ-2GB אינם נתמכים.</string>
     <string name="error_file_not_found">קובץ האודיו לא נמצא</string>
     <string name="error_invalid_format">לא ניתן לזהות את פורמט האודיו</string>
@@ -401,7 +401,8 @@
     <string name="download_models">מודלי Gemma</string>
     <string name="gemma_advanced_features_description">מודלי LLM מולטימודליים מלאים עם יכולות מתקדמות: תמלול, עיבוד טקסט והעשרתו.</string>
     <!-- GH #49: audio-length capability, shown in the model list BEFORE download -->
-    <string name="model_limit_chunked">אודיו ארוך מפוצל אוטומטית; עד %1$d שעות לכל ריצה</string>
+    <string name="model_limit_chunked">אודיו ארוך מפוצל אוטומטית; עד %1$d שעות לכל ריצה, אחרת זיכרון המכשיר</string>
+    <string name="model_limit_chunked_memory_capped">אודיו ארוך מפוצל אוטומטית; האורך מוגבל בזיכרון המכשיר</string>
     <string name="requires_huggingface_token">דורש טוקן של HuggingFace.</string>
     <string name="add_in_settings">הוספה בהגדרות</string>
     <string name="recommended">מומלץ</string>
@@ -605,6 +606,8 @@
     <string name="share_format_no_cues">לרשומה זו אין חותמות זמן שמורות; אפשרויות התזמון ישתפו טקסט רגיל.</string>
     <string name="share_format_txt_file_audio_name">קובץ טקסט עם שם קובץ האודיו (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">קובץ טקסט עם שם קובץ האודיו והתאריך (%1$s)</string>
+    <string name="share_format_original_audio">אודיו מקורי</string>
+    <string name="share_audio">שיתוף אודיו</string>
 
     <!-- Settings Tab - Default Prompt -->
     <string name="default_prompt_title">פרומפט ברירת מחדל</string>
@@ -1204,6 +1207,9 @@
     <string name="language_chip_pinned_body">מוגדרת: %1$s. לשינוי, פתח את הגדרת שפת התמלול.</string>
     <string name="language_chip_open_setting">פתח הגדרת שפה</string>
     <string name="language_chip_re_run">הפעלה מחדש עם שפה</string>
+    <string name="voices_chip_label">קולות</string>
+    <string name="voices_dialog_title">הפעלה מחדש עם מספר קולות</string>
+    <string name="voices_dialog_body">האודיו יתומלל מחדש תוך שמירה על לכל היותר מספר הדוברים הזה. שימושי כשהספירה יצאה שגויה.</string>
     <string name="curated_section_title">עבור השפה שלך</string>
     <string name="curated_browse_all">עיין בכל השפות</string>
     <string name="text_size_title">גודל טקסט</string>
@@ -1265,6 +1271,12 @@
   </plurals>
     <string name="speaker_settings_title">זיהוי דוברים</string>
     <string name="speaker_settings_summary">תוויות דוברים וזהויות בשם</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">רגישות דוברים</string>
+    <string name="speaker_sensitivity_group_description">כמה בחוזקה קולות דומים נשמרים נפרדים כשהקלטה ארוכה מעובדת בחלונות: שמרני מאחה יותר, אגרסיבי שומר יותר קולות נפרדים. הקלטות קצרות אינן מושפעות.</string>
+    <string name="speaker_sensitivity_conservative">שמרני</string>
+    <string name="speaker_sensitivity_balanced">מאוזן</string>
+    <string name="speaker_sensitivity_aggressive">אגרסיבי</string>
     <string name="performance_settings_title">ביצועים וזיכרון</string>
     <string name="performance_settings_summary">תהליכונים, ספק, הגנת זיכרון ואבחון</string>
     <string name="automation_settings_title">אוטומציה והאצה חוצה</string>

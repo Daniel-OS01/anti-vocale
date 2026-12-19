@@ -87,6 +87,71 @@ class HistoryWordTapChainTest {
         }
     }
 
+    // TASK-1079: the diarized chain. The History tab shows the annotated
+    // rendering; its SPEAKER/UNKNOWN prefixes used to break the plain
+    // word-count alignment, leaving diarized rows read-only.
+    @Test
+    fun `every word and prefix of the annotated rendering taps its start on a diarized row`() {
+        val cues = listOf(
+            TimedSegment(0, 6_000, "prima frase lunga", speaker = 0, words = listOf(
+                TimedWord(100, 200), TimedWord(300, 400), TimedWord(500, 600))),
+            TimedSegment(6_000, 12_000, "poi tocca qui", speaker = null, words = listOf(
+                TimedWord(6_100, 6_200), TimedWord(6_300, 6_400), TimedWord(6_500, 6_600))),
+            TimedSegment(12_000, 18_000, "e la voce torna", speaker = 1, words = listOf(
+                TimedWord(12_100, 12_200), TimedWord(12_300, 12_400), TimedWord(12_500, 12_600), TimedWord(12_700, 12_800))),
+        )
+        val stored = cues.joinToString(" ") { it.text } // the un-polished shape a run stores
+        val annotated = SubtitleFormatter.annotatedWithTaps(stored, cues)
+        assertNotNull("the diarized row gains taps", annotated)
+        val rendered = annotated!!.text
+        assertEquals("SPEAKER 1: prima frase lunga\nUNKNOWN SPEAKER: poi tocca qui\nSPEAKER 2: e la voce torna", rendered)
+        assertEquals("the rendering is what the History tab displays",
+            SubtitleFormatter.nullableAnnotated(stored, cues), rendered)
+        val taps = TranscriptWordTaps.of(rendered, annotated.startsMs)
+        // word tokens tap their own start...
+        assertEquals(300L, taps!!.startMsAt(rendered.indexOf("frase")))
+        assertEquals(6_500L, taps.startMsAt(rendered.indexOf("qui")))
+        assertEquals(12_500L, taps.startMsAt(rendered.indexOf("voce")))
+        // ...and prefix tokens seek the turn's first word.
+        assertEquals(100L, taps.startMsAt(rendered.indexOf("SPEAKER 1")))
+        assertEquals(6_100L, taps.startMsAt(rendered.indexOf("UNKNOWN")))
+        assertEquals(12_100L, taps.startMsAt(rendered.indexOf("SPEAKER 2")))
+    }
+
+    @Test
+    fun `a re-split half without measured words taps on the envelope estimate`() {
+        // SpeakerResplit's SILENCE_GAP halves never persist word timing (WORD_BOUNDARY halves carry sliced measured spans since TASK-1115); the tap surface
+        // estimates them like it does wordsEstimated rows.
+        val cues = listOf(
+            TimedSegment(0, 6_000, "prima frase", speaker = 0, words = listOf(
+                TimedWord(100, 200), TimedWord(300, 400))),
+            TimedSegment(6_000, 18_000, "seconda meta senza tempi", speaker = 1, words = emptyList()),
+        )
+        val stored = cues.joinToString(" ") { it.text }
+        val annotated = SubtitleFormatter.annotatedWithTaps(stored, cues)
+        val taps = TranscriptWordTaps.of(annotated!!.text, annotated.startsMs)
+        // The half's 4 words spread evenly over 12s: "tempi", the fourth,
+        // starts at 6000 + 3*3000.
+        assertEquals(15_000L, taps!!.startMsAt(annotated.text.indexOf("tempi")))
+    }
+
+    @Test
+    fun `a blank cue does not kill the row's word taps`() {
+        // TASK-1065's empty-chunk rows: the blank cue renders no tokens, so
+        // the positional pairing survives it (the History gate must not
+        // demand word timing of a cue that contributes none).
+        val cues = listOf(
+            TimedSegment(0, 30_000, "", speaker = null, words = emptyList()),
+            TimedSegment(30_000, 36_000, "prima frase", speaker = 0, words = listOf(
+                TimedWord(30_100, 30_200), TimedWord(30_300, 30_400))),
+        )
+        val stored = cues.joinToString(" ") { it.text }.trim()
+        val annotated = SubtitleFormatter.annotatedWithTaps(stored, cues)
+        assertNotNull("the row with a blank chunk gains taps", annotated)
+        val taps = TranscriptWordTaps.of(annotated!!.text, annotated.startsMs)
+        assertEquals(30_300L, taps!!.startMsAt(annotated.text.indexOf("frase")))
+    }
+
     @Test
     fun `the probe-5 capitalization polish does not shift the mapping`() {
         // The same row shape where the polish pass changed case only

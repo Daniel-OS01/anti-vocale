@@ -23,6 +23,7 @@ import com.antivocale.app.data.local.LogDao
 import com.antivocale.app.receiver.TaskerRequestReceiver
 import com.antivocale.app.transcription.BackendRetention
 import com.antivocale.app.transcription.DualRefinementPolicy
+import com.antivocale.app.transcription.RequestOverrides
 import com.antivocale.app.transcription.TimedSegment
 import com.antivocale.app.transcription.TranscriptionBackendManager
 import com.antivocale.app.transcription.TranscriptionOrchestrator
@@ -174,7 +175,12 @@ class InferenceService : Service(), TranscriptionListener {
             isShareRequest: Boolean,
             source: String?,
             catchup: Boolean = false,
-        ): Boolean = (isShareRequest || source == SOURCE_VOICE_NOTE) && !catchup
+        ): Boolean = (isShareRequest || source == null || source == SOURCE_VOICE_NOTE) && !catchup
+            // TASK-1109 (pikatchu2k3 c2236bf0, scoped): a null source is the
+            // Tasker/broadcast origin (the one shape with a reply listener),
+            // which was silent on success; it now gets the result
+            // notification too. Auto-copy stays share-only and the auto-save
+            // keeps its own TASK-820 gate, so nothing else moves.
 
         /** Sources that never get a Tasker-style reply broadcast: every
          *  in-app origin has no legitimate listener, so the reply would be
@@ -190,6 +196,8 @@ class InferenceService : Service(), TranscriptionListener {
         const val EXTRA_SHARED_URI = "shared_uri"
         const val EXTRA_MIME_TYPE = "mime_type"
         const val EXTRA_BACKEND_OVERRIDE = "backend_override"
+        /** TASK-1084: the retranscribe speaker-count hint (0 = auto). */
+        const val EXTRA_SPEAKER_COUNT_HINT = "speaker_count_hint"
 
         /**
          * TASK-546 AC3: transient per-request language override (the chip's
@@ -333,6 +341,8 @@ class InferenceService : Service(), TranscriptionListener {
         val backendOverride: String? = null,
         /** TASK-546 AC3: request-scoped language override, like [backendOverride]. */
         val languageOverride: String? = null,
+        /** TASK-1084: the retranscribe speaker-count hint (0 = auto). */
+        val speakerCountHint: Int = 0,
         val trackIndex: Int = -1,
         /** TASK-274(f): reply-sink pin (null = pre-34 sender, unpinned reply). */
         val requesterPackage: String? = null,
@@ -575,6 +585,7 @@ class InferenceService : Service(), TranscriptionListener {
             senderName = intent?.getStringExtra(EXTRA_SENDER_NAME),
             backendOverride = intent?.getStringExtra(EXTRA_BACKEND_OVERRIDE),
             languageOverride = intent?.getStringExtra(EXTRA_LANGUAGE_OVERRIDE),
+            speakerCountHint = intent?.getIntExtra(EXTRA_SPEAKER_COUNT_HINT, 0) ?: 0,
             trackIndex = intent?.getIntExtra(TaskerRequestReceiver.EXTRA_SUBTITLE_TRACK_INDEX, -1) ?: -1,
             contentHash = intent?.getStringExtra(EXTRA_CONTENT_HASH),
             catchup = intent?.getBooleanExtra(EXTRA_CATCHUP, false) ?: false,
@@ -878,15 +889,18 @@ class InferenceService : Service(), TranscriptionListener {
                                 orchestrator.processRequest(
                                     taskId = request.taskId,
                                     requestType = request.requestType,
-                                    prompt = request.prompt,
                                     filePath = request.filePath,
-                                    source = request.source,
-                                    sourcePackage = request.sourcePackage,
-                                    backendOverride = request.backendOverride,
-                                    languageOverride = request.languageOverride,
-                                    trackIndex = request.trackIndex,
-                                    // TASK-1037: part of a session's frozen identity.
-                                    senderName = request.senderName,
+                                    overrides = RequestOverrides(
+                                        prompt = request.prompt,
+                                        source = request.source,
+                                        sourcePackage = request.sourcePackage,
+                                        backendOverride = request.backendOverride,
+                                        languageOverride = request.languageOverride,
+                                        speakerCountHint = request.speakerCountHint,
+                                        trackIndex = request.trackIndex,
+                                        // TASK-1037: part of a session's frozen identity.
+                                        senderName = request.senderName,
+                                    ),
                                     queuePosition = currentIndex,
                                     queueTotal = totalInBatch,
                                     context = applicationContext,
@@ -1078,9 +1092,19 @@ class InferenceService : Service(), TranscriptionListener {
                 // id, and closeSessionAsPartial handles the row update
                 // (ERROR isPartial with text kept), the session-row cleanup,
                 // and the paused-notification settle.
-                serviceScope.launch {
-                    runCatching { orchestrator.cancelSessionTask(taskId, applicationContext) }
-                }
+                // TRACKED (review finding): the retire below now stops
+                // synchronously, so an untracked cancel could die to
+                // onDestroy's scope cancel before it runs, leaving the
+                // PAUSED row and its notification stranded. The tracked
+                // list makes the retire join it first (TASK-336's list,
+                // already the general pending-teardown-work registry).
+                pendingResultNotifications.add(serviceScope.launch {
+                    try {
+                        runCatching { orchestrator.cancelSessionTask(taskId, applicationContext) }
+                    } finally {
+                        pendingResultNotifications.remove(coroutineContext[Job])
+                    }
+                })
                 Log.i(TAG, "Per-task cancel for unknown/finished $taskId; nothing to do")
                 // TASK-978 review: a control delivery that revived a dead
                 // process lands here with an empty queue. The delivery
@@ -1125,16 +1149,26 @@ class InferenceService : Service(), TranscriptionListener {
     }
 
     /**
-     * TASK-978/simplify: the ONE async retire, shared by the batch-cancel
-     * path and the control-action arms (which can arrive on a service with
-     * no work: a stale notification tap reviving a dead process, which the
+     * TASK-978/simplify: the shared retire, used by the batch-cancel path
+     * and the control-action arms (which can arrive on a service with no
+     * work: a stale notification tap reviving a dead process, which the
      * delivery promotion made foreground; unretired it would strand).
-     * The FULL teardown discipline (review finding): join the tracked
-     * result jobs first (a mid-write auto-save dying to onDestroy's scope
-     * cancel is the TASK-336/820 class), re-check idleness after the join
-     * (a batch enqueued in the window owns the service AND the keepalive:
-     * stopping it here would strip the freezer protection from a live
-     * batch, the burst-share race), then retire.
+     * Two arms: with nothing tracked it retires INLINE on the caller's
+     * thread (TASK-1080: the common empty case stays deterministic
+     * instead of racing an IO-launched stopSelf, which flaked the
+     * promotion-gate pause test); with tracked jobs pending it joins them
+     * first (a mid-write auto-save dying to onDestroy's scope cancel is
+     * the TASK-336/820 class), re-checks idleness after the join (a batch
+     * enqueued in the window owns the service AND the keepalive: stopping
+     * it there would strip the freezer protection from a live batch, the
+     * burst-share race), then retires. MUST run on the delivery (main)
+     * thread: every caller is an onStartCommand arm, and the inline arm's
+     * serialization against later deliveries leans on that. The stop id is
+     * captured at entry, the same discipline the bail arm
+     * (preserveFailedDelivery) uses for its async stop: a delivery landing
+     * mid-join makes the captured stopSelf stale, which the system
+     * ignores, instead of stopping the newer delivery's service with its
+     * own id.
      */
     private fun retireIfIdle() {
         // Entry guard (efficiency round): the common caller is a nav tap on
@@ -1508,7 +1542,7 @@ class InferenceService : Service(), TranscriptionListener {
         durationMs: Long,
         isMemoryFailure: Boolean,
         isDecodeError: Boolean,
-        titleRes: Int,
+        noSpeech: Boolean,
     ) {
         sendErrorReply(taskId, errorCode, errorMessage)
         forgetRequester(taskId)
@@ -1522,7 +1556,7 @@ class InferenceService : Service(), TranscriptionListener {
             // with the memory-protection state), so errorMessage is final.
             errorMessage,
             isMemoryFailure = isMemoryFailure,
-            titleRes = titleRes)
+            noSpeech = noSpeech)
     }
 
     // ---- Broadcast Replies ----
@@ -1812,10 +1846,10 @@ class InferenceService : Service(), TranscriptionListener {
         Log.i(TAG, "Updated notification with queue hint: $queuedCount queued")
     }
 
-    private fun showErrorNotification(errorMessage: String, isMemoryFailure: Boolean, titleRes: Int) {
+    private fun showErrorNotification(errorMessage: String, isMemoryFailure: Boolean, noSpeech: Boolean) {
         // TASK-625: composition lives in ResultNotificationFactory (both error
         // surfaces and the TEST_SPI simulate op share this one builder).
-        val notification = resultNotificationFactory.errorNotification(errorMessage, isMemoryFailure, titleRes)
+        val notification = resultNotificationFactory.errorNotification(errorMessage, isMemoryFailure, noSpeech)
 
         val id = ResultNotificationFactory.nextNotificationId()
         notificationManager.notify(id, notification)

@@ -167,8 +167,13 @@ internal class TestSpiOps(
             OP_DECODE_PROBE2_STATE -> decodeProbeStateOp()
             OP_SESSION_STATE -> sessionState()
             OP_SESSION_RESUME -> sessionResume(value)
+            OP_WORD_TAP -> wordTap(value, entry)
+            OP_PLAYBACK_STATE -> playbackState(value)
+            OP_PLAYBACK_STOP -> playbackStop()
             OP_SESSION_PAUSE -> sessionPause(value)
-            OP_TRANSCRIBE_FILE -> transcribeFile(value)
+            OP_SESSION_CANCEL -> sessionCancel(value)
+            OP_TRANSCRIBE_FILE -> transcribeFile(value, entry)
+            OP_EMBED_FILE -> embedFile(value)
             OP_HELP -> help()
             else -> help(error = if (op == null) null else "unknown op '$op'")
         }
@@ -292,6 +297,9 @@ internal class TestSpiOps(
             .put("textScalePreference", preferences.textScalePreference.first())
             .put("refinementEnabled", preferences.refinementEnabled.first())
             .put("speakerLabelsEnabled", preferences.speakerLabelsEnabled.first())
+            // TASK-1095: the diarization sensitivity step (a SpeakerSensitivity
+            // name; device trials flip it without scraping the subpage).
+            .put("speakerSensitivity", preferences.speakerSensitivity.first())
             // TASK-670 (GH #83): the named-labels privacy gate, readable and
             // settable over the SPI so device trials can flip it.
             .put("speakerIdEnabled", preferences.speakerIdEnabled.first())
@@ -379,6 +387,11 @@ internal class TestSpiOps(
             com.antivocale.app.transcription.Language.FILTER_ENTRIES + "",
             preferences::saveModelFilterLanguage),
         "punctuation" to Pair(PUNCTUATION_MODES, preferences::savePunctuationMode),
+        // TASK-1095: validated against the enum's names (a typo'd step must
+        // fail loudly, not silently resolve to BALANCED mid trial).
+        "speaker_sensitivity" to Pair(
+            com.antivocale.app.transcription.diarization.SpeakerSensitivity.entries.map { it.name },
+            preferences::saveSpeakerSensitivity),
         "provider" to Pair(InferenceProvider.options, preferences::saveInferenceProvider),
         "swipe_action" to Pair(PreferencesManager.SWIPE_ACTION_MODES, preferences::saveSwipeActionMode),
         // TASK-993: validated against SummaryPreset's keys (a typo'd preset
@@ -1181,6 +1194,143 @@ internal class TestSpiOps(
     }
 
     /**
+     * op=word_tap, value=&lt;row id&gt;, entry=&lt;token index or "mid"&gt; (TASK-1079):
+     * the History word-tap flow without the Compose click. Derives the row's
+     * taps exactly as the History tab does (annotatedWithTaps over the stored
+     * text and cues, TranscriptWordTaps.of positional pairing), resolves the
+     * Nth rendered token's audio start, and drives the SAME seekTo the tapped
+     * word drives (an idle row STARTS at the word). The reply carries the
+     * token, its start, and the controller state right after, so a scripted
+     * device proof reads the seek without hearing the audio.
+     */
+    private suspend fun wordTap(id: String?, entry: String?): String {
+        if (id.isNullOrBlank()) throw IllegalArgumentException("missing 'value' extra (the row id)")
+        val row = dao.getById(id) ?: throw IllegalArgumentException("no row with id '$id'")
+        // getById's lean projection omits the segments blob by design; the
+        // dedicated column query carries it.
+        val cues = com.antivocale.app.data.local.TimedSegmentsConverter.fromJson(
+            dao.getSegments(id).first())
+        if (cues.isEmpty()) {
+            throw IllegalArgumentException("row '$id' carries no cues")
+        }
+        // The History tab's two arms, in order: the diarized annotated arm,
+        // else the plain polished alignment (single-speaker rows, drifted
+        // annotations); the envelope estimate backs wordless cues in both.
+        val annotated = com.antivocale.app.util.SubtitleFormatter.annotatedWithTaps(row.result, cues)
+        val taps: com.antivocale.app.ui.components.TranscriptWordTaps?
+        val rendered: String
+        if (annotated != null) {
+            rendered = annotated.text
+            taps = com.antivocale.app.ui.components.TranscriptWordTaps.of(
+                annotated.text, annotated.startsMs)
+        } else {
+            val aligned = com.antivocale.app.util.SubtitleFormatter
+                .alignPolishedText(row.result, cues)
+                ?: throw IllegalArgumentException("row '$id' gains no taps (alignment failed)")
+            rendered = row.result
+            taps = com.antivocale.app.ui.components.TranscriptWordTaps.of(
+                rendered,
+                aligned.flatMap { cue ->
+                    (cue.words.ifEmpty {
+                        com.antivocale.app.transcription.TimedWords.proportionalEstimate(
+                            cue.text, cue.startMs, cue.endMs).orEmpty()
+                    }).map { it.startMs }
+                })
+        }
+        if (taps == null) throw IllegalArgumentException("token count drifted from the rendering")
+        val tokens = rendered.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val index = when (entry?.trim()) {
+            null, "", "mid" -> tokens.size / 2
+            else -> entry.trim().toIntOrNull()
+                ?.takeIf { it in tokens.indices }
+                ?: throw IllegalArgumentException("entry must be a token index 0..${tokens.size - 1} or 'mid'")
+        }
+        var offset = 0
+        var seen = 0
+        var from = 0
+        while (offset < rendered.length) {
+            if (rendered[offset].isWhitespace()) { offset++; continue }
+            from = offset
+            while (offset < rendered.length && !rendered[offset].isWhitespace()) offset++
+            if (seen == index) break
+            seen++
+        }
+        val startMs = taps.startMsAt(from)
+            ?: throw IllegalArgumentException("no start at token $index")
+        playbackController().seekTo(row.taskId, row.filePath, startMs)
+        // The prepared listener lands in ~100ms on-device; the state read is
+        // meaningful once durationMs is populated.
+        kotlinx.coroutines.delay(1_500)
+        return JSONObject()
+            .put("op", OP_WORD_TAP)
+            .put("id", row.id)
+            .put("taskId", row.taskId)
+            .put("tokenIndex", index)
+            .put("token", tokens[index])
+            .put("startMs", startMs)
+            .put("nowPlaying", nowPlayingJson(playbackController(), row.taskId))
+            .toString()
+    }
+
+    /**
+     * op=playback_state, value=&lt;taskId optional&gt;: the SPI playback
+     * controller's NowPlaying (null when idle). The TASK-1079 device proof's
+     * read side.
+     */
+    private fun playbackState(value: String?): String = JSONObject()
+        .put("op", OP_PLAYBACK_STATE)
+        .put("nowPlaying", nowPlayingJson(playbackController(), value?.takeIf { it.isNotBlank() }))
+        .toString()
+
+    /**
+     * op=playback_stop: pause and release the SPI playback controller (the
+     * scripted trial's cleanup; the controller is NOT the History tab's own
+     * instance, so this never touches a user-started playback).
+     */
+    private fun playbackStop(): String {
+        val controller = spiPlayback
+        spiPlayback = null
+        if (controller == null) return JSONObject()
+            .put("op", OP_PLAYBACK_STOP).put("stopped", false).toString()
+        controller.release()
+        return JSONObject().put("op", OP_PLAYBACK_STOP).put("stopped", true).toString()
+    }
+
+    private fun nowPlayingJson(
+        controller: com.antivocale.app.ui.components.ResultPlaybackController,
+        taskId: String?,
+    ): Any {
+        val state = controller.state.value ?: return JSONObject.NULL
+        return JSONObject()
+            .put("taskId", state.taskId)
+            .put("playing", state.playing)
+            .put("positionMs", state.positionMs)
+            .put("durationMs", state.durationMs)
+            .put("matchesTask", taskId == null || taskId == state.taskId)
+    }
+
+    /** The SPI's own playback controller, built like the History tab's
+     * (rememberResultPlayback's construction, non-composable). COMPANION
+     * state: the receiver builds a fresh TestSpiOps per broadcast. */
+    private fun playbackController(): com.antivocale.app.ui.components.ResultPlaybackController {
+        spiPlayback?.let { return it }
+        val context = appContext ?: throw IllegalArgumentException(
+            "playback not wired (debug receiver passes the app context)")
+        val attrs = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+        val audioManager = context.getSystemService(android.content.Context.AUDIO_SERVICE)
+            as android.media.AudioManager
+        val controller = com.antivocale.app.ui.components.ResultPlaybackController(
+            audioFocus = com.antivocale.app.ui.components.PlatformAudioFocus(audioManager, attrs),
+            speechAttributes = attrs,
+        )
+        spiPlayback = controller
+        return controller
+    }
+
+    /**
      * op=session_resume, value=&lt;taskId&gt;: dispatch a resume through the
      * production path ([AudioRequestIntent.resumeSession] + [InferenceEnqueue]),
      * the same shape the paused notification's Resume action rides. The ack
@@ -1211,12 +1361,7 @@ internal class TestSpiOps(
      * no-op). The pause itself lands at the next chunk boundary; verify
      * via session_state (PAUSED_USER) and the row (PAUSED).
      */
-    private suspend fun sessionPause(taskId: String?): String {
-        val context = appContext
-            ?: throw IllegalArgumentException("pause dispatch needs the app context")
-        if (taskId.isNullOrBlank()) {
-            throw IllegalArgumentException("missing 'value' extra (the session taskId)")
-        }
+    private fun sessionPause(taskId: String?): String =
         // TASK-1037 phase 4: the op rides the SAME production delivery the
         // History row and the notification button use (the control-service
         // intent), so a device proof exercises the real path; the
@@ -1224,17 +1369,41 @@ internal class TestSpiOps(
         // inside the service. The start is only restricted when no service
         // is running (nothing pausable anyway), reported as dispatched
         // false with the reason instead of failing the broadcast.
-        val intent = com.antivocale.app.service.AudioRequestIntent.pauseTask(context, taskId)
+        dispatchControl(OP_SESSION_PAUSE, taskId,
+            com.antivocale.app.service.AudioRequestIntent::pauseTask)
+
+    /**
+     * op=session_cancel, value=&lt;taskId&gt;: dispatches the production
+     * ACTION_CANCEL_TASK control delivery (the History row's cancel), so a
+     * device proof can time how fast a running pass stops (TASK-1060.5's
+     * cancel latency). Same ack shape as session_pause; the outcome lands on
+     * the log row (CANCELLED) and in session_state.
+     */
+    private fun sessionCancel(taskId: String?): String =
+        dispatchControl(OP_SESSION_CANCEL, taskId,
+            com.antivocale.app.service.AudioRequestIntent::cancelTask)
+
+    /** The shared control-delivery body of session_pause and session_cancel. */
+    private fun dispatchControl(
+        op: String,
+        taskId: String?,
+        build: (android.content.Context, String) -> android.content.Intent,
+    ): String {
+        val context = appContext
+            ?: throw IllegalArgumentException("$op dispatch needs the app context")
+        if (taskId.isNullOrBlank()) {
+            throw IllegalArgumentException("missing 'value' extra (the session taskId)")
+        }
         var failure: String? = null
         val dispatched = try {
-            context.startService(intent)
+            context.startService(build(context, taskId))
             true
         } catch (e: Exception) {
             failure = e.javaClass.simpleName
             false
         }
         val reply = JSONObject()
-            .put("op", OP_SESSION_PAUSE)
+            .put("op", op)
             .put("taskId", taskId)
             .put("dispatched", dispatched)
         failure?.let { reply.put("error", it) }
@@ -1250,7 +1419,7 @@ internal class TestSpiOps(
      * spi-tr-prefixed so scripted runs stay identifiable in History beside
      * real ones. Errors: missing path, or the path is not a readable file.
      */
-    private fun transcribeFile(path: String?): String {
+    private fun transcribeFile(path: String?, entry: String?): String {
         val context = appContext
             ?: throw IllegalArgumentException("transcribe dispatch needs the app context")
         if (path.isNullOrBlank()) {
@@ -1262,9 +1431,12 @@ internal class TestSpiOps(
         }
         val taskId = "spi-tr-${System.currentTimeMillis()}-" +
             java.util.UUID.randomUUID().toString().substring(0, 8)
+        // TASK-1084: entry carries the optional speaker-count hint
+        // ("2", "3", ...); absent or unparseable = auto.
+        val speakerHint = entry?.trim()?.toIntOrNull()?.coerceAtLeast(0) ?: 0
         val intent = com.antivocale.app.service.AudioRequestIntent.make(
             context, com.antivocale.app.service.InferenceService.SOURCE_SHARE,
-            taskId, file.absolutePath)
+            taskId, file.absolutePath, speakerCountHint = speakerHint)
         val outcome = com.antivocale.app.service.InferenceEnqueue.start(context, intent)
         return JSONObject()
             .put("op", OP_TRANSCRIBE_FILE)
@@ -1273,7 +1445,62 @@ internal class TestSpiOps(
             .toString()
     }
 
-
+    /**
+     * op=embed_file, value=<absolute path of a 16 kHz mono 16-bit PCM wav>:
+     * the runtime-divergence instrument (2026-12-01 investigation). Reads
+     * the WAV samples directly (no MediaCodec: a 16k-mono PCM wav is exact),
+     * runs the app's titanet extractor on them, and returns the raw
+     * embedding vector as JSON numbers so the desktop twin can compute the
+     * same vector through the Python wheel and read the cosine against
+     * Fable's bands (<1e-3 noise, 1e-3..1e-2 quantized-kernel difference,
+     * >1e-2 different input). Numbers only, no transcription, no write.
+     */
+    private fun embedFile(path: String?): String {
+        val context = appContext
+            ?: throw IllegalArgumentException("embed dispatch needs the app context")
+        if (path.isNullOrBlank()) {
+            throw IllegalArgumentException("missing 'value' extra (the absolute wav path)")
+        }
+        val file = java.io.File(path)
+        if (!file.isFile) throw IllegalArgumentException("not a file: $path")
+        val bytes = file.readBytes()
+        // 16 kHz mono 16-bit PCM. The chunk walk lives in WavUtils (one WAV
+        // parser in the codebase, TASK-370-hardened); this op reads the fmt
+        // shape and the payload through it, then Int16 -> Float32.
+        val format = com.antivocale.app.util.WavUtils.formatOf(bytes)
+            ?: throw IllegalArgumentException("not a RIFF/WAVE file: $path")
+        val sampleRate = format.sampleRate
+        if (sampleRate != 16_000 || format.channels != 1 || format.bitsPerSample != 16) {
+            throw IllegalArgumentException(
+                "need a 16 kHz mono 16-bit PCM wav " +
+                    "(rate=$sampleRate ch=${format.channels} bits=${format.bitsPerSample})")
+        }
+        val payload = com.antivocale.app.util.WavUtils.stripWavHeader(bytes)
+        val n = payload.size / 2
+        val samples = FloatArray(n)
+        for (i in 0 until n) {
+            val lo = payload[2 * i].toInt() and 0xFF
+            val hi = payload[2 * i + 1].toByte().toInt()
+            samples[i] = ((hi shl 8) or lo) / 32768.0f
+        }
+        val extractor = com.antivocale.app.transcription.diarization.SpeakerEmbeddings.create(
+            com.antivocale.app.transcription.diarization.DiarizationModels.embeddingFile(context), 4)
+            .getOrElse { throw IllegalArgumentException("extractor load failed: ${it.message}") }
+        // The titanet session is a ~40MB native allocation; production
+        // releases it in finally (WindowedDiarizer), and a series of probes
+        // in one process must not leak one extractor per call.
+        val embedding = try {
+            extractor.compute(samples, sampleRate)
+        } finally {
+            extractor.release()
+        }
+        return JSONObject()
+            .put("op", OP_EMBED_FILE)
+            .put("samples", n)
+            .put("dim", embedding.size)
+            .put("vector", org.json.JSONArray(embedding.map { it.toDouble() }))
+            .toString()
+    }
 
     /**
      * op=decode_probe2, value=&lt;file path&gt;, entry=&lt;offset samples&gt;:
@@ -1307,6 +1534,12 @@ internal class TestSpiOps(
             var delivered = 0L
             var expected: Long? = null
             var failure: String? = null
+            // 2026-12-01 runtime investigation: an incremental SHA-256 over
+            // the delivered float32 PCM, so the async probe can cross-check
+            // the device decode against a desktop decode of the same file
+            // (the sync op reports it but dies in the broadcast window on
+            // long files).
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
             try {
                 com.antivocale.app.audio.AudioPreprocessor()
                     .prepareAudioStream(filePath, startOffsetSamples = offset)
@@ -1314,8 +1547,10 @@ internal class TestSpiOps(
                         when (event) {
                             is com.antivocale.app.audio.AudioPreprocessor.StreamEvent.Header ->
                                 expected = (event.header.totalDurationSeconds * 16000).toLong()
-                            is com.antivocale.app.audio.AudioPreprocessor.StreamEvent.Chunk ->
+                            is com.antivocale.app.audio.AudioPreprocessor.StreamEvent.Chunk -> {
                                 delivered += event.chunk.samples.size
+                                digestFloat32(digest, event.chunk.samples)
+                            }
                         }
                     }
             } catch (e: Exception) {
@@ -1332,7 +1567,8 @@ internal class TestSpiOps(
             val body = buildString {
                 append("""{"op":"decode_probe2_state","running":false,"everRan":true,"file":"$filePath","""")
                 append(""""offsetSamples":$offset,"deliveredSamples":$delivered,""")
-                append(""""expectedSamples":${exp ?: "null"},"earlyEos":$earlyEos""")
+                append(""""expectedSamples":${exp ?: "null"},"earlyEos":$earlyEos,""")
+                append(""""pcmSha256":"${digest.digest().joinToString("") { "%02x".format(it) }}"""")
                 if (failure != null) append(""","error":"${failure.replace('"', '\'')}"""")
                 append("}")
             }
@@ -1343,6 +1579,19 @@ internal class TestSpiOps(
     }
 
     private fun decodeProbeStateOp(): String = decodeProbeState.get()
+
+        /**
+         * Feeds [digest] the samples serialized as little-endian float32, the
+         * EXACT byte layout the desktop twin digests (one recipe in this file:
+         * decodeProbe's streaming arm, decode_probe2's incremental arm, and
+         * [sha16k] all route through here, so the cross-check cannot drift).
+         */
+        private fun digestFloat32(digest: java.security.MessageDigest, samples: FloatArray) {
+            val buffer = java.nio.ByteBuffer.allocate(samples.size * 4)
+                .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            samples.forEach { buffer.putFloat(it) }
+            digest.update(buffer.array())
+        }
 
     private suspend fun decodeProbe(filePath: String?, offsetRaw: String?): String {
         if (filePath.isNullOrBlank()) {
@@ -1360,11 +1609,7 @@ internal class TestSpiOps(
             pre.prepareAudioStream(filePath, startOffsetSamples = startOffset).collect { event ->
                 when (event) {
                     is com.antivocale.app.audio.AudioPreprocessor.StreamEvent.Chunk -> {
-                        val buffer = java.nio.ByteBuffer
-                            .allocate(event.chunk.samples.size * 4)
-                            .order(java.nio.ByteOrder.LITTLE_ENDIAN)
-                        event.chunk.samples.forEach { buffer.putFloat(it) }
-                        digest.update(buffer.array())
+                        digestFloat32(digest, event.chunk.samples)
                         samples += event.chunk.samples.size
                         kept += event.chunk.samples
                     }
@@ -1384,9 +1629,9 @@ internal class TestSpiOps(
         }
 
         fun sha16k(samples: FloatArray): String {
-            val buffer = java.nio.ByteBuffer.allocate(samples.size * 4).order(java.nio.ByteOrder.LITTLE_ENDIAN)
-            samples.forEach { buffer.putFloat(it) }
-            return java.security.MessageDigest.getInstance("SHA-256").digest(buffer.array()).joinToString("") { "%02x".format(it) }
+            val digest = java.security.MessageDigest.getInstance("SHA-256")
+            digestFloat32(digest, samples)
+            return digest.digest().joinToString("") { "%02x".format(it) }
         }
 
         val full = runDecode(0L)
@@ -1899,6 +2144,10 @@ internal class TestSpiOps(
         .toString()
 
     companion object {
+        /** TASK-1079: the SPI playback controller slot (see
+         * playbackController; one per process, released by playback_stop). */
+        @Volatile private var spiPlayback: com.antivocale.app.ui.components.ResultPlaybackController? = null
+
         /** TASK-984: single-flight guard for the async import arm. A NEW
          *  TestSpiOps is built per broadcast, so instance state cannot see a
          *  previous dispatch; this process-wide flag is the one place both
@@ -1983,6 +2232,13 @@ internal class TestSpiOps(
         /** TASK-912: value=<text>, entry=<sourcePackage optional>; a result
          *  notification through the production factory. */
         const val OP_NOTIFY_TEXT = "notify_text"
+        /** TASK-1079: value=<row id>, entry=<token index or "mid">; the
+         * History word-tap flow without the click, driving the real seek. */
+        const val OP_WORD_TAP = "word_tap"
+        /** TASK-1079: value=<taskId optional>; the SPI playback state. */
+        const val OP_PLAYBACK_STATE = "playback_state"
+        /** TASK-1079: pause+release the SPI playback controller. */
+        const val OP_PLAYBACK_STOP = "playback_stop"
         const val OP_HELP = "help"
         const val OP_DECODE_PROBE = "decode_probe"
         /** TASK-1037 device investigation: the async long-file probe + its state op. */
@@ -2000,7 +2256,9 @@ internal class TestSpiOps(
         const val OP_SESSION_STATE = "session_state"
         const val OP_SESSION_RESUME = "session_resume"
         const val OP_SESSION_PAUSE = "session_pause"
+        const val OP_SESSION_CANCEL = "session_cancel"
         const val OP_TRANSCRIBE_FILE = "transcribe_file"
+        const val OP_EMBED_FILE = "embed_file"
 
         /** search op rendered-row cap (full count rides beside it). */
         const val SEARCH_ROW_CAP = 20
@@ -2026,7 +2284,7 @@ internal class TestSpiOps(
          * both are intercepted receiver-side before handle() runs, so they
          * live in the receiver's own table.
          */
-        val OPS = listOf(OP_GET, OP_SET, OP_RECORDS, OP_RECORD_DELETE, OP_IDENTITY_CACHE, OP_IMPORT, OP_IMPORT_STATE, OP_IMPORT_CANCEL, OP_IMPORT_RETRY, OP_NOTIFY_MEMORY_ERROR, OP_CLIPBOARD, OP_NOTIFICATIONS, OP_RAM_TIER, OP_UNLOAD, OP_VOICE_NOTE_STATE, OP_MODEL_DOWNLOAD, OP_CLEAR_ORPHANED, OP_BUNDLE_EXPORT, OP_BUNDLE_IMPORT, OP_MODEL_PRESENT, OP_SEARCH, OP_LOG, OP_LOG_READ, OP_LOG_DELETE, OP_VOICE_NOTE_WATERMARK_RESET, OP_VOICE_NOTE_SIMULATE, OP_NOTIFY_TEXT, OP_DECODE_PROBE, OP_DECODE_PROBE2, OP_DECODE_PROBE2_STATE, OP_SESSION_STATE, OP_SESSION_RESUME, OP_SESSION_PAUSE, OP_TRANSCRIBE_FILE, OP_HELP)
+        val OPS = listOf(OP_GET, OP_SET, OP_RECORDS, OP_RECORD_DELETE, OP_IDENTITY_CACHE, OP_IMPORT, OP_IMPORT_STATE, OP_IMPORT_CANCEL, OP_IMPORT_RETRY, OP_NOTIFY_MEMORY_ERROR, OP_CLIPBOARD, OP_NOTIFICATIONS, OP_RAM_TIER, OP_UNLOAD, OP_VOICE_NOTE_STATE, OP_MODEL_DOWNLOAD, OP_CLEAR_ORPHANED, OP_BUNDLE_EXPORT, OP_BUNDLE_IMPORT, OP_MODEL_PRESENT, OP_SEARCH, OP_LOG, OP_LOG_READ, OP_LOG_DELETE, OP_VOICE_NOTE_WATERMARK_RESET, OP_VOICE_NOTE_SIMULATE, OP_NOTIFY_TEXT, OP_DECODE_PROBE, OP_DECODE_PROBE2, OP_DECODE_PROBE2_STATE, OP_SESSION_STATE, OP_SESSION_RESUME, OP_SESSION_PAUSE, OP_SESSION_CANCEL, OP_TRANSCRIBE_FILE, OP_EMBED_FILE, OP_WORD_TAP, OP_PLAYBACK_STATE, OP_PLAYBACK_STOP, OP_HELP)
         /** clipboard op cap: keeps the result string far under the binder limit (TASK-506 class). */
         const val CLIPBOARD_TEXT_CAP = 64 * 1024
 

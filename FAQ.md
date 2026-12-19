@@ -21,7 +21,7 @@ The app-level ceiling is four hours per run on the streaming path (long recordin
 | Whisper | 30 s | chunked by the app, any length up to the app ceiling |
 | Qwen3-ASR | 30 s | chunked by the app, any length up to the app ceiling |
 | Parakeet TDT | 1:00 app-side chunking (the model's own hard cap is 6:40) | chunked by the app ([#50](https://github.com/RisorseArtificiali/anti-vocale/issues/50)), chunk length sized to free RAM ([#44](https://github.com/RisorseArtificiali/anti-vocale/issues/44)) |
-| Gemma (LLM) | 30 s | currently one segment |
+| Gemma (LLM) | 30 s | chunked by the app, but its VAD-aligned segmentation is forced, so every run decodes whole-file: device-memory ceiling (typically 10-25 min; the error message states your exact limit) |
 | Nemotron 3.5 (streaming) | no known limit (streams) | app ceiling (4 h per run) |
 | Whistle | no known limit | whole-file decode: device-memory ceiling (typically 10-25 min; the error message states your exact limit) |
 | GigaAM v3 | 0:30 app-side chunking (the model's own crash cap is 3:20, but quality degrades well before that) | chunked by the app, any length up to the app ceiling |
@@ -30,11 +30,11 @@ The Parakeet limit is not arbitrary: the model's attention has a hard 5000-frame
 
 Every "any length" in the table above means *the app does the splitting for you in software*: no model itself handles arbitrary length in one pass. The "no known limit" rows are models with no measured cap and no app-side splitting: Nemotron streams (app ceiling 4 h per run), while Whistle decodes the whole file in memory, so its practical ceiling is the device-memory one below (typically 10 to 25 minutes).
 
-The absolute ceilings ([#73](https://github.com/RisorseArtificiali/anti-vocale/issues/73)): 4 hours for the streaming decode path, and files above 2GB are refused. With VAD enabled the whole audio is decoded into memory at once, so the maximum length depends on your device's memory (typically 10 to 25 minutes); the error message tells you the exact limit on your device. Turn VAD off for long recordings, or use a model the app chunks automatically.
+The absolute ceilings ([#73](https://github.com/RisorseArtificiali/anti-vocale/issues/73)): 4 hours for the streaming decode path, and files above 2GB are refused. With VAD enabled the whole audio is decoded into memory at once, so the maximum length depends on your device's memory (typically 10 to 25 minutes); the error message tells you the exact limit on your device. Turn VAD off for long recordings with models whose segmentation is not forced, or use a model the app chunks automatically (Gemma is the forced-alignment exception above).
 
 ### Why does the app say "Audio exceeds 11 minute limit on this path"?
 
-The number is your phone's, not a fixed app limit. The message appears on the **Strip Silence (VAD)** path: with VAD enabled the whole recording is decoded into memory at once, so the maximum length is derived from how much memory your device has (typically 10 to 25 minutes, and the message always states your exact limit). For models the app chunks, this switch now happens automatically: a recording longer than the VAD limit is streamed instead, and the result notification notes "Without silence stripping" when it happened. The message still appears for recordings above 4 hours, and for models that need the VAD. To keep silence stripping on long recordings with those models, turn off **Settings → Strip Silence (VAD)**. If you remember an old fixed "10 minute limit", that limit no longer exists; this message is its honest, per-device replacement.
+The number is your phone's, not a fixed app limit. The message appears on the **Strip Silence (VAD)** path: with VAD enabled the whole recording is decoded into memory at once, so the maximum length is derived from how much memory your device has (typically 10 to 25 minutes, and the message always states your exact limit). For models the app chunks, this switch now happens automatically: a recording longer than the VAD limit is streamed instead, and the result notification notes "Without silence stripping" when it happened. The message still appears for recordings above 4 hours, and for models that need the VAD: Gemma's own audio path forces VAD-aligned segmentation, so it always decodes the whole file in memory and the toggle cannot lift that ceiling (the Models tab labels it accordingly). For every other chunked model, a recording longer than the VAD limit streams automatically; if you want to force that path yourself, turn off **Settings → Strip Silence (VAD)**. If you remember an old fixed "10 minute limit", that limit no longer exists; this message is its honest, per-device replacement.
 
 ### Why did my transcription stop while the app was in the background?
 
@@ -196,6 +196,10 @@ This is the manufacturer's background restriction, not a bug in the transcriptio
 1. Open the app once after sharing: the frozen work resumes and the result arrives within seconds.
 2. Make the app exempt from battery optimization (Settings, or the card the app shows on affected devices). On the most aggressive builds this is not always enough.
 3. Turn on Settings, "Background transcription protection" ([#67](https://github.com/RisorseArtificiali/anti-vocale/pull/67)): the app plays an inaudible stream while a transcription runs, which these systems treat as active playback and stop freezing mid-work. It is off by default because it keeps the audio path awake for the duration of each transcription.
+
+### A long recording comes back as one block without speaker labels. Why?
+
+Speaker identification on multi-hour recordings used to have a duration ceiling: above it the pass was skipped silently, with no error, and the transcript came out as a single block. Current snapshots process long recordings in windows with one global speaker identity across the whole file, so a one- or two-hour recording is attributed end to end on ordinary devices. The two diarization models are downloaded at first use, so the first labeled run needs connectivity; after that everything stays on the device. Make sure "Identify speakers" is on, import the file directly, and if a long recording still comes back as one block on the latest snapshot, that is a bug worth reporting ([#190](https://github.com/RisorseArtificiali/anti-vocale/issues/190)).
 
 ### My downloaded model disappeared and the app asks me to download it again. Why?
 

@@ -230,8 +230,8 @@ error_model_missing_sibling,"Some model files were missing, so the app removed t
 error_native,"An internal error occurred during transcription. If this persists, try a different model.",plain,
 error_not_initialized,No model is loaded. Open the Model tab to download or select one.,plain,
 error_model_unavailable,The selected model is no longer available. Open the Model tab and select another one.,plain,
-error_audio_too_long_streaming,Audio longer than 4 hours is not supported.,plain,
-error_audio_too_long_whole_file,"This audio is longer than the %1$d minute limit this device can process in a single pass (the limit depends on available memory). For long recordings use a model the app splits automatically, with VAD off.",formatted,keep verbatim: ['%1$d']
+error_audio_too_long_streaming,Audio longer than 4 hours is not supported: 4 hours is the hard session limit of the streaming path.,plain,
+error_audio_too_long_whole_file,"This audio is longer than the %1$d minute limit this device can process in a single pass (the limit depends on available memory). For long recordings use a model the app splits automatically, with VAD off: that path handles recordings up to 4 hours.",formatted,keep verbatim: ['%1$d']
 error_file_too_large,Audio files larger than 2GB are not supported.,plain,
 error_file_not_found,Audio file not found,plain,
 error_invalid_format,Unable to determine audio format,plain,
@@ -334,7 +334,8 @@ processing_queue_chunk,Processing chunk %1$d/%2$d (%3$d of %4$d)…,formatted,"k
 generating_text,Generating text response…,plain,
 download_models,Gemma Models,plain,
 gemma_advanced_features_description,"Full multimodal LLMs with advanced features: transcription, text transformation, and enrichment.",plain,
-model_limit_chunked,Long audio is split automatically; up to %1$d hours per run,formatted,keep verbatim: ['%1$d']
+model_limit_chunked,"Long audio is split automatically; up to %1$d hours per run, device memory otherwise",formatted,keep verbatim: ['%1$d']
+model_limit_chunked_memory_capped,Long audio is split automatically; length is limited by device memory,plain,
 requires_huggingface_token,Requires HuggingFace token.,plain,
 add_in_settings,Add in Settings,plain,
 recommended,Recommended,plain,
@@ -516,6 +517,8 @@ share_format_vtt,WebVTT (.vtt),plain,
 share_format_no_cues,This entry has no timestamps stored; the timed options will share plain text.,plain,
 share_format_txt_file_audio_name,Text file named after the audio (%1$s),formatted,keep verbatim: ['%1$s']
 share_format_txt_file_audio_name_date,"Text file named after the audio, with date (%1$s)",formatted,keep verbatim: ['%1$s']
+share_format_original_audio,Original audio,plain,
+share_audio,Share audio,plain,
 saved_to_folder_nameless,Saved to %1$s,formatted,keep verbatim: ['%1$s']
 default_prompt_title,Default Prompt,plain,
 default_prompt_description,Instruction given to the model during transcription. Leave empty to use the built-in prompt.,plain,
@@ -999,6 +1002,9 @@ language_chip_detected_body,Auto-detected: %1$s. Wrong language? Change the tran
 language_chip_pinned_body,"Pinned: %1$s. To change it, open the transcription language setting.",formatted,keep verbatim: ['%1$s']
 language_chip_open_setting,Open language setting,plain,
 language_chip_re_run,Re-run with a language,plain,
+voices_chip_label,Voices,plain,
+voices_dialog_title,Re-run with a speaker count,plain,
+voices_dialog_body,"The audio is transcribed again, keeping at most this many speakers. Useful when the count came out wrong.",plain,
 curated_section_title,For your language,plain,
 curated_browse_all,Browse all languages,plain,
 curated_why_distil_it,Fine-tuned for Italian: the most accurate choice,plain,
@@ -1058,6 +1064,11 @@ external_family_dolphin,Dolphin,plain,
 external_family_dolphin_help,Expects model + tokens files; multi-language (zh/en base),plain,
 speaker_settings_title,Diarization,plain,
 speaker_settings_summary,Speaker labels and named identities,plain,
+speaker_sensitivity_group_title,Speaker sensitivity,plain,
+speaker_sensitivity_group_description,"How strictly similar voices are kept apart when a long recording is processed in windows: conservative merges more, aggressive keeps more voices separate. Short recordings are not affected.",plain,
+speaker_sensitivity_conservative,Conservative,plain,
+speaker_sensitivity_balanced,Balanced,plain,
+speaker_sensitivity_aggressive,Aggressive,plain,
 performance_settings_title,Performance and memory,plain,
 performance_settings_summary,"Threads, provider, memory protection and diagnostics",plain,
 automation_settings_title,Automation and offload,plain,

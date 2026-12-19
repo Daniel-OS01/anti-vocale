@@ -27,6 +27,10 @@ data class TranscriptionSessionEntity(
     val source: String,
     val sourcePackage: String? = null,
     val senderName: String? = null,
+    /** TASK-1088: the declared speaker count (0 = auto), frozen at the
+     *  engage like the other identity columns. A resumed stint restores it
+     *  or its end-of-run speaker pass silently degrades to auto clustering. */
+    val speakerCountHint: Int = 0,
     // Progress.
     /** One of the [STATE_*] constants; see the plan's state machine. */
     val state: String,
@@ -49,6 +53,17 @@ data class TranscriptionSessionEntity(
      * loop instead of asking the user to Cancel their way out.
      */
     val noProgressParkCount: Int = 0,
+    /**
+     * TASK-1111: the session-sticky chunk cap, null until the first stint
+     * computes one (pre-migration rows included: null means re-derive
+     * fresh, no constraint). A ratchet: every stint serves
+     * min(frozen, freshlyDerived) and persists the min back, so the value
+     * is always the smallest cap this session has ever served and a
+     * resumed stint continues the baseline's chunk grid whenever memory
+     * allows. Never widened mid-session (memory safety keeps authority:
+     * a fresh derivation smaller than frozen wins).
+     */
+    val chunkCapSeconds: Int? = null,
     val createdAtMs: Long,
     val updatedAtMs: Long,
 ) {

@@ -1,12 +1,15 @@
 package com.antivocale.app.util
 
 import com.antivocale.app.transcription.TimedSegment
+import com.antivocale.app.transcription.TimedWord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SubtitleFormatterTest {
+
+    private val WHITESPACE = Regex("\\s+")
 
     private val twoCues = listOf(
         TimedSegment(startMs = 0, endMs = 4_000, text = "prima frase"),
@@ -171,7 +174,93 @@ class SubtitleFormatterTest {
                 labeledCue(13_000, null, "..."),
                 labeledCue(17_000, 0, "A dopo."),
             ))
-        assertEquals("SPEAKER 1: Ciao.\nCome va?\nSPEAKER 2: Bene, tu?\n...\nSPEAKER 1: A dopo.", annotated)
+        assertEquals("SPEAKER 1: Ciao.\nCome va?\nSPEAKER 2: Bene, tu?\nUNKNOWN SPEAKER: ...\nSPEAKER 1: A dopo.", annotated)
+    }
+
+    @Test
+    fun unlabeledRunAfterALabeledTurn_opensOneUnknownTurnOnEverySurface() {
+        // TASK-1067: an unknown vote and a mixed cue in a row are ONE
+        // unattributed turn; the speaker after it re-prefixes.
+        val cues = listOf(
+            labeledCue(0, 0, "uno"),
+            labeledCue(4_000, null, "due"),
+            TimedSegment(8_000, 11_000, "tre", speaker = null, mixedSpeakers = true),
+            labeledCue(12_000, 0, "quattro"),
+        )
+        assertEquals("SPEAKER 1: uno\nUNKNOWN SPEAKER: due\ntre\nSPEAKER 1: quattro",
+            SubtitleFormatter.speakerAnnotated(cues))
+        assertTrue(SubtitleFormatter.srt(cues).contains("UNKNOWN SPEAKER: due\n"))
+        assertTrue(SubtitleFormatter.vtt(cues).contains("UNKNOWN SPEAKER: due\n"))
+        assertTrue(SubtitleFormatter.timedTxt(cues).contains("UNKNOWN SPEAKER: due\n"))
+    }
+
+    // TASK-1079: the annotated rendering paired with its tappable spans.
+
+    private fun wordsCue(startMs: Long, speaker: Int?, text: String, firstWordStart: Long) =
+        labeledCue(startMs, speaker, text).copy(
+            words = text.split(WHITESPACE).filter { it.isNotBlank() }
+                .mapIndexed { i, _ -> TimedWord(firstWordStart + i * 100L, firstWordStart + i * 100L + 90L) })
+
+    @Test
+    fun speakerAnnotatedWithTaps_carriesAStartForEveryRenderedToken() {
+        val cues = listOf(
+            wordsCue(0, 0, "uno due", 1_000),
+            wordsCue(4_000, null, "tre", 5_000),
+            wordsCue(8_000, 1, "quattro", 9_000),
+        )
+        val taps = SubtitleFormatter.speakerAnnotatedWithTaps(cues)
+        val rendered = SubtitleFormatter.speakerAnnotated(cues)
+        assertEquals("the tap pairing renders exactly what speakerAnnotated renders",
+            rendered, taps?.text)
+        assertEquals("every rendered whitespace token carries a start",
+            rendered!!.split(WHITESPACE).count { it.isNotBlank() }, taps!!.startsMs.size)
+        // SPEAKER 1 uno due UNKNOWN SPEAKER tre SPEAKER 2 quattro: the
+        // prefix tokens seek the turn's first word, body words their own.
+        assertEquals(
+            listOf(1_000L, 1_000L, 1_000L, 1_100L, 5_000L, 5_000L, 5_000L, 9_000L, 9_000L, 9_000L),
+            taps.startsMs)
+    }
+
+    @Test
+    fun speakerAnnotatedWithTaps_aMultiTokenSpeakerNameStillCountsItsTokens() {
+        // "Alice Smith: " renders as two tokens; both must carry the turn's
+        // first word start so the consumer's token count still matches.
+        val cue = wordsCue(0, 0, "prima", 1_000).copy(speakerName = "Alice Smith")
+        val taps = SubtitleFormatter.speakerAnnotatedWithTaps(listOf(cue))
+        assertEquals("Alice Smith: prima", taps?.text)
+        assertEquals(listOf(1_000L, 1_000L, 1_000L), taps?.startsMs)
+    }
+
+    @Test
+    fun speakerAnnotatedWithTaps_nullOnlyOnUnlabeledRows_wordlessCuesEstimate() {
+        assertNull(SubtitleFormatter.speakerAnnotatedWithTaps(
+            listOf(wordsCue(0, null, "a", 0L), wordsCue(4_000, null, "b", 4_000L))))
+        // A labeled cue without measured words taps on the envelope
+        // estimate ("no words": 0..3000 spreads 0 / 1500), like a
+        // wordsEstimated row.
+        val taps = SubtitleFormatter.speakerAnnotatedWithTaps(
+            listOf(labeledCue(0, 0, "no words"), labeledCue(4_000, 1, "here")))
+        assertEquals("SPEAKER 1: no words\nSPEAKER 2: here", taps?.text)
+        assertEquals(listOf(0L, 0L, 0L, 1_500L, 4_000L, 4_000L, 4_000L), taps?.startsMs)
+    }
+
+    @Test
+    fun speakerAnnotatedWithTaps_polishedWordsCarryThePolishedStarts() {
+        val cues = listOf(
+            wordsCue(0, 0, "prima frase", 0L),
+            wordsCue(9_000, 1, "seconda", 9_000L),
+        )
+        val taps = SubtitleFormatter.speakerAnnotatedWithTaps(cues, "Prima frase. Seconda.")
+        assertEquals("SPEAKER 1: Prima frase.\nSPEAKER 2: Seconda.", taps?.text)
+        // Prima=0, frase=100, SPEAKER/2:/Seconda=9000.
+        assertEquals(listOf(0L, 0L, 0L, 100L, 9_000L, 9_000L, 9_000L), taps!!.startsMs)
+    }
+
+    @Test
+    fun leadingUnlabeledCues_keepNoMarker() {
+        // Nothing precedes them, so nothing can be read as continuing.
+        assertEquals("prima\nSPEAKER 1: dopo",
+            SubtitleFormatter.speakerAnnotated(listOf(labeledCue(0, null, "prima"), labeledCue(4_000, 0, "dopo"))))
     }
 
     @Test

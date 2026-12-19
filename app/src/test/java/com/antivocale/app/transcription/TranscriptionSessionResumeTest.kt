@@ -6,6 +6,11 @@ import com.antivocale.app.data.local.SessionDao
 import com.antivocale.app.data.local.TranscriptionSessionEntity
 import com.antivocale.app.service.TranscriptionListener
 import com.antivocale.app.ui.viewmodel.LogEntry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -16,6 +21,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 
@@ -43,41 +49,74 @@ import io.mockk.mockk
  */
 class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
 
-    /** In-memory SessionDao: the interface's walk helpers run over the maps. */
+    /**
+     * In-memory SessionDao: the interface's walk helpers run over the maps.
+     * Every operation checks cancellation first, as a real Room suspend DAO
+     * does at its dispatcher switch: a write from a cancelled coroutine
+     * throws CancellationException instead of landing (TASK-1071).
+     */
     private class FakeSessionDao : SessionDao {
         val sessions = mutableMapOf<String, TranscriptionSessionEntity>()
         val chunks = mutableMapOf<String, MutableList<SessionChunkEntity>>()
 
+        private suspend fun room() = currentCoroutineContext().ensureActive()
+
         override suspend fun upsertSession(session: TranscriptionSessionEntity) {
+            room()
             sessions[session.taskId] = session
+            // TASK-1111: the engaged/frozen cap is observable even after the
+            // row's terminal delete (a completed session removes its row).
+            session.chunkCapSeconds?.let { chunkCaps[session.taskId] = it }
         }
 
-        override suspend fun getSession(taskId: String): TranscriptionSessionEntity? =
-            sessions[taskId]
+        override suspend fun getSession(taskId: String): TranscriptionSessionEntity? {
+            room()
+            return sessions[taskId]
+        }
 
-        override suspend fun getActiveSessions(): List<TranscriptionSessionEntity> =
-            sessions.values.filter { it.state in setOf("ACTIVE", "COMPLETING") }
+        override suspend fun getActiveSessions(): List<TranscriptionSessionEntity> {
+            room()
+            return sessions.values.filter { it.state in setOf("ACTIVE", "COMPLETING") }
+        }
 
-        override suspend fun getPausedSessions(): List<TranscriptionSessionEntity> =
-            sessions.values.filter { it.state.startsWith("PAUSED") }
+        override suspend fun getPausedSessions(): List<TranscriptionSessionEntity> {
+            room()
+            return sessions.values.filter { it.state.startsWith("PAUSED") }
+        }
 
-        override suspend fun getLiveSourcePaths(): List<String> =
-            sessions.values.map { it.filePath }
+        override suspend fun getLiveSourcePaths(): List<String> {
+            room()
+            return sessions.values.map { it.filePath }
+        }
+
+        /** TASK-1111: the ratchet's persisted caps, keyed by task id. */
+        val chunkCaps = mutableMapOf<String, Int>()
+
+        override suspend fun updateChunkCapSeconds(taskId: String, cap: Int) {
+            room()
+            chunkCaps[taskId] = cap
+            sessions[taskId]?.let { sessions[taskId] = it.copy(chunkCapSeconds = cap) }
+        }
 
         override suspend fun deleteSessionRow(taskId: String) {
+            room()
             sessions.remove(taskId)
         }
 
         override suspend fun deleteChunksOf(taskId: String) {
+            room()
             chunks.remove(taskId)
         }
 
         override suspend fun insertChunk(chunk: SessionChunkEntity) {
+            room()
             chunks.getOrPut(chunk.taskId) { mutableListOf() }.add(chunk)
         }
 
-        override suspend fun getChunks(taskId: String): List<SessionChunkEntity> =
-            chunks[taskId]?.sortedBy { it.startSample } ?: emptyList()
+        override suspend fun getChunks(taskId: String): List<SessionChunkEntity> {
+            room()
+            return chunks[taskId]?.sortedBy { it.startSample } ?: emptyList()
+        }
     }
 
     private val sessionDao = FakeSessionDao()
@@ -113,33 +152,45 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         return sharedChunkSamples
     }
 
-    private fun stubStream() {
+    private fun stubStream(samplesOf: (Int) -> FloatArray = ::chunkAt) {
+        // One fake stream, two entry points: the fresh-run arm calls
+        // prepareAudioStream directly, the resumed arm (TASK-1041) calls
+        // prepareSessionResumedStream. Both honor the offset exactly like
+        // phase 1's decode-and-discard.
+        fun fakeFlow(offset: Long) = flow {
+            lastStreamOffset = offset
+            emit(AudioPreprocessor.StreamEvent.Header(AudioPreprocessor.StreamHeader(
+                sampleRate = 16000,
+                // The metadata duration lies long (the engagement
+                // authority): a 6-chunk stream that METADATA says is
+                // 40 minutes. The decoded samples are the content truth.
+                totalDurationSeconds = 2400.0,
+                expectedChunkCount = (chunkCount - (offset / chunkSamples).toInt()).coerceAtLeast(0),
+                startOffsetSamples = offset,
+            )))
+            val firstKept = (offset / chunkSamples).toInt()
+            for (i in firstKept until chunkCount) {
+                emit(AudioPreprocessor.StreamEvent.Chunk(AudioPreprocessor.StreamChunk(
+                    samples = samplesOf(i),
+                    sampleRate = 16000,
+                    chunkIndex = i - firstKept,
+                    isLast = i == chunkCount - 1,
+                )))
+            }
+        }
         every {
             audioPreprocessor.prepareAudioStream(
                 any(), any(), any(), any(), any(), any(), any(), any(), any())
         } answers {
             val offset = arg<Long>(8)
-            flow {
-                lastStreamOffset = offset
-                emit(AudioPreprocessor.StreamEvent.Header(AudioPreprocessor.StreamHeader(
-                    sampleRate = 16000,
-                    // The metadata duration lies long (the engagement
-                    // authority): a 6-chunk stream that METADATA says is
-                    // 40 minutes. The decoded samples are the content truth.
-                    totalDurationSeconds = 2400.0,
-                    expectedChunkCount = (chunkCount - (offset / chunkSamples).toInt()).coerceAtLeast(0),
-                    startOffsetSamples = offset,
-                )))
-                val firstKept = (offset / chunkSamples).toInt()
-                for (i in firstKept until chunkCount) {
-                    emit(AudioPreprocessor.StreamEvent.Chunk(AudioPreprocessor.StreamChunk(
-                        samples = chunkAt(i),
-                        sampleRate = 16000,
-                        chunkIndex = i - firstKept,
-                        isLast = i == chunkCount - 1,
-                    )))
-                }
-            }
+            fakeFlow(offset)
+        }
+        every {
+            audioPreprocessor.prepareSessionResumedStream(
+                any(), any(), any(), any(), any(), any())
+        } answers {
+            val offset = arg<Long>(2)
+            fakeFlow(offset)
         }
     }
 
@@ -158,10 +209,12 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         stubDecode { index -> Result.success(TranscriptionResult(text = "w$index")) }
     }
 
-    private fun stubDecode(answer: (Int) -> Result<TranscriptionResult>) {
-        io.mockk.coEvery { backend.transcribeAudio(any(), any(), any()) } answers {
-            answer(firstArg<FloatArray>()[0].toInt())
-        }
+    private fun stubDecode(answer: (Int) -> Result<TranscriptionResult>) =
+        stubDecodeFeed { samples -> answer(samples[0].toInt()) }
+
+    /** [stubDecode] seeing the whole fed array (ladder feeds shift a chunk's marker off index 0). */
+    private fun stubDecodeFeed(answer: (FloatArray) -> Result<TranscriptionResult>) {
+        io.mockk.coEvery { backend.transcribeAudio(any(), any(), any()) } answers { answer(firstArg()) }
     }
 
     /** The cues a token-less chunk of word i contributes (the positional cue). */
@@ -226,22 +279,165 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
     private var lastSegments: List<TimedSegment> = emptyList()
     private var lastIsPartial: Boolean = false
     private var lastFailedChunkCount: Int = 0
+    /** TASK-1088: what the windowed arm's seam received as the speaker count. */
+    private val windowedHints = mutableListOf<Int>()
 
     /** prepareSessionResume requires the History row to exist (the base's
      *  logDao stub answers null, which reads as a deleted row). */
-    private fun stubRow(taskId: String) {
+    private fun stubRow(taskId: String, status: String = "PAUSED", result: String = "") {
         io.mockk.coEvery { logDao.getByTaskId(taskId) } returns com.antivocale.app.data.local.LogEntity(
             id = "id-$taskId", timestamp = 1L, taskId = taskId,
-            type = "AUDIO", status = "PAUSED", filePath = sessionFile.absolutePath)
+            type = "AUDIO", status = status, filePath = sessionFile.absolutePath, result = result)
     }
 
     private suspend fun request(id: String = taskId) = orchestrator.processRequest(
-        taskId = id, requestType = "audio", prompt = "",
-        filePath = sessionFile.absolutePath, source = "share", sourcePackage = "org.telegram.messenger",
+        taskId = id, requestType = "audio",
+        filePath = sessionFile.absolutePath,
+        overrides = RequestOverrides(
+            source = "share",
+            sourcePackage = "org.telegram.messenger",
+        ),
         queuePosition = 1, queueTotal = 1,
         context = mockk(relaxed = true), cacheDir = java.io.File("/tmp"),
         listener = listener, coroutineScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
     )
+
+    /**
+     * TASK-1111: the session-sticky chunk cap ratchet. The fixture's
+     * chunks cover a 2400s header at 40s per chunk, so a fresh session
+     * engages with chunkCapSeconds = 40 (the cap this run actually served,
+     * frozen at engage by the pipeline). A resumed stint whose fresh
+     * derivation is LARGER must keep the frozen (never widen); one whose
+     * fresh derivation is smaller must ratchet DOWN and persist it (the
+     * OOM guard keeps authority), and the persisted value must always
+     * equal what actually ran.
+     */
+    @Test
+    fun `the chunk-cap ratchet never widens and persists the min`() = runTest {
+        // The relaxed mock answers 0 for the cap, and a 0 cap never takes
+        // the streaming path (no session engage); the fixture pins the caps
+        // per phase. A completed session's row is terminally deleted, so
+        // each phase's persisted cap is read from chunkCaps (the fake
+        // records both the engaged freeze and the ratchet updates).
+        every { backend.maxChunkDurationSeconds } returns 40
+        stubStream()
+        stubDecode { index -> Result.success(TranscriptionResult(text = "w$index")) }
+        request() // fresh run engages and freezes cap 40 (row deleted at completion)
+        assertEquals(40, sessionDao.chunkCaps[taskId])
+
+        // Session B: engage at 30 (phone pressed), park it, then resume with
+        // the phone RECOVERED (fresh 60): never widen, 30 stays.
+        val b = "kill-run-b"
+        every { backend.maxChunkDurationSeconds } returns 30
+        stubStream()
+        stubDecode { index ->
+            if (index == 2) {
+                assertTrue(orchestrator.requestSessionPause(b))
+            }
+            Result.success(TranscriptionResult(text = "b$index"))
+        }
+        request(b)
+        assertEquals(30, sessionDao.chunkCaps[b])
+        val parkedB = sessionDao.sessions[b]
+        assertNotNull(parkedB)
+        sessionDao.upsertSession(
+            parkedB!!.copy(state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM))
+        stubStream()
+        every { backend.maxChunkDurationSeconds } returns 60
+        stubDecode { index -> Result.success(TranscriptionResult(text = "b$index")) }
+        request(b)
+        assertEquals("never widen mid-session", 30, sessionDao.chunkCaps[b])
+
+        // Session A again: pause it, then resume with the phone MORE pressed
+        // (fresh 30 < frozen 40): the fresh smaller cap wins and persists.
+        every { backend.maxChunkDurationSeconds } returns 40
+        stubStream()
+        stubDecode { index ->
+            if (index == 2) {
+                assertTrue(orchestrator.requestSessionPause(taskId))
+            }
+            Result.success(TranscriptionResult(text = "w$index"))
+        }
+        request()
+        val parked = sessionDao.sessions[taskId]
+        assertNotNull(parked)
+        sessionDao.upsertSession(
+            parked!!.copy(state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM))
+        stubStream()
+        every { backend.maxChunkDurationSeconds } returns 30
+        stubDecode { index -> Result.success(TranscriptionResult(text = "w$index")) }
+        val resumed = request()
+        assertEquals("the fresh smaller cap must win and persist",
+            30, sessionDao.chunkCaps[taskId])
+    }
+
+    @Test
+    fun `a mid-stint NotInitialized reloads the backend and the retried chunk lands`() = runTest {
+        // TASK-1108 (the 2026-12-03 device regression): the idle timer can
+        // unload the engine during the resumed stint's bracket-free
+        // pre-transcript phase, and the first chunk then met NotInitialized
+        // forever. The bounded self-heal: one NotInitialized triggers the
+        // re-ensure closure and the chunk's retry rides the reloaded
+        // engine. Without the seam the chunk stays failed (a text gap and
+        // a paragraph break where the baseline has none).
+        stubStream()
+        stubDecode { index ->
+            if (index == 2) {
+                assertTrue("a mid-stint pause must arm", orchestrator.requestSessionPause(taskId))
+            }
+            Result.success(TranscriptionResult(text = "w$index"))
+        }
+        request()
+        val parked = sessionDao.sessions[taskId]
+        assertNotNull(parked)
+        sessionDao.upsertSession(parked!!.copy(state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM))
+
+        stubStream()
+        // The re-ensure closure reads the same preference flows the entry
+        // load does; stub them exactly like the canonical resume test or a
+        // relaxed-mock flow's first() unwinds the collect as stream-end.
+        val reloadDir = java.nio.file.Files.createTempDirectory("whisper-reload")
+        reloadDir.toFile().deleteOnExit()
+        every { preferencesManager.transcriptionBackend } returns flowOf("whisper")
+        every { preferencesManager.sherpaModelPath("whisper") } returns flowOf(reloadDir.toString())
+        every { preferencesManager.threadCount } returns flowOf(4)
+        every { preferencesManager.inferenceProvider } returns flowOf("cpu")
+        every { preferencesManager.keepAliveTimeout } returns flowOf(5)
+        // The real engine's shape: dead until a reload runs. The first
+        // chunk's NotInitialized marks the unload; only setActiveBackend
+        // (the reload the re-ensure performs) revives it, so the plain
+        // retry path cannot self-heal this class (both its attempts meet
+        // the dead engine) while the seam's re-ensure can.
+        var engineAlive = true
+        var unloadArmed = true
+        every { backend.isReady() } answers { engineAlive }
+        coEvery { backendManager.setActiveBackend(any(), any(), any()) } answers {
+            // The reload the re-ensure performs: revives the engine and
+            // disarms the idle timer's pending unload.
+            engineAlive = true
+            unloadArmed = false
+            Result.success(Unit)
+        }
+        // The idle timer's one mid-phase unload fires right after the first
+        // post-resume decode: that chunk lands, every later decode meets the
+        // dead engine until the re-ensure's reload revives it (a plain retry
+        // without a reload stays dead, so the test discriminates).
+        stubDecodeFeed { samples ->
+            if (!engineAlive) {
+                Result.failure(TranscriptionException.NotInitialized())
+            } else {
+                if (unloadArmed) {
+                    unloadArmed = false
+                    engineAlive = false
+                }
+                Result.success(TranscriptionResult(text = "w${samples[0].toInt()}"))
+            }
+        }
+        val resumed = request()
+        // Every remaining chunk lands: the NotInitialized chunk recovered
+        // through the re-ensure retry, so the text equals the baseline.
+        assertEquals((0 until chunkCount).joinToString(" ") { "w$it" }, resumed.getOrNull())
+    }
 
     @Test
     fun `resumed output equals uninterrupted output in text and cues`() = runTest {
@@ -334,6 +530,168 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
             sessionDao.sessions["scope-teardown"])
         assertEquals(TranscriptionSessionEntity.STATE_ACTIVE,
             sessionDao.sessions["scope-teardown"]!!.state)
+    }
+
+    /** Runs [cancelIfPending] from the catch of a really cancelled run, as the orchestrator does; returns what escaped it. */
+    private suspend fun kotlinx.coroutines.test.TestScope.cancelFromCancelledRun(taskId: String): Throwable? {
+        var escaped: Throwable? = null
+        val run = launch {
+            try {
+                awaitCancellation()
+            } catch (e: CancellationException) {
+                try {
+                    orchestrator.cancelIfPending(taskId, errorMessage = "Transcription cancelled", durationMs = 0)
+                } catch (t: Throwable) {
+                    escaped = t
+                }
+                throw e
+            }
+        }
+        testScheduler.runCurrent()
+        run.cancel()
+        run.join()
+        return escaped
+    }
+
+    /** Row closes that survive a Room-like cancellation check. */
+    private fun recordLandedRowCloses(): MutableList<String> {
+        val landed = mutableListOf<String>()
+        coEvery { logDao.failNonTerminal(any(), any(), any()) } coAnswers {
+            currentCoroutineContext().ensureActive()
+            landed += firstArg<String>()
+        }
+        return landed
+    }
+
+    private fun sessionIn(taskId: String, state: String) = TranscriptionSessionEntity(
+        taskId = taskId,
+        filePath = sessionFile.absolutePath, fileSizeBytes = 10L, fileMtimeMs = 42L,
+        backendId = "whisper", modelPath = "/models/whisper",
+        source = "share", state = state,
+        createdAtMs = 1L, updatedAtMs = 1L,
+    )
+
+    @Test
+    fun `a user cancel settles the session and the row from the cancelled run`() = runTest {
+        // TASK-1071: from the cancelled run's catch, Room writes throw unless NonCancellable.
+        stubRow("cancelled-run")
+        val landed = recordLandedRowCloses()
+        sessionDao.upsertSession(sessionIn("cancelled-run", TranscriptionSessionEntity.STATE_COMPLETING))
+        orchestrator.markUserCancel("cancelled-run")
+
+        cancelFromCancelledRun("cancelled-run")
+
+        assertNull("the user cancel must delete the session", sessionDao.sessions["cancelled-run"])
+        assertEquals(listOf("cancelled-run"), landed)
+    }
+
+    private suspend fun chunks(taskId: String, vararg texts: String) {
+        texts.forEachIndexed { i, text ->
+            sessionDao.insertChunk(SessionChunkEntity(
+                taskId = taskId, startSample = i * 100L, endSample = (i + 1) * 100L, text = text))
+        }
+    }
+
+    @Test
+    fun `a user cancel after the decode keeps the whole transcript the chunks hold`() = runTest {
+        // Post-pass cancel: the chunks hold the full decode, the row lags a throttle window.
+        stubRow("post-pass", status = "PROCESSING", result = "alpha")
+        sessionDao.upsertSession(sessionIn("post-pass", TranscriptionSessionEntity.STATE_COMPLETING))
+        chunks("post-pass", "alpha", "beta", "gamma")
+        orchestrator.markUserCancel("post-pass")
+
+        cancelFromCancelledRun("post-pass")
+
+        io.mockk.coVerify { logDao.updateInterimResult("post-pass", "alpha beta gamma", isPartial = true) }
+        assertNull(sessionDao.sessions["post-pass"])
+    }
+
+    @Test
+    fun `a user cancel never shortens the row text to a shorter chunk prefix`() = runTest {
+        // A gap cuts the prefix short; all rows joined would extend the row, the prefix does not.
+        stubRow("gapped", status = "PROCESSING", result = "alpha beta")
+        sessionDao.upsertSession(sessionIn("gapped", TranscriptionSessionEntity.STATE_COMPLETING))
+        sessionDao.insertChunk(SessionChunkEntity(
+            taskId = "gapped", startSample = 0L, endSample = 100L, text = "alpha"))
+        sessionDao.insertChunk(SessionChunkEntity(
+            taskId = "gapped", startSample = 200L, endSample = 300L, text = "beta gamma delta"))
+        orchestrator.markUserCancel("gapped")
+
+        cancelFromCancelledRun("gapped")
+
+        io.mockk.coVerify(exactly = 0) { logDao.updateInterimResult("gapped", any(), any()) }
+        assertNull(sessionDao.sessions["gapped"])
+    }
+
+    @Test
+    fun `a user cancel keeps row text the chunks do not extend`() = runTest {
+        // Text of another provenance (a two-pass first pass) is not replaced on length alone.
+        stubRow("other-text", status = "PROCESSING", result = "first pass words")
+        sessionDao.upsertSession(sessionIn("other-text", TranscriptionSessionEntity.STATE_COMPLETING))
+        chunks("other-text", "second", "pass", "words", "and", "more")
+        orchestrator.markUserCancel("other-text")
+
+        cancelFromCancelledRun("other-text")
+
+        io.mockk.coVerify(exactly = 0) { logDao.updateInterimResult("other-text", any(), any()) }
+    }
+
+    @Test
+    fun `a user cancel deletes the session before the row closes and clears the recovery seed`() = runTest {
+        // A death between the writes must never leave a resumable cancelled run or a stale seed.
+        stubRow("ordered", status = "PROCESSING")
+        var sessionAtRowClose: TranscriptionSessionEntity? = null
+        coEvery { logDao.failNonTerminal("ordered", any(), any()) } coAnswers {
+            sessionAtRowClose = sessionDao.sessions["ordered"]
+        }
+        sessionDao.upsertSession(sessionIn("ordered", TranscriptionSessionEntity.STATE_ACTIVE))
+        orchestrator.markUserCancel("ordered")
+
+        cancelFromCancelledRun("ordered")
+
+        io.mockk.coVerify { logDao.failNonTerminal("ordered", any(), any()) }
+        assertNull("the session must be gone when the row closes", sessionAtRowClose)
+        io.mockk.coVerify { preferencesManager.clearPartialTranscriptionState() }
+    }
+
+    @Test
+    fun `a user cancel never rewrites a paused row`() = runTest {
+        // A stale marker can land on a parked row; its text and partial flag stay as the pause left them.
+        stubRow("parked", status = "PAUSED", result = "alpha")
+        sessionDao.upsertSession(sessionIn("parked", TranscriptionSessionEntity.STATE_ACTIVE))
+        chunks("parked", "alpha", "beta")
+        orchestrator.markUserCancel("parked")
+
+        cancelFromCancelledRun("parked")
+
+        io.mockk.coVerify(exactly = 0) { logDao.updateInterimResult("parked", any(), any()) }
+    }
+
+    @Test
+    fun `a failing row write on a user cancel neither escapes nor keeps the session`() = runTest {
+        // An escaping Room failure would replace the CancellationException and fail the queue.
+        stubRow("db-full")
+        coEvery { logDao.failNonTerminal("db-full", any(), any()) } throws IllegalStateException("disk full")
+        sessionDao.upsertSession(sessionIn("db-full", TranscriptionSessionEntity.STATE_ACTIVE))
+        orchestrator.markUserCancel("db-full")
+
+        val escaped = cancelFromCancelledRun("db-full")
+
+        assertNull("a row-write failure must not escape cancelIfPending", escaped)
+        assertNull(sessionDao.sessions["db-full"])
+    }
+
+    @Test
+    fun `a scope teardown leaves the session and the row to the cold-start recovery`() = runTest {
+        // The recovery parks the session and labels the PROCESSING row; a closed row would contradict it.
+        stubRow("torn-down")
+        val landed = recordLandedRowCloses()
+        sessionDao.upsertSession(sessionIn("torn-down", TranscriptionSessionEntity.STATE_ACTIVE))
+
+        cancelFromCancelledRun("torn-down")
+
+        assertEquals(TranscriptionSessionEntity.STATE_ACTIVE, sessionDao.sessions["torn-down"]?.state)
+        assertEquals(emptyList<String>(), landed)
     }
 
     @Test
@@ -429,6 +787,61 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         io.mockk.coVerify(atLeast = 1) { logDao.parkProcessingAsPaused(taskId, any()) }
     }
 
+    /**
+     * Parks the stint after chunk [parkAt] with chunk [blank] decoding blank.
+     * Fresh arrays per chunk: the shared fixture array is overwritten by the
+     * next emission, so a held chunk's ladder would decode the NEXT chunk's
+     * marker. Any feed containing [blank]'s marker (the chunk itself or a
+     * ladder feed around it) decodes blank.
+     */
+    private suspend fun parkWithBlankChunk(blank: Int, parkAt: Int): TranscriptionSessionEntity {
+        stubStream { i -> FloatArray(chunkSamples.toInt()).also { it[0] = i.toFloat() } }
+        stubDecodeFeed { samples ->
+            val index = samples[0].toInt()
+            if (index == parkAt) {
+                assertTrue("a mid-stint pause must arm", orchestrator.requestSessionPause(taskId))
+            }
+            if (samples.any { it == blank.toFloat() }) Result.success(TranscriptionResult(text = ""))
+            else Result.success(TranscriptionResult(text = "w$index"))
+        }
+        assertTrue(request().isFailure)
+        return sessionDao.sessions[taskId]!!
+    }
+
+    @Test
+    fun `a blank chunk keeps the checkpoint prefix walking past it`() = runTest {
+        // TASK-1065: a blank chunk wrote no row, so the prefix stopped there
+        // and a resume re-decoded everything after it (58 of 60 min on device).
+        orchestrator.emptyChunkRecoveryEnabled = false
+        val parked = parkWithBlankChunk(blank = 1, parkAt = 4)
+        assertEquals(5 * chunkSamples, sessionDao.contiguousPrefixEnd(taskId))
+        assertEquals("", sessionDao.getChunks(taskId).single { it.startSample == chunkSamples }.text)
+        assertEquals(1, parked.blankChunkCount)
+        sessionDao.upsertSession(parked.copy(state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM))
+
+        stubStream()
+        stubDecode { index -> Result.success(TranscriptionResult(text = "w$index")) }
+        stubRow(taskId, status = "PROCESSING")
+        val written = io.mockk.slot<com.antivocale.app.data.local.LogEntity>()
+        io.mockk.coEvery { logDao.update(capture(written)) } returns Unit
+        val resumed = request()
+        assertEquals("the resume starts past the blank chunk", 5 * chunkSamples, lastStreamOffset)
+        assertEquals(expectedText(setOf(1)), resumed.getOrNull())
+        assertEquals("the prefix blank still counts in the delivered run", 1,
+            com.antivocale.app.data.local.ProcessingContextConverter
+                .fromJson(written.captured.processingContext)?.blankChunks)
+    }
+
+    @Test
+    fun `a chunk the empty-chunk ladder leaves blank keeps the prefix walking too`() = runTest {
+        // The held arm: the ladder resolves the blank when the next chunk
+        // arrives, before that chunk decodes; its empty row must land.
+        val parked = parkWithBlankChunk(blank = 1, parkAt = 4)
+        assertEquals(5 * chunkSamples, sessionDao.contiguousPrefixEnd(taskId))
+        assertEquals("", sessionDao.getChunks(taskId).single { it.startSample == chunkSamples }.text)
+        assertEquals(1, parked.blankChunkCount)
+    }
+
     @Test
     fun `a minority-failed stint still completes partial success`() = runTest {
         // The tolerance arm: two failed chunks of 60 (3%) stay the per-chunk
@@ -507,8 +920,9 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         // Tasker requests carry NO source and are excluded by the gate.
         stubStream()
         val result = orchestrator.processRequest(
-            taskId = "tasker-run", requestType = "audio", prompt = "",
-            filePath = sessionFile.absolutePath, source = null, sourcePackage = null,
+            taskId = "tasker-run", requestType = "audio",
+            filePath = sessionFile.absolutePath,
+            overrides = RequestOverrides(source = null, sourcePackage = null),
             queuePosition = 1, queueTotal = 1,
             context = mockk(relaxed = true), cacheDir = java.io.File("/tmp"),
             listener = listener, coroutineScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
@@ -594,6 +1008,50 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
     }
 
     @Test
+    fun `a completing resume of an all-blank store fails like the live all-blank run`() = runTest {
+        // TASK-1065 review: blank chunks now checkpoint, so a silent file
+        // killed before its terminal handling reaches the completing resume
+        // with only empty rows; it must not deliver an empty success.
+        stubStream()
+        for (i in 0 until chunkCount) {
+            sessionDao.insertChunk(SessionChunkEntity(
+                taskId = "silent", startSample = i * chunkSamples, endSample = (i + 1) * chunkSamples, text = ""))
+        }
+        sessionDao.upsertSession(TranscriptionSessionEntity(
+            taskId = "silent",
+            filePath = sessionFile.absolutePath,
+            fileSizeBytes = sessionFile.length(), fileMtimeMs = sessionFile.lastModified(),
+            backendId = "whisper", modelPath = "/models/whisper",
+            source = "share", state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM,
+            totalOutputSamples = chunkCount * chunkSamples, blankChunkCount = chunkCount,
+            createdAtMs = 1L, updatedAtMs = 1L,
+        ))
+        val result = request("silent")
+        assertTrue(result.exceptionOrNull() is TranscriptionException.NoTranscriptionProduced)
+        assertNull("the failed resume closes its session", sessionDao.sessions["silent"])
+        assertTrue(sessionDao.getChunks("silent").isEmpty())
+    }
+
+    @Test
+    fun `a blank after a failed decode keeps no row so a resume retries it fresh`() = runTest {
+        // A failure then a blank retry is a degraded engine, not proven
+        // silence: the range stays out of the prefix like a failure.
+        orchestrator.emptyChunkRecoveryEnabled = false
+        stubStream()
+        val failedOnce = mutableSetOf<Int>()
+        stubDecode { index ->
+            if (index == 4) assertTrue(orchestrator.requestSessionPause(taskId))
+            when {
+                index == 1 && failedOnce.add(1) -> Result.failure(IllegalStateException("transient"))
+                index == 1 -> Result.success(TranscriptionResult(text = ""))
+                else -> Result.success(TranscriptionResult(text = "w$index"))
+            }
+        }
+        assertTrue(request().isFailure)
+        assertEquals("the prefix stops at the degraded chunk", chunkSamples, sessionDao.contiguousPrefixEnd(taskId))
+    }
+
+    @Test
     fun `a completing resume with a switched active backend loads the session's frozen one`() = runTest {
         // TASK-1048: the completing arm must resolve the FROZEN backend, not
         // the ambient active one. The pin: a DIFFERENT backend is active when
@@ -671,26 +1129,32 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         stubStream()
         // A 3-chunk stream (the class stub emits 60; re-stub to the short
         // file so the tombstone's skip dominates the stint's own work).
+        // Both arms re-stubbed: the tombstone moves the resume offset past
+        // zero, so the stint takes the TASK-1041 resumed entry point.
+        fun shortTombstoneFlow(offset: Long) = flow {
+            emit(AudioPreprocessor.StreamEvent.Header(AudioPreprocessor.StreamHeader(
+                sampleRate = 16000,
+                totalDurationSeconds = 3 * chunkSeconds.toDouble(),
+                expectedChunkCount = (3 - (offset / chunkSamples).toInt()).coerceAtLeast(0),
+                startOffsetSamples = offset,
+            )))
+            val firstKept = (offset / chunkSamples).toInt()
+            for (i in firstKept until 3) {
+                emit(AudioPreprocessor.StreamEvent.Chunk(AudioPreprocessor.StreamChunk(
+                    samples = chunkAt(i),
+                    sampleRate = 16000,
+                    chunkIndex = i - firstKept,
+                    isLast = i == 2,
+                )))
+            }
+        }
         every { audioPreprocessor.prepareAudioStream(
             any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
-            val offset = arg<Long>(8)
-            flow {
-                emit(AudioPreprocessor.StreamEvent.Header(AudioPreprocessor.StreamHeader(
-                    sampleRate = 16000,
-                    totalDurationSeconds = 3 * chunkSeconds.toDouble(),
-                    expectedChunkCount = (3 - (offset / chunkSamples).toInt()).coerceAtLeast(0),
-                    startOffsetSamples = offset,
-                )))
-                val firstKept = (offset / chunkSamples).toInt()
-                for (i in firstKept until 3) {
-                    emit(AudioPreprocessor.StreamEvent.Chunk(AudioPreprocessor.StreamChunk(
-                        samples = chunkAt(i),
-                        sampleRate = 16000,
-                        chunkIndex = i - firstKept,
-                        isLast = i == 2,
-                    )))
-                }
-            }
+            shortTombstoneFlow(arg<Long>(8))
+        }
+        every { audioPreprocessor.prepareSessionResumedStream(
+            any(), any(), any(), any(), any(), any()) } answers {
+            shortTombstoneFlow(arg<Long>(2))
         }
         stubDecode { index -> Result.success(TranscriptionResult(text = "w$index")) }
         stubRow(taskId)
@@ -728,10 +1192,10 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         stubRow("stall-1")
         // The stream delivers only what the prefix already covers: past
         // the offset it emits the header and nothing else (the real
-        // content ends at the prefix).
-        every { audioPreprocessor.prepareAudioStream(
-            any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
-            val offset = arg<Long>(8)
+        // content ends at the prefix). The prefix is six chunks, so the
+        // resume offset is past zero and the stint takes the TASK-1041
+        // resumed entry point: both arms re-stubbed.
+        val exhaustedFlow: (Long) -> kotlinx.coroutines.flow.Flow<AudioPreprocessor.StreamEvent> = { offset ->
             flow {
                 emit(AudioPreprocessor.StreamEvent.Header(AudioPreprocessor.StreamHeader(
                     sampleRate = 16000,
@@ -740,6 +1204,14 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
                     startOffsetSamples = offset,
                 )))
             }
+        }
+        every { audioPreprocessor.prepareAudioStream(
+            any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            exhaustedFlow(arg<Long>(8))
+        }
+        every { audioPreprocessor.prepareSessionResumedStream(
+            any(), any(), any(), any(), any(), any()) } answers {
+            exhaustedFlow(arg<Long>(2))
         }
         var cursor = 0L
         for (i in 0 until 6) {
@@ -820,5 +1292,181 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
             logDao.parkProcessingAsPaused("stall-2", null)
             logDao.closePausedAsError("stall-2", any())
         }
+    }
+
+    /** TASK-1060.4: speaker labels on, the windowed arm faked to label every cue speaker 0. */
+    private fun armWindowedSpeakerPass(): MutableList<Long?> {
+        every { preferencesManager.speakerLabelsEnabled } returns flowOf(true)
+        every { preferencesManager.speakerIdEnabled } returns flowOf(false)
+        val totals = mutableListOf<Long?>()
+        orchestrator.ensureDiarizationModels = { Result.success(Unit) }
+        orchestrator.wholeFileDiarization = { _, _, _, _, _ -> error("a session run must not retain its decode") }
+        orchestrator.windowedDiarization = { _, filePath, totalSamples, _, hint, _ ->
+            assertEquals(sessionFile.absolutePath, filePath)
+            windowedHints += hint
+            totals += totalSamples
+            com.antivocale.app.transcription.diarization.WindowedDiarization(
+                listOf(com.antivocale.app.transcription.diarization.DiarizedSegment(
+                    0f, (chunkCount * chunkSeconds).toFloat(), 0, null)),
+                emptyMap(),
+                com.antivocale.app.transcription.diarization.WindowedDiarizationStats(0, 0, 0, 0, 0.0, 0, 0.0))
+        }
+        return totals
+    }
+
+    @Test
+    fun `a resumed stint with speaker labels takes the windowed pass over the whole file`() = runTest {
+        stubStream()
+        stubDecode { index ->
+            if (index == 2) assertTrue(orchestrator.requestSessionPause(taskId))
+            Result.success(TranscriptionResult(text = "w$index"))
+        }
+        assertTrue(request().isFailure)
+        sessionDao.upsertSession(sessionDao.sessions.getValue(taskId)
+            .copy(state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM))
+
+        val totals = armWindowedSpeakerPass()
+        stubStream()
+        stubDecode { index -> Result.success(TranscriptionResult(text = "w$index")) }
+        val resumed = request()
+
+        assertTrue(resumed.isSuccess)
+        // The exact length of the WHOLE file, the earlier stint's prefix included.
+        assertEquals(listOf<Long?>(chunkCount * chunkSamples), totals)
+        assertEquals(chunkCount, lastSegments.size)
+        assertTrue(lastSegments.all { it.speaker == 0 })
+    }
+
+    @Test
+    fun `a resumed stint still delivers the frozen speaker-count hint to the windowed pass`() = runTest {
+        // TASK-1088: the resume intent holds no hint; the row's frozen
+        // count must reach the windowed pass.
+        stubStream()
+        stubDecode { index ->
+            if (index == 2) assertTrue(orchestrator.requestSessionPause(taskId))
+            Result.success(TranscriptionResult(text = "w$index"))
+        }
+        val hinted = orchestrator.processRequest(
+            taskId = taskId, requestType = "audio",
+            filePath = sessionFile.absolutePath,
+            overrides = RequestOverrides(
+                source = "share",
+                sourcePackage = "org.telegram.messenger",
+                speakerCountHint = 2,
+            ),
+            queuePosition = 1, queueTotal = 1,
+            context = mockk(relaxed = true), cacheDir = java.io.File("/tmp"),
+            listener = listener, coroutineScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+        )
+        assertTrue(hinted.isFailure)
+        val parked = sessionDao.sessions.getValue(taskId)
+        assertEquals("the engaged row freezes the declared count", 2, parked.speakerCountHint)
+        sessionDao.upsertSession(parked.copy(state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM))
+
+        armWindowedSpeakerPass()
+        stubStream()
+        stubDecode { index -> Result.success(TranscriptionResult(text = "w$index")) }
+        val resumed = request()
+
+        assertTrue(resumed.isSuccess)
+        assertEquals("the resumed pass still runs under the declared count",
+            listOf(2), windowedHints)
+    }
+
+    @Test
+    fun `a fresh hinted run delivers the declared count to the windowed pass`() = runTest {
+        // TASK-1088 review: the single-stint chip re-run is the primary
+        // TASK-1084 path; pin the request hint reaching the seam directly,
+        // independent of the freeze-and-restore round trip.
+        armWindowedSpeakerPass()
+        stubStream()
+        stubDecode { index -> Result.success(TranscriptionResult(text = "w$index")) }
+        val fresh = orchestrator.processRequest(
+            taskId = taskId, requestType = "audio",
+            filePath = sessionFile.absolutePath,
+            overrides = RequestOverrides(
+                source = "share",
+                sourcePackage = "org.telegram.messenger",
+                speakerCountHint = 2,
+            ),
+            queuePosition = 1, queueTotal = 1,
+            context = mockk(relaxed = true), cacheDir = java.io.File("/tmp"),
+            listener = listener, coroutineScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined),
+        )
+        assertTrue(fresh.isSuccess)
+        assertEquals("a fresh run passes the declared count straight through",
+            listOf(2), windowedHints)
+    }
+
+    @Test
+    fun `a completing-session resume with speaker labels takes the windowed pass`() = runTest {
+        var cursor = 0L
+        for (i in 0 until chunkCount) {
+            sessionDao.insertChunk(SessionChunkEntity(
+                taskId = "completing-speakers",
+                startSample = cursor,
+                endSample = cursor + chunkSamples,
+                text = "w$i",
+                cuesJson = com.antivocale.app.data.local.TimedSegmentsConverter.toJson(
+                    listOf(expectedCue(i))),
+            ))
+            cursor += chunkSamples
+        }
+        sessionDao.upsertSession(TranscriptionSessionEntity(
+            taskId = "completing-speakers",
+            filePath = sessionFile.absolutePath,
+            fileSizeBytes = sessionFile.length(), fileMtimeMs = sessionFile.lastModified(),
+            backendId = "whisper", modelPath = "/models/whisper",
+            source = "share", state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM,
+            speakerCountHint = 3,
+            totalOutputSamples = cursor,
+            createdAtMs = 1L, updatedAtMs = 1L,
+        ))
+        val totals = armWindowedSpeakerPass()
+
+        val result = request("completing-speakers")
+
+        assertTrue(result.isSuccess)
+        assertEquals(listOf<Long?>(cursor), totals)
+        assertEquals("the completing arm restores the frozen hint (TASK-1088)", listOf(3), windowedHints)
+        assertTrue(lastSegments.isNotEmpty())
+        assertTrue(lastSegments.all { it.speaker == 0 })
+    }
+
+    @Test
+    fun `a completing resume after a post-pass native death delivers unlabeled`() = runTest {
+        // The recovery counted a native-crash or low-memory death after the
+        // last checkpoint: the previous stint died inside the post-passes,
+        // so this resume must not rerun the speaker pass into the same death.
+        var cursor = 0L
+        for (i in 0 until chunkCount) {
+            sessionDao.insertChunk(SessionChunkEntity(
+                taskId = "completing-crashed",
+                startSample = cursor,
+                endSample = cursor + chunkSamples,
+                text = "w$i",
+                cuesJson = com.antivocale.app.data.local.TimedSegmentsConverter.toJson(
+                    listOf(expectedCue(i))),
+            ))
+            cursor += chunkSamples
+        }
+        sessionDao.upsertSession(TranscriptionSessionEntity(
+            taskId = "completing-crashed",
+            filePath = sessionFile.absolutePath,
+            fileSizeBytes = sessionFile.length(), fileMtimeMs = sessionFile.lastModified(),
+            backendId = "whisper", modelPath = "/models/whisper",
+            source = "share", state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM,
+            totalOutputSamples = cursor,
+            crashAtOffsetCount = 1,
+            createdAtMs = 1L, updatedAtMs = 1L,
+        ))
+        val totals = armWindowedSpeakerPass()
+
+        val result = request("completing-crashed")
+
+        assertEquals((0 until chunkCount).joinToString(" ") { "w$it" }, result.getOrNull())
+        assertTrue("the speaker pass must not run", totals.isEmpty())
+        assertEquals((0 until chunkCount).map { expectedCue(it) }, lastSegments)
+        assertNull(sessionDao.sessions["completing-crashed"])
     }
 }

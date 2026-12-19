@@ -293,8 +293,8 @@
     <string name="error_native">Wystąpił błąd wewnętrzny podczas transkrypcji. Jeśli się powtarza, spróbuj innego modelu.</string>
     <string name="error_not_initialized">Nie wczytano żadnego modelu. Otwórz kartę Model, aby pobrać lub wybrać model.</string>
     <string name="error_model_unavailable">Wybrany model nie jest już dostępny. Otwórz kartę Model i wybierz inny.</string>
-    <string name="error_audio_too_long_streaming">Pliki audio dłuższe niż 4 godziny nie są obsługiwane.</string>
-    <string name="error_audio_too_long_whole_file">Ten dźwięk przekracza limit %1$d minut, jakie to urządzenie może przetworzyć w jednym przebiegu (limit zależy od dostępnej pamięci). Przy długich nagraniach użyj modelu dzielonego automatycznie przez aplikację, z wyłączonym VAD.</string>
+    <string name="error_audio_too_long_streaming">Pliki audio dłuższe niż 4 godziny nie są obsługiwane: ścieżka strumieniowa ma sztywny limit sesji wynoszący 4 godziny.</string>
+    <string name="error_audio_too_long_whole_file">Ten dźwięk przekracza limit %1$d minut, jakie to urządzenie może przetworzyć w jednym przebiegu (limit zależy od dostępnej pamięci). Przy długich nagraniach użyj modelu dzielonego automatycznie przez aplikację, z wyłączonym VAD: ta ścieżka obsługuje nagrania do 4 godzin.</string>
     <string name="error_file_too_large">Pliki audio powyżej 2 GB nie są obsługiwane.</string>
     <string name="error_file_not_found">Nie znaleziono pliku audio</string>
     <string name="error_invalid_format">Nie można ustalić formatu audio</string>
@@ -409,7 +409,8 @@
     <string name="download_models">Modele Gemma</string>
     <string name="gemma_advanced_features_description">Pełne multimodalne LLM z zaawansowanymi funkcjami: transkrypcja, przekształcanie i wzbogacanie tekstu.</string>
     <!-- GH #49: audio-length capability, shown in the model list BEFORE download -->
-    <string name="model_limit_chunked">Długie nagrania są dzielone automatycznie; do %1$d godzin na przebieg</string>
+    <string name="model_limit_chunked">Długie nagrania są dzielone automatycznie; do %1$d godzin na przebieg, w przeciwnym razie pamięć urządzenia</string>
+    <string name="model_limit_chunked_memory_capped">Długie nagrania są dzielone automatycznie; długość jest ograniczona pamięcią urządzenia</string>
     <string name="requires_huggingface_token">Wymaga tokenu HuggingFace.</string>
     <string name="add_in_settings">Dodaj w Ustawieniach</string>
     <string name="recommended">Zalecany</string>
@@ -614,6 +615,8 @@
     <string name="share_format_no_cues">Ten wpis nie ma zapisanych znaczników czasu; opcje czasowe udostępnią zwykły tekst.</string>
     <string name="share_format_txt_file_audio_name">Plik tekstowy z nazwą pliku audio (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Plik tekstowy z nazwą pliku audio, z datą (%1$s)</string>
+    <string name="share_format_original_audio">Oryginalne nagranie</string>
+    <string name="share_audio">Udostępnij audio</string>
 
     <!-- Settings Tab - Default Prompt -->
     <string name="default_prompt_title">Domyślny prompt</string>
@@ -1221,6 +1224,9 @@
     <string name="language_chip_pinned_body">Przypięty: %1$s. Aby zmienić, otwórz ustawienie języka transkrypcji.</string>
     <string name="language_chip_open_setting">Otwórz ustawienie języka</string>
     <string name="language_chip_re_run">Uruchom ponownie w innym języku</string>
+    <string name="voices_chip_label">Głosy</string>
+    <string name="voices_dialog_title">Uruchom ponownie z liczbą głosów</string>
+    <string name="voices_dialog_body">Dźwięk zostanie przetranskrybowany ponownie, zachowując co najwyżej tę liczbę głosów. Przydatne, gdy liczba wyszła błędnie.</string>
     <string name="curated_section_title">Dla Twojego języka</string>
     <string name="curated_browse_all">Przeglądaj wszystkie języki</string>
     <string name="text_size_title">Rozmiar tekstu</string>
@@ -1283,6 +1289,12 @@
   </plurals>
     <string name="speaker_settings_title">Diatryzacja</string>
     <string name="speaker_settings_summary">Etykiety mówców i tożsamości z imionami</string>
+    <!-- TASK-1095: the sensitivity stepper (plain labels, no placeholders). -->
+    <string name="speaker_sensitivity_group_title">Czułość rozdzielania mówców</string>
+    <string name="speaker_sensitivity_group_description">Jak ściśle podobne głosy są rozdzielane podczas przetwarzania długiego nagrania w oknach: konserwatywnie łączy więcej, agresywnie zachowuje więcej oddzielnych głosów. Krótkie nagrania nie są objęte.</string>
+    <string name="speaker_sensitivity_conservative">Konserwatywny</string>
+    <string name="speaker_sensitivity_balanced">Zrównoważony</string>
+    <string name="speaker_sensitivity_aggressive">Agresywny</string>
     <string name="performance_settings_title">Wydajność i pamięć</string>
     <string name="performance_settings_summary">Wątki, dostawca, ochrona pamięci i diagnostyka</string>
     <string name="automation_settings_title">Automatyzacja i odciążenie</string>

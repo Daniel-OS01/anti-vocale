@@ -86,11 +86,13 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
         orchestrator.processRequest(
             taskId = "test-language-$preference-${dir.name}",
             requestType = "text",
-            prompt = "hi",
             filePath = null,
-            source = null,
-            sourcePackage = null,
-            languageOverride = override,
+            overrides = RequestOverrides(
+                prompt = "hi",
+                source = null,
+                sourcePackage = null,
+                languageOverride = override,
+            ),
             queuePosition = 1,
             queueTotal = 1,
             context = createMockContext(),
@@ -207,8 +209,8 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
 
         suspend fun request(id: String) {
             orchestrator.processRequest(
-                taskId = id, requestType = "text", prompt = "hi", filePath = null,
-                source = null, sourcePackage = null, languageOverride = null,
+                taskId = id, requestType = "text", filePath = null,
+                overrides = RequestOverrides(prompt = "hi", source = null, sourcePackage = null),
                 queuePosition = 1, queueTotal = 1, context = createMockContext(),
                 cacheDir = File("/cache"), listener = listener, coroutineScope = this@runTest,
             )
@@ -234,11 +236,13 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
         orchestrator.processRequest(
             taskId = "test-language-warm-differs",
             requestType = "text",
-            prompt = "hi",
             filePath = null,
-            source = null,
-            sourcePackage = null,
-            languageOverride = "de",
+            overrides = RequestOverrides(
+                prompt = "hi",
+                source = null,
+                sourcePackage = null,
+                languageOverride = "de",
+            ),
             queuePosition = 1,
             queueTotal = 1,
             context = createMockContext(),
@@ -268,11 +272,13 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
         orchestrator.processRequest(
             taskId = "test-language-warm-equal",
             requestType = "text",
-            prompt = "hi",
             filePath = null,
-            source = null,
-            sourcePackage = null,
-            languageOverride = "de",
+            overrides = RequestOverrides(
+                prompt = "hi",
+                source = null,
+                sourcePackage = null,
+                languageOverride = "de",
+            ),
             queuePosition = 1,
             queueTotal = 1,
             context = createMockContext(),
@@ -296,11 +302,13 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
         orchestrator.processRequest(
             taskId = "test-language-warm-recover",
             requestType = "text",
-            prompt = "hi",
             filePath = null,
-            source = null,
-            sourcePackage = null,
-            languageOverride = null,
+            overrides = RequestOverrides(
+                prompt = "hi",
+                source = null,
+                sourcePackage = null,
+                languageOverride = null,
+            ),
             queuePosition = 1,
             queueTotal = 1,
             context = createMockContext(),
@@ -398,11 +406,12 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
         orchestrator.processRequest(
             taskId = "lang-override-row",
             requestType = "audio",
-            prompt = "",
             filePath = audioFile.absolutePath,
-            source = null,
-            sourcePackage = null,
-            languageOverride = "de",
+            overrides = RequestOverrides(
+                source = null,
+                sourcePackage = null,
+                languageOverride = "de",
+            ),
             queuePosition = 1,
             queueTotal = 1,
             context = createMockContext(),
@@ -447,11 +456,8 @@ class TranscriptionOrchestratorLanguageTest : TranscriptionOrchestratorTestBase(
         val result = orchestrator.processRequest(
             taskId = "lang-ignored-row",
             requestType = "audio",
-            prompt = "",
             filePath = audioFile.absolutePath,
-            source = null,
-            sourcePackage = null,
-            languageOverride = "ru",
+            overrides = RequestOverrides(source = null, sourcePackage = null, languageOverride = "ru"),
             queuePosition = 1,
             queueTotal = 1,
             context = createMockContext(),
