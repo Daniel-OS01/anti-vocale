@@ -1,19 +1,32 @@
 package com.antivocale.app.work
 
 import android.content.Context
+import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
-import com.antivocale.app.data.FileSnapshot
-import com.antivocale.app.data.FolderScanPlanner
 import androidx.work.OneTimeWorkRequest
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.antivocale.app.data.FakePreferencesManager
+import com.antivocale.app.data.FileSnapshot
+import com.antivocale.app.data.FolderScanPlanner
+import com.antivocale.app.data.ScheduledFolderStore
+import com.antivocale.app.data.ScopeProfileSource
 import com.antivocale.app.data.WatchedFolder
+import com.antivocale.app.service.InferenceEnqueue
+import com.antivocale.app.transcription.ResolvedProfile
+import com.antivocale.app.transcription.ScopeKind
+import com.antivocale.app.util.SharedAudioHandler
+import com.antivocale.app.util.TreeUris
 import com.google.common.util.concurrent.ListenableFuture
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkObject
 import io.mockk.unmockkObject
 import io.mockk.verify
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,6 +36,64 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class AutomationPauseTest {
+    @Test
+    fun `pause during second copy saves first handoff and manual scan finishes only the second`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = context.getSharedPreferences("automation_control", Context.MODE_PRIVATE)
+        val tree = "content://example/tree/recordings"
+        val children = listOf("a.m4a", "b.m4a").map { FolderScanPlanner.Child(it, 100L, 1L) }
+        val store = ScheduledFolderStore(FakePreferencesManager())
+        store.add(WatchedFolder(tree, "Recordings", snapshot = children.map { FileSnapshot(it.name, it.size, null) }))
+        val profiles = mockk<ScopeProfileSource>()
+        coEvery { profiles.resolve(any()) } returns ResolvedProfile(null, null, ScopeKind.GLOBAL)
+        suspend fun scan(manual: Boolean) {
+            val params = mockk<WorkerParameters>(relaxed = true)
+            every { params.inputData } returns workDataOf(
+                ScheduledFolderWorker.KEY_TREE_URI to tree,
+                ScheduledFolderWorker.KEY_SCAN_NOW to manual,
+            )
+            ScheduledFolderWorker(context, params, store, profiles).doWork()
+        }
+
+        mockkObject(TreeUris, FolderListing, SharedAudioHandler, InferenceEnqueue)
+        try {
+            prefs.edit().putBoolean("paused", false).commit()
+            AutomationPause.initialize(context)
+            every { TreeUris.holdsPersistableReadGrant(context, Uri.parse(tree)) } returns true
+            every { FolderListing.listWithStatus(context, Uri.parse(tree)) } returns
+                FolderListing.Listing(children.map { it to Uri.parse("$tree/${it.name}") }, truncated = false)
+            val copies = mutableListOf<String>()
+            every { SharedAudioHandler.copyToAppStorage(context, any()) } answers {
+                val name = requireNotNull(secondArg<Uri>().lastPathSegment)
+                copies += name
+                if (copies.size == 2) {
+                    prefs.edit().putBoolean("paused", true).commit()
+                    AutomationPause.initialize(context)
+                }
+                SharedAudioHandler.CopyResult.Success("/synthetic/$name")
+            }
+            every { SharedAudioHandler.cleanupOldFiles(context) } returns Unit
+            every { InferenceEnqueue.start(context, any()) } returns InferenceEnqueue.Outcome.Started
+
+            scan(manual = false)
+            assertEquals(listOf("a.m4a", "b.m4a"), copies)
+            verify(exactly = 1) { InferenceEnqueue.start(context, any()) }
+            val saved = requireNotNull(store.byUri(tree)).snapshot
+            assertTrue(saved.single { it.name == "a.m4a" }.enqueuedAt != null)
+            assertEquals(listOf(children.last()), FolderScanPlanner.plan(children, saved, System.currentTimeMillis()).toEnqueue)
+
+            assertTrue(AutomationPause.paused.value)
+            scan(manual = true)
+            assertEquals(listOf("a.m4a", "b.m4a", "b.m4a"), copies)
+            verify(exactly = 2) { InferenceEnqueue.start(context, any()) }
+            assertEquals(2, requireNotNull(store.byUri(tree)).snapshot.count { it.enqueuedAt != null })
+        } finally {
+            unmockkObject(TreeUris, FolderListing, SharedAudioHandler, InferenceEnqueue)
+            prefs.edit().remove("paused").commit()
+            AutomationPause.initialize(context)
+        }
+    }
+
     @Test
     fun `pause after one handoff leaves the rest eligible even when backend ordering changed`() {
         val children = listOf("a.m4a", "b.m4a", "old.m4a").map {
