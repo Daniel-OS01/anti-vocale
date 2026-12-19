@@ -61,6 +61,10 @@ jobs:
           CI_VERSION_NAME: 1.2.0
         run: ./scripts/ci/unit-tests-retry-flaky.sh
 
+      - name: Verify debug APK and lint on Plus pull requests
+        if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'plus/')
+        run: ./gradlew :app:assembleFdroidDebug :app:lintFdroidDebug --continue
+
       - name: Upload test results on failure
         if: failure()
         uses: actions/upload-artifact@v7

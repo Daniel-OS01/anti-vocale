@@ -4065,7 +4065,9 @@ internal val SETTINGS_SEARCH_CARDS: List<SettingsSearchCard> = listOf(
         listOf(
             R.string.language_models_title, R.string.language_models_summary,
             R.string.language_models_explainer, R.string.language_models_add,
-            R.string.language_models_model_label),
+            R.string.language_models_model_label,
+            R.string.preferred_speech_languages, R.string.preferred_speech_explainer,
+            R.string.preferred_speech_use, R.string.preferred_speech_add, R.string.preferred_speech_reset),
     ),
     SettingsSearchCard(
         SettingsSearchId.VAD, SettingsSearchSection.TRANSCRIPTION,
