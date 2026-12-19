@@ -15,7 +15,9 @@ import javax.inject.Inject
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.antivocale.app.R
+import com.antivocale.app.audio.AudioDurationPolicy
 import com.antivocale.app.audio.AudioPreprocessor
+import com.antivocale.app.audio.MemoryReadings
 import com.antivocale.app.data.local.LogDao
 import com.antivocale.app.data.local.TimedSegmentsConverter
 import com.antivocale.app.data.local.LogEntity
@@ -727,7 +729,7 @@ class LogsViewModel @Inject constructor(
     ) {
         // The decision math is shared with the bulk redo (LongAudioDecider);
         // this gate owns only the dialog.
-        val decision = longAudioDecider.decide(backendId, filePath, context).warn
+        val (duration, decision) = longAudioDecider.decide(backendId, filePath, context)
         if (!decision.showDialog) {
             proceed()
             return

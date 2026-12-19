@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">Призупинити автоматизацію · Завдання можна запускати вручну</string>
+    <string name="automation_resume">Автоматизацію призупинено · Відновити</string>
+    <string name="history_retry_multilingual">Повторити з моделлю %1$s · Визначити мову автоматично</string>
+    <string name="automation_paused_error">Автоматизацію призупинено. Відновіть її в налаштуваннях.</string>
+    <string name="history_hebrew_only">Ця модель підтримує лише іврит.</string>
+    <string name="history_duration_limit">Цей спосіб дає змогу обробити до %1$d хв аудіо. Спробуйте модель, яка обробляє аудіо частинами, або розділіть запис.</string>
+    <string name="history_no_text">Не вдалося отримати текст. Перевірте, чи чутно мовлення, і повторіть спробу з моделлю, яка підтримує мову запису.</string>
+    <string name="preferred_speech_languages">Бажані мови розпізнавання мовлення</string>
+    <string name="preferred_speech_explainer">Якщо модель підтримує першу мову, вона використовується завжди. Інакше мову визначає модель. Решта мов відображаються на початку списку для ручного вибору. Автовизначення діє без обмежень. Вибір основної мови або скидання списку замінює загальне налаштування мови. Правила для відправників і папок зберігаються.</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">Використовувати як основну</string>
+    <string name="preferred_speech_add">Додати бажану мову</string>
+    <string name="preferred_speech_reset">Відновити іврит, російську й англійську</string>
+</resources>

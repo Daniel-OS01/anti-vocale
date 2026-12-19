@@ -63,7 +63,8 @@ jobs:
 
       - name: Verify debug APK and lint on Plus pull requests
         if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'plus/')
-        run: ./gradlew :app:assembleFdroidDebug :app:lintFdroidDebug --continue
+        # Match Publish APK's stub bridge. The fork does not bundle libneedle.a.
+        run: ./gradlew :app:assembleFdroidDebug :app:lintFdroidDebug -PwhistleEngineDisabled --continue
 
       - name: Upload test results on failure
         if: failure()

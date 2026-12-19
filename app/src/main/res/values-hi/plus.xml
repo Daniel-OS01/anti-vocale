@@ -1,0 +1,15 @@
+<resources>
+    <string name="automation_pause">स्वचालित काम रोकें · मैन्युअल काम उपलब्ध रहेंगे</string>
+    <string name="automation_resume">स्वचालित काम रुके हुए हैं · फिर शुरू करें</string>
+    <string name="history_retry_multilingual">%1$s के साथ फिर कोशिश करें · भाषा अपने आप पहचानें</string>
+    <string name="automation_paused_error">स्वचालित काम रुके हुए हैं। सेटिंग में जाकर इन्हें फिर शुरू करें।</string>
+    <string name="history_hebrew_only">यह मॉडल केवल हिब्रू भाषा का समर्थन करता है।</string>
+    <string name="history_duration_limit">इस तरीके से अधिकतम %1$d मिनट की रिकॉर्डिंग संसाधित की जा सकती है। ऐसा मॉडल आज़माएँ जो ऑडियो को हिस्सों में संसाधित करता हो या रिकॉर्डिंग को बाँट दें।</string>
+    <string name="history_no_text">कोई टेक्स्ट नहीं मिला। जाँचें कि आवाज़ साफ़ सुनाई दे रही है और बोली गई भाषा का समर्थन करने वाले मॉडल से फिर कोशिश करें।</string>
+    <string name="preferred_speech_languages">बोलचाल की पसंदीदा भाषाएँ</string>
+    <string name="preferred_speech_explainer">पहली भाषा समर्थित होने पर वही तय रहती है। अन्यथा मॉडल भाषा चुनता है। मैन्युअल चयन की सूची में बाकी पसंदीदा भाषाएँ पहले दिखती हैं। अपने आप भाषा पहचानने पर कोई पाबंदी नहीं है। मुख्य भाषा चुनने या रीसेट करने पर पूरे ऐप का चयन बदल जाता है, लेकिन भेजने वाले और फ़ोल्डर के नियम बने रहते हैं।</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">मुख्य भाषा के रूप में इस्तेमाल करें</string>
+    <string name="preferred_speech_add">पसंदीदा भाषा जोड़ें</string>
+    <string name="preferred_speech_reset">हिब्रू, रूसी और अंग्रेज़ी पर रीसेट करें</string>
+</resources>
