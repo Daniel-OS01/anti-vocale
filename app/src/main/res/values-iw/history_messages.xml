@@ -1,0 +1,5 @@
+<resources>
+    <string name="history_hebrew_only">המודל הזה תומך בעברית בלבד.</string>
+    <string name="history_duration_limit">שיטת העיבוד הזו מוגבלת ל־%1$d דקות. אפשר לנסות מודל שמעבד את ההקלטה במקטעים או לפצל את ההקלטה.</string>
+    <string name="history_no_text">לא התקבל תמלול. כדאי לבדוק ששומעים דיבור ולנסות שוב עם מודל שתומך בשפת ההקלטה.</string>
+</resources>

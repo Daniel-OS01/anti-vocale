@@ -1,5 +1,8 @@
 package com.antivocale.app.ui.tabs
 
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.antivocale.app.R
 import com.antivocale.app.data.FrameworkPhoneNormalizer
 import com.antivocale.app.data.PhoneNormalizer
 import com.antivocale.app.data.SenderKey
@@ -43,6 +46,15 @@ internal sealed interface HistoryGroupTitle {
  */
 internal data class HistorySubGroupRef(val key: String, val label: String)
 
+// A separate namespace keeps the fallback out of sender rules, even if a
+// real contact has the same display name. Localize only when rendering.
+private const val UNIDENTIFIED_MESSAGES = "messages:unidentified"
+
+@Composable
+internal fun historySubGroupLabel(group: SubGroup): String =
+    if (group.key == UNIDENTIFIED_MESSAGES) stringResource(R.string.history_group_unidentified)
+    else group.label
+
 /**
  * Where one History row sits when grouping by origin. [subGroup] null means
  * the row is listed directly under the section header.
@@ -69,7 +81,12 @@ internal fun resolveHistoryGroup(
     // The app fact wins over the kind: a share from WhatsApp stays in the
     // WhatsApp section exactly as before R3.
     entry.sourcePackageName?.let { packageName ->
-        return HistoryGroupPlacement(packageName, HistoryGroupTitle.App(packageName), sender)
+        // A missed incoming notification and an outgoing share can both
+        // lack a sender. The stored row has no independent direction flag.
+        val subGroup = if (sender == null && packageName in SenderKey.WHATSAPP_PACKAGES) {
+            HistorySubGroupRef(UNIDENTIFIED_MESSAGES, "")
+        } else sender
+        return HistoryGroupPlacement(packageName, HistoryGroupTitle.App(packageName), subGroup)
     }
     // Pre-R3 rows carry no kind; only folder-watch ones are recognizable (by
     // their task id), and the retry paths recover them through the same

@@ -1,0 +1,5 @@
+<resources>
+    <string name="automation_pause">השהיית אוטומציה · תמלול ידני יישאר זמין</string>
+    <string name="automation_resume">האוטומציה מושהית · המשך</string>
+    <string name="history_retry_multilingual">ניסיון חוזר עם %1$s · זיהוי שפה אוטומטי</string>
+</resources>

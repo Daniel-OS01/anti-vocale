@@ -948,6 +948,7 @@
     <string name="history_group_folder_sync">Sincronización de carpetas</string>
     <string name="history_group_imported">Archivos importados</string>
     <string name="history_group_shared">Archivos compartidos</string>
+    <string name="history_group_unidentified">Mensajes sin identificar</string>
     <string name="history_group_automation">Automatización</string>
     <string name="retranscribe">Reintentar</string>
     <string name="retranscribe_title">Re-transcribir con…</string>

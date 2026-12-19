@@ -1095,6 +1095,7 @@
     <string name="history_group_folder_sync">Klasör eşitleme</string>
     <string name="history_group_imported">İçe aktarılan dosyalar</string>
     <string name="history_group_shared">Paylaşılan dosyalar</string>
+    <string name="history_group_unidentified">Tanımlanamayan mesajlar</string>
     <string name="history_group_automation">Otomasyon</string>
 
     <!-- Re-transcribe -->

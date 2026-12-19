@@ -21,6 +21,18 @@ class ContextMenuActionsTest {
     )
 
     @Test
+    fun `multilingual retry needs a known Hebrew-only audio row with a file`() {
+        val row = entry().copy(modelName = "Hebrew Zipformer2 66M Streaming")
+        assertTrue(isHebrewRetryCandidate(row))
+        assertTrue(isHebrewRetryCandidate(row.copy(status = LogEntry.Status.ERROR)))
+        assertFalse(isHebrewRetryCandidate(row.copy(status = LogEntry.Status.PROCESSING)))
+        assertFalse(isHebrewRetryCandidate(row.copy(modelName = "Whisper Turbo", languagePin = "he")))
+        assertFalse(isHebrewRetryCandidate(row.copy(modelName = null, detectedLanguage = "he")))
+        assertFalse(isHebrewRetryCandidate(row.copy(filePath = null)))
+        assertFalse(isHebrewRetryCandidate(row.copy(type = LogEntry.Type.TEXT)))
+    }
+
+    @Test
     fun `successful audio entry offers retranscribe copy delete`() {
         val actions = buildContextMenuActions(entry(), canRetranscribe = true)
 

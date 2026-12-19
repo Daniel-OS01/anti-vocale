@@ -38,6 +38,7 @@ import com.antivocale.app.data.VoiceNoteDuplicateGuard
 import com.antivocale.app.data.TranscriptionCalibrator
 import com.antivocale.app.data.TranscriptionProfile
 import com.antivocale.app.data.catalog.BundledCatalog
+import com.antivocale.app.data.download.CatalogModelValidator
 import com.antivocale.app.service.AudioRequestIntent
 import com.antivocale.app.service.BulkRedoReport
 import com.antivocale.app.service.HistoryBulkRedo
@@ -1568,6 +1569,34 @@ class LogsViewModel @Inject constructor(
         // picker "Whisper" while both siblings said "Whisper Small").
         backendRegistry.resolveDisplayName(context, preferencesManager, backendId)
             .ifBlank { backendId }
+
+    /** Only the local, configured Whisper variant. Never select a remote backend or fetch a model. */
+    suspend fun multilingualRetryLabel(row: LogEntry, context: Context): String? = withContext(Dispatchers.IO) {
+        val id = BuiltInBackendIds.WHISPER
+        if (transcriptionBackendManager.getAvailableBackends().none { it.id == id && it.supportsAudio }) {
+            return@withContext null
+        }
+        val path = preferencesManager.sherpaModelPath(id).first()?.takeIf { it.isNotBlank() }
+            ?: return@withContext null
+        val dir = File(path)
+        val entry = BundledCatalog.byId(id) ?: return@withContext null
+        val variant = entry.variants.firstOrNull { it.dirName == dir.name } ?: return@withContext null
+        if (!entry.languagesFor(variant).containsAll(listOf("he", "ru", "en")) ||
+            !CatalogModelValidator.isValidModelDir(dir, variant.files.map { it.name }) ||
+            row.filePath?.let { File(it).isFile } != true
+        ) return@withContext null
+        displayNameFor(id, context)
+    }
+
+    fun retryMultilingual(row: LogEntry, expectedModel: String, context: Context) {
+        viewModelScope.launch {
+            if (multilingualRetryLabel(row, context) != expectedModel) {
+                reportHistoryError(context.getString(R.string.error_model_unavailable))
+                return@launch
+            }
+            reTranscribe(row, BuiltInBackendIds.WHISPER, context, TranscriptionLanguagePolicy.PREF_AUTO)
+        }
+    }
 
     fun reTranscribeWithBackend(
         originalEntry: LogEntry,

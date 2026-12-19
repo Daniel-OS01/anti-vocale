@@ -1,0 +1,5 @@
+<resources>
+    <string name="history_hebrew_only">This model supports Hebrew only.</string>
+    <string name="history_duration_limit">This processing method supports up to %1$d minutes. Try a model that processes audio in chunks, or split the recording.</string>
+    <string name="history_no_text">No text was produced. Check that speech is audible and retry with a model that supports the spoken language.</string>
+</resources>
