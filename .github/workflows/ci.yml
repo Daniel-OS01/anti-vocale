@@ -14,7 +14,7 @@ on:
       # (Pull requests still run CI for every change.)
       - '.github/**'
   pull_request:
-    branches: [ main ]
+    branches: [ main, 'plus/**' ]
   workflow_dispatch:
 
 permissions:
