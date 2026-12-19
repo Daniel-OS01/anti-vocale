@@ -63,6 +63,7 @@ import com.antivocale.app.MainActivity
 import com.antivocale.app.R
 import com.antivocale.app.ui.onboarding.tourRevealable
 import com.antivocale.app.transcription.SummaryPolicy
+import com.antivocale.app.transcription.TranscriptionLanguagePolicy
 import com.antivocale.app.data.local.FailureContextJson
 import com.antivocale.app.data.local.ProcessingContextConverter
 import com.antivocale.app.util.AppInfoUtils
@@ -71,6 +72,7 @@ import com.antivocale.app.ui.dialogs.BulkRedoDialogs
 import com.antivocale.app.util.ClipboardWriter
 import com.antivocale.app.util.DecodedOfTotalFormat
 import com.antivocale.app.util.SharedAudioHandler
+import com.antivocale.app.util.TranscriptLanguageHeuristic
 import com.antivocale.app.util.formatProcessingTime
 import com.antivocale.app.data.DeviceCountry
 import com.antivocale.app.data.PreferencesManager
@@ -3306,6 +3308,8 @@ private fun LogEntryWithSwipe(
             showLanguageChip = showLanguageChip,
             reRunLanguages = reRunLanguages,
             onReRunWithLanguage = { code -> viewModel.reTranscribeWithLanguage(log, code, context) },
+            onReRunWithSpeakerCount = { k -> viewModel.reTranscribeWithSpeakerCount(log, k, context) },
+            onShareOriginalAudio = viewModel::shareOriginalAudio,
             showTechnicalDetails = showTechnicalDetails,
             wordTapSeek = wordTapSeek,
             minuteTick = minuteTick,
