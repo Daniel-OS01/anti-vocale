@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Anti-Vocale</string>
     <string name="model_tab">模型</string>
     <string name="logs_tab">历史</string>
     <string name="settings_tab">设置</string>
@@ -353,36 +352,10 @@
     <string name="settings_section_transcription">转写</string>
     <string name="settings_section_appearance">外观</string>
     <string name="settings_section_advanced">系统与集成</string>
-    <string name="settings_section_feedback">反馈与关于</string>
-    <string name="settings_feedback_send_title">发送反馈 / 报告问题</string>
-    <string name="settings_feedback_send_description">打开您的邮件应用并预填详细信息</string>
-    <string name="settings_feedback_translation_title">报告翻译错误</string>
-    <string name="settings_feedback_translation_description">告知我们您使用的应用语言</string>
     <string name="settings_feedback_source_title">源代码</string>
     <string name="settings_feedback_license_title">许可</string>
     <string name="settings_feedback_license_value">Apache 2.0</string>
     <string name="settings_feedback_version_title">版本</string>
-    <string name="settings_feedback_privacy_note">没有您的操作不会发送任何内容；由您的邮件应用发送这封邮件。</string>
-    <string name="faq_section_title">常见问题</string>
-    <string name="faq_full_link">在 GitHub 上阅读完整常见问题</string>
-    <string name="faq_card_calls_title">能转写通话或会议吗？</string>
-    <string name="faq_card_calls_body">不能。Android 禁止录制其他应用的通话音频，Anti-Vocale 只接收分享给它的音频。</string>
-    <string name="faq_card_models_title">该用哪个模型？</string>
-    <string name="faq_card_models_body">Parakeet 是默认选择：对干净的语音消息既快又准。其他语言或嘈杂音频可尝试 Whisper。</string>
-    <string name="faq_card_queue_title">队列如何工作？</string>
-    <string name="faq_card_queue_body">请求按到达顺序逐个运行。一个请求处理期间再分享语音消息会排队而不是被丢弃。</string>
-    <string name="faq_card_results_title">结果详情是什么意思？</string>
-    <string name="faq_card_results_body">每条记录保存所用模型、时长和处理时间。长按记录可重试、复制、删除，或通过邮件报告错误结果。</string>
-    <string name="faq_card_trouble_title">出了问题</string>
-    <string name="faq_card_trouble_body">如果一直没有结果，可能是手机厂商在后台冻结了应用：把 Anti-Vocale 排除出电池优化。</string>
-    <string name="settings_feedback_address_copied">未找到邮件应用。地址已复制到剪贴板：%1$s</string>
-    <string name="settings_feedback_body_version">应用版本</string>
-    <string name="settings_feedback_body_android">Android</string>
-    <string name="settings_feedback_body_device">设备</string>
-    <string name="settings_feedback_body_locale">语言</string>
-    <string name="settings_feedback_body_model">当前模型</string>
-    <string name="settings_feedback_body_your_message">您的留言：</string>
-    <string name="settings_feedback_body_note">如果您愿意，可以删除上面的技术细节。</string>
     <string name="oauth_connected">OAuth 已连接</string>
     <string name="model_loaded">模型已加载</string>
     <string name="model_not_loaded">模型已卸载（按需自动加载）</string>
@@ -869,14 +842,6 @@
     <string name="litertlm_url_hint">https://huggingface.co/owner/repo</string>
     <string name="litertlm_pick_file">选择模型文件</string>
     <string name="litertlm_no_models">此仓库中未找到 .litertlm 文件</string>
-    <string name="feedback_report_transcription">报告转写</string>
-    <string name="feedback_label_task">任务</string>
-    <string name="feedback_label_model">模型</string>
-    <string name="feedback_label_duration">音频时长</string>
-    <string name="feedback_label_time">处理时间</string>
-    <string name="feedback_label_status">状态</string>
-    <string name="feedback_label_excerpt">转写摘录</string>
-    <string name="feedback_label_truncated">已截断</string>
     <string name="a11y_expand">展开</string>
     <string name="a11y_collapse">收起</string>
     <string name="litertlm_importing">正在导入…</string>
@@ -905,7 +870,6 @@
     <string name="language_chip_re_run">换一种语言重新运行</string>
     <string name="curated_section_title">为您的语言</string>
     <string name="curated_browse_all">浏览所有语言</string>
-    <string name="curated_suggest_model">为您的语言推荐模型</string>
     <string name="curated_why_distil_it">针对意大利语微调：最准确的选择</string>
     <string name="curated_why_parakeet">非常快（约 17 倍）且仍然很准</string>
     <string name="curated_why_german_whisper">针对德语微调：最准确的选项</string>
@@ -987,51 +951,39 @@
     <string name="model_shortcut_switch_label">切换到 %1$s</string>
     <plurals name="conversation_group_count">
         <item quantity="other">%1$d 条消息</item>
-        <item quantity="one">%1$d 条消息</item>
     </plurals>
     <plurals name="interrupted_runs_oom_text">
         <item quantity="other">有 %1$d 次转写因应用内存不足而在完成前中断。请尝试较短的文件、较小的模型，或关闭其他应用。详情请查看历史记录。</item>
-        <item quantity="one">有 %1$d 次转写因应用内存不足而在完成前中断。请尝试较短的文件、较小的模型，或关闭其他应用。详情请查看历史记录。</item>
     </plurals>
     <plurals name="interrupted_runs_text">
         <item quantity="other">有 %1$d 次转写在完成前中断。详情请查看历史记录。</item>
-        <item quantity="one">有 %1$d 次转写在完成前中断。详情请查看历史记录。</item>
     </plurals>
     <plurals name="logs_entries_deleted">
-        <item quantity="other">已删除 %1$d 条记录</item>
-        <item quantity="one">已删除 %1$d 条记录</item>
+        <item quantity="other">已删除 %d 条记录</item>
     </plurals>
     <plurals name="model_info_languages_count">
-        <item quantity="other">%1$d 种语言</item>
-        <item quantity="one">%1$d 种语言</item>
+        <item quantity="other">%d 种语言</item>
     </plurals>
     <plurals name="model_info_max_audio_seconds">
-        <item quantity="other">%1$d 秒</item>
-        <item quantity="one">%1$d 秒</item>
+        <item quantity="other">%d 秒</item>
     </plurals>
     <plurals name="performance_stats_samples_count">
         <item quantity="other">%1$d 个样本</item>
-        <item quantity="one">%1$d 个样本</item>
     </plurals>
     <plurals name="queued_count">
         <item quantity="other">队列中的 %1$d 个任务</item>
-        <item quantity="one">%1$d 个排队中</item>
     </plurals>
     <plurals name="settings_search_matches">
         <item quantity="other">%1$d 个匹配项</item>
-        <item quantity="one">%1$d 个匹配项</item>
     </plurals>
     <plurals name="subtitle_import_skipped_cues">
         <item quantity="other">跳过 %1$d 条提示</item>
-        <item quantity="one">已跳过 %1$d 条字幕</item>
     </plurals>
     <plurals name="timeout_minutes">
         <item quantity="other">%1$d 分钟</item>
-        <item quantity="one">%1$d 分钟</item>
     </plurals>
     <plurals name="transcription_partial">
         <item quantity="other">转写不完整（%1$d 个分块失败）</item>
-        <item quantity="one">转写未完成（%1$d 个分块失败）</item>
     </plurals>
     <string name="advanced_share_formats_description">在结果上添加第二个“分享…”按钮，提供字幕和时间戳格式，以及默认的纯文本分享。</string>
     <string name="advanced_share_formats_title">分享为…</string>
@@ -1165,8 +1117,6 @@
     <string name="external_import_cancelled">下载已取消</string>
     <string name="bundle_restored_builtin">已恢复 %1$s</string>
     <string name="bundle_restore_unsupported">此捆绑包的模型来自较新的应用版本，无法在此版本上恢复</string>
-    <string name="voice_note_source_whatsapp">WhatsApp</string>
-    <string name="voice_note_source_whatsapp_business">WhatsApp Business</string>
     <string name="voice_note_business_detection_description">自动模式，替代手动分享每条留言：设置一次后对每条收到的语音留言生效</string>
     <string name="voice_note_business_folder_grant_rejected">那不是 WhatsApp Business 语音留言文件夹。请选择名为 WhatsApp Business 的文件夹</string>
     <string name="voice_note_business_folder_card_desc">要读取留言，请授予一次 WhatsApp Business 保存语音留言的文件夹的访问权限</string>
@@ -1258,15 +1208,153 @@
     <string name="models_fit_badge_heavy">重量级</string>
     <string name="models_header_toggle_title">筛选与设备适配</string>
     <plurals name="session_paused_remaining_minutes">
-        <item quantity="one">还剩约 %1$d 分钟</item>
         <item quantity="other">还剩约 %1$d 分钟</item>
     </plurals>
     <plurals name="session_paused_notification_count">
-        <item quantity="one">%1$d 条转写已暂停。打开应用以继续。</item>
         <item quantity="other">%1$d 条转写已暂停。打开应用以继续。</item>
     </plurals>
     <plurals name="catchup_digest_text">
-        <item quantity="one">正在转写应用不在时收到的 %1$d 条语音留言。结果将显示在历史中。</item>
         <item quantity="other">正在转写应用不在时收到的 %1$d 条语音留言。结果将显示在历史中。</item>
     </plurals>
+
+    <string name="automation_pause">暂停自动处理 · 仍可手动启动任务</string>
+    <string name="automation_resume">自动处理已暂停 · 恢复</string>
+    <string name="history_retry_multilingual">使用 %1$s 重试 · 自动检测语言</string>
+    <string name="automation_paused_error">自动处理已暂停。请在设置中恢复。</string>
+    <string name="history_hebrew_only">此模型仅支持希伯来语。</string>
+    <string name="history_duration_limit">此处理方式最多支持 %1$d 分钟的录音。请尝试使用可分段处理音频的模型，或将录音拆分成多段。</string>
+    <string name="history_no_text">未生成文字。请确认能听清说话声，然后使用支持所说语言的模型重试。</string>
+    <string name="preferred_speech_languages">首选语音语言</string>
+    <string name="preferred_speech_explainer">如果模型支持列表中的第一种语言，就会固定使用该语言。否则由模型自行判断。手动选择时，其他首选语言会排在前面。自动检测不受限制。设置主要语言或重置会替换全局选择，并保留发送者和文件夹规则。</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">设为主要语言</string>
+    <string name="preferred_speech_add">添加首选语言</string>
+    <string name="preferred_speech_reset">重置为希伯来语、俄语和英语</string>
+    <string name="logs_selection_hidden_by_search">· 搜索已隐藏 %d 条记录</string>
+    <string name="history_group_folder">📁 %1$s</string>
+    <string name="history_group_folder_sync">文件夹同步</string>
+    <string name="history_group_imported">导入的文件</string>
+    <string name="history_group_shared">分享的文件</string>
+    <string name="history_group_unidentified">未识别的消息</string>
+    <string name="history_group_automation">自动化</string>
+    <string name="preview_model_title">预览模型</string>
+    <string name="preview_model_description">第一遍用于即时预览的快速模型。保持自动即可由应用选择。</string>
+    <string name="preview_model_automatic">自动</string>
+    <string name="refinement_locked_choose_preview">请选择预览模型</string>
+    <string name="folder_watch_existing_title">现有音频文件</string>
+    <string name="folder_watch_existing_description">选择要转写 %1$s 中的哪些音频文件。</string>
+    <string name="folder_watch_only_new">仅转写新文件</string>
+    <plurals name="folder_watch_transcribe_existing">
+        <item quantity="other">同时转写 %1$d 个现有文件</item>
+    </plurals>
+    <string name="backup_export_includes_sender_rules">归档包含您的发送者规则（联系人姓名和电话号码）。</string>
+    <plurals name="logs_delete_selected_confirm">
+        <item quantity="other">删除 %d 个条目？</item>
+    </plurals>
+    <plurals name="logs_entries_skipped_processing">
+        <item quantity="other">已跳过 %d 项（仍在处理中）</item>
+    </plurals>
+    <string name="voice_note_model_title">模型</string>
+    <string name="voice_note_model_default">当前模型（默认）</string>
+    <string name="voice_note_model_single_pass_hint">此来源已关闭两遍模式</string>
+    <string name="scope_rule_language_label">语言</string>
+    <string name="scope_rule_language_inherit">无规则（继承）</string>
+    <string name="scope_rule_language_auto">自动检测（不固定）</string>
+    <string name="scope_rule_advanced_pin">高级：固定模型</string>
+    <string name="scope_rule_model_default">按语言选择或使用默认模型</string>
+    <string name="scope_rule_outcome">这些文件：%1$s</string>
+    <string name="scope_rule_outcome_two_pass_off">这些文件：%1$s · 两遍转写已关闭</string>
+    <string name="scope_rule_unsupported">此模型不支持转写%1$s</string>
+    <string name="scope_rule_set_language_model">为此语言设置模型</string>
+    <string name="scope_rule_remove">移除规则</string>
+    <string name="scope_rule_model_unknown">默认模型</string>
+    <string name="language_models_title">按语言选择模型</string>
+    <string name="language_models_summary">选择每种语言由哪个模型转写</string>
+    <string name="language_models_explainer">只设置语言、未固定模型的规则会使用此处选择的模型。</string>
+    <string name="language_models_empty">尚无语言。</string>
+    <string name="language_models_add">添加语言</string>
+    <string name="language_models_choose_model">选择模型</string>
+    <string name="language_models_model_label">模型</string>
+    <string name="language_models_no_model">已安装的模型均不支持转写%1$s。</string>
+    <string name="language_models_open_models">打开模型</string>
+    <string name="language_models_remove">移除</string>
+    <string name="scope_rule_page_title">转写规则</string>
+    <string name="scope_rule_row_summary">此文件夹及其子文件夹的语言和模型</string>
+    <string name="scope_rule_folder_default_title">整个文件夹</string>
+    <string name="scope_rule_no_rule">无规则</string>
+    <string name="scope_rule_subfolders_title">子文件夹规则</string>
+    <string name="scope_rule_subfolders_empty">尚无子文件夹规则。</string>
+    <string name="scope_rule_add_subfolder">添加子文件夹规则</string>
+    <string name="scope_rule_choose_subfolder">上次扫描到的子文件夹</string>
+    <string name="scope_rule_type_path">或输入路径</string>
+    <string name="scope_rule_path_hint">例如：俄语或通话/俄语</string>
+    <string name="scope_rule_not_found">上次扫描中未找到</string>
+    <string name="scope_rule_note">在手机上重命名子文件夹后，其规则将不再匹配。移除文件夹会同时移除其规则。</string>
+    <string name="scope_rule_summary_language">语言：%1$s</string>
+    <string name="scope_rule_summary_model">模型：%1$s</string>
+    <string name="scope_rule_summary_both">语言：%1$s · 模型：%2$s</string>
+    <string name="scope_rule_next">下一步</string>
+    <string name="history_scope_rule_folder_title">此文件夹的转写设置…</string>
+    <string name="history_scope_rule_subfolder_title">此子文件夹的转写设置…</string>
+    <string name="history_scope_rule_sender_title">始终使用以下设置转写 %1$s 的录音…</string>
+    <string name="history_scope_rule_long_press_label">设置转写规则</string>
+    <string name="history_row_sender_rule">此发送者的转写规则…</string>
+    <string name="sender_rules_title">发送者规则</string>
+    <string name="sender_rules_summary">为指定的发送者设置转写模型或语言</string>
+    <string name="sender_rules_note">规则会匹配 WhatsApp 显示的名称，或录音文件名中的来电者。重命名联系人会使其规则失效。规则会包含在备份中。</string>
+    <string name="sender_rules_empty">还没有发送者规则。在历史中长按发送者即可添加。</string>
+    <string name="sender_rules_section_calls">通话录音</string>
+    <string name="bulk_redo_single_pass_hint">本次重新转写将关闭两遍转写，仅使用所选模型转写一遍。</string>
+    <string name="bulk_redo_preparing">正在准备 %1$d / %2$d</string>
+    <string name="bulk_redo_all">全部重新转写</string>
+    <string name="bulk_redo_skip_long">跳过较长的录音</string>
+    <string name="history_select_with_subfolders">连同子文件夹选择</string>
+    <plurals name="bulk_redo_title">
+        <item quantity="other">重新转写 %d 条录音</item>
+    </plurals>
+    <plurals name="bulk_redo_summary_ready">
+        <item quantity="other">将使用 %2$s 重新转写 %1$d 条录音</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_not_audio">
+        <item quantity="other">已跳过 %d 条：不是音频</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_in_flight">
+        <item quantity="other">已跳过 %d 条：仍在处理中</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_file_gone">
+        <item quantity="other">已跳过 %d 条：文件已不可用</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_folder_unavailable">
+        <item quantity="other">已跳过 %d 条：监视的文件夹不可用</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_not_found_in_folder">
+        <item quantity="other">已跳过 %d 条：在监视的文件夹中未找到</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_ambiguous">
+        <item quantity="other">已跳过 %d 条：文件夹中有多个匹配的文件</item>
+    </plurals>
+    <plurals name="bulk_redo_long">
+        <item quantity="other">%1$d 条较长（最长 %2$s）</item>
+    </plurals>
+    <plurals name="bulk_redo_queued">
+        <item quantity="other">已排队 %d 条</item>
+    </plurals>
+    <plurals name="bulk_redo_failed_to_start">
+        <item quantity="other">%d 条无法启动</item>
+    </plurals>
+    <plurals name="bulk_redo_deferred">
+        <item quantity="other">%d 条需点按通知才能开始</item>
+    </plurals>
+    <plurals name="bulk_redo_not_started">
+        <item quantity="other">%d 条未启动（应用已转入后台）</item>
+    </plurals>
+    <plurals name="scope_redo_offer_rule">
+        <item quantity="other">要用此规则重新转写 %d 个现有文件吗？</item>
+    </plurals>
+    <plurals name="scope_redo_offer_new_setting">
+        <item quantity="other">要用新设置重新转写 %d 个现有文件吗？</item>
+    </plurals>
+    <string name="scope_redo_offer_redo">重新转写</string>
+    <string name="scope_redo_offer_not_now">以后再说</string>
+    <string name="scope_redo_busy">另一批任务已在运行</string>
 </resources>

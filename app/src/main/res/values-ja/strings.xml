@@ -27,7 +27,6 @@
     <string name="app_icon_variant_mutebar">ミュートバー</string>
     <string name="app_icon_variant_textblock">波形からテキストへ</string>
     <string name="app_icon_variant_wavecut">途切れた波形</string>
-    <string name="app_name">Anti-Vocale</string>
     <string name="audio_received_for_transcription">文字起こし用の音声を受信しました</string>
     <string name="authenticating">HuggingFace に認証中…</string>
     <string name="auto_copy_description">完了したテキストをクリップボードにコピーします。通知からの手動コピーも引き続き利用できます。</string>
@@ -117,7 +116,6 @@
     <string name="create_token">トークンを作成</string>
     <string name="curated_browse_all">すべての言語を表示</string>
     <string name="curated_section_title">お使いの言語向け</string>
-    <string name="curated_suggest_model">お使いの言語向けのモデルを提案</string>
     <string name="curated_why_canary">コンパクト: ダウンロードが小さく、結果もすぐ出ます</string>
     <string name="curated_why_distil_it">イタリア語向けに微調整済み: 最も高精度な選択肢</string>
     <string name="curated_why_german_whisper">ドイツ語向けに微調整済み: 最も高精度な選択肢</string>
@@ -282,27 +280,7 @@
     <string name="external_url_hint">HuggingFaceリポジトリまたはカタログエントリJSONのURL</string>
     <string name="extract_model">展開</string>
     <string name="failed_to_process_audio">音声ファイルの処理に失敗しました</string>
-    <string name="faq_card_calls_body">いいえ。Androidは他のアプリの通話音声の録音をブロックしており、anti-vocaleは共有された内容のみを受け取ります。会議の場合は、任意の録音アプリで録音し、ファイルを共有してください。</string>
-    <string name="faq_card_calls_title">通話や会議を文字起こしできますか？</string>
-    <string name="faq_card_models_body">既定はParakeetで、クリアな音声メッセージを高速かつ正確に処理します。他の言語には、モデルタブから対応するモデルを選んでください。大きいモデルは古い端末では遅くなります。</string>
-    <string name="faq_card_models_title">どのモデルを使うべきですか？</string>
-    <string name="faq_card_queue_body">リクエストは到着順に1件ずつ処理されます。処理中に別のボイスメモを共有すると順番待ちになり、通知にキュー内の位置が表示されます。</string>
-    <string name="faq_card_queue_title">キューはどのように動作しますか？</string>
-    <string name="faq_card_results_body">各項目には使用したモデル、長さ、処理時間が記録されます。項目を長押しすると、再試行、コピー、削除、または誤った結果のメール報告ができます。</string>
-    <string name="faq_card_results_title">結果の詳細は何を意味しますか？</string>
-    <string name="faq_card_trouble_body">結果が届かない場合、端末メーカーがバックグラウンドでアプリを停止している可能性があります。エラー通知のバッテリー設定に関するアドバイスを確認してください。失敗した結果には、原因究明に必要な情報を含む報告項目が残ります。</string>
-    <string name="faq_card_trouble_title">問題が発生しました</string>
-    <string name="faq_full_link">GitHubで完全なFAQを読む</string>
-    <string name="faq_section_title">よくある質問</string>
     <string name="fastest_badge">最速</string>
-    <string name="feedback_label_duration">音声の長さ</string>
-    <string name="feedback_label_excerpt">文字起こしの抜粋</string>
-    <string name="feedback_label_model">モデル</string>
-    <string name="feedback_label_status">状態</string>
-    <string name="feedback_label_task">タスク</string>
-    <string name="feedback_label_time">処理時間</string>
-    <string name="feedback_label_truncated">省略</string>
-    <string name="feedback_report_transcription">文字起こしを報告</string>
     <string name="gemma_advanced_features_description">文字起こし、テキスト変換、補足などの高度な機能を備えたフルマルチモーダルLLM。</string>
     <string name="gemma_download_confirm_message">約%1$dMBをダウンロードします。Gemmaモデルは高度な機能を備えたフルLLMですが、より多くのストレージを使用します。</string>
     <string name="gemma_download_confirm_title">%1$sをダウンロードしますか？</string>
@@ -703,22 +681,9 @@
     <string name="select_model_from_device">.litertlm ファイルを選択</string>
     <string name="send_to_app">%1$sに送信</string>
     <string name="settings_action">設定</string>
-    <string name="settings_feedback_address_copied">メールアプリが見つかりません。アドレスをクリップボードにコピーしました: %1$s</string>
-    <string name="settings_feedback_body_android">Android</string>
-    <string name="settings_feedback_body_device">端末</string>
-    <string name="settings_feedback_body_locale">言語</string>
-    <string name="settings_feedback_body_model">使用中のモデル</string>
-    <string name="settings_feedback_body_note">必要に応じて上記の技術的な詳細を削除できます。</string>
-    <string name="settings_feedback_body_version">アプリのバージョン</string>
-    <string name="settings_feedback_body_your_message">メッセージ:</string>
     <string name="settings_feedback_license_title">ライセンス</string>
     <string name="settings_feedback_license_value">Apache 2.0</string>
-    <string name="settings_feedback_privacy_note">ご自身が操作しない限り、何も送信されません。このメールはメールアプリから送信されます。</string>
-    <string name="settings_feedback_send_description">詳細が入力済みの状態でメールアプリを開きます</string>
-    <string name="settings_feedback_send_title">フィードバックを送信／問題を報告</string>
     <string name="settings_feedback_source_title">ソースコード</string>
-    <string name="settings_feedback_translation_description">使用中のアプリの言語をお知らせください</string>
-    <string name="settings_feedback_translation_title">不適切な翻訳を報告</string>
     <string name="settings_feedback_version_title">バージョン</string>
     <string name="settings_group_appearance">外観</string>
     <string name="settings_group_decoding">デコードとプレビュー</string>
@@ -732,7 +697,6 @@
     <string name="settings_search_no_results">一致する設定がありません</string>
     <string name="settings_section_advanced">詳細</string>
     <string name="settings_section_appearance">外観</string>
-    <string name="settings_section_feedback">フィードバックとアプリ情報</string>
     <string name="settings_section_transcription">文字起こし</string>
     <string name="settings_tab">設定</string>
     <string name="setup_guide">セットアップガイド</string>
@@ -1165,8 +1129,6 @@
     <string name="external_import_cancelled">ダウンロードをキャンセルしました</string>
     <string name="bundle_restored_builtin">%1$s を復元しました</string>
     <string name="bundle_restore_unsupported">このバンドルのモデルは新しいアプリバージョンのもので、このバージョンでは復元できません</string>
-    <string name="voice_note_source_whatsapp">WhatsApp</string>
-    <string name="voice_note_source_whatsapp_business">WhatsApp Business</string>
     <string name="voice_note_business_detection_description">手動で共有する代わりの自動モード: 一度セットアップすれば、着信するボイスメモごとに機能します</string>
     <string name="voice_note_business_folder_grant_rejected">それはWhatsApp Businessのボイスメモフォルダではありません。WhatsApp Businessという名前のフォルダを選んでください</string>
     <string name="voice_note_business_folder_card_desc">メモを読むには、WhatsApp Businessがボイスメモを保存するフォルダへのアクセスを一度許可してください</string>
@@ -1269,4 +1231,144 @@
         <item quantity="one">不在中に届いた %1$d 件のボイスメモを文字起こししています。結果は履歴に表示されます。</item>
         <item quantity="other">不在中に届いた %1$d 件のボイスメモを文字起こししています。結果は履歴に表示されます。</item>
     </plurals>
+    <string name="automation_pause">自動処理を一時停止（手動の操作は引き続き利用できます）</string>
+    <string name="automation_resume">自動処理は一時停止中 · 再開</string>
+    <string name="history_retry_multilingual">%1$s で再試行 · 言語を自動検出</string>
+    <string name="automation_paused_error">自動処理は一時停止中です。設定から再開してください。</string>
+    <string name="history_hebrew_only">このモデルはヘブライ語のみに対応しています。</string>
+    <string name="history_duration_limit">この処理方法で扱えるのは最長 %1$d 分の音声です。音声を分割して処理するモデルを使うか、録音を分割してください。</string>
+    <string name="history_no_text">文字起こし結果がありません。音声が聞き取れることを確認し、話されている言語に対応したモデルで再試行してください。</string>
+    <string name="preferred_speech_languages">優先する音声言語</string>
+    <string name="preferred_speech_explainer">モデルが対応していれば、先頭の言語に固定します。対応していない場合はモデルが言語を判定します。残りの言語は手動選択のリストの上位に表示されます。自動検出の対象言語に制限はありません。第一言語を設定するかリセットすると、アプリ全体の言語設定が置き換わります。送信者とフォルダのルールは維持されます。</string>
+    <string name="preferred_speech_rank">%1$d. %2$s</string>
+    <string name="preferred_speech_use">第一言語に設定</string>
+    <string name="preferred_speech_add">優先言語を追加</string>
+    <string name="preferred_speech_reset">ヘブライ語、ロシア語、英語にリセット</string>
+    <string name="logs_selection_hidden_by_search">· 検索条件により %d 件を非表示</string>
+    <plurals name="logs_delete_selected_confirm">
+        <item quantity="other">%d 件の履歴を削除しますか？</item>
+    </plurals>
+    <plurals name="logs_entries_skipped_processing">
+        <item quantity="other">%d 件をスキップ（処理中）</item>
+    </plurals>
+    <string name="history_group_folder">📁 %1$s</string>
+    <string name="history_group_folder_sync">フォルダ同期</string>
+    <string name="history_group_imported">インポートしたファイル</string>
+    <string name="history_group_shared">共有されたファイル</string>
+    <string name="history_group_unidentified">送信者不明のメッセージ</string>
+    <string name="history_group_automation">自動処理</string>
+    <string name="preview_model_title">プレビュー用モデル</string>
+    <string name="preview_model_description">即時プレビューを表示するために、1 段階目で使用する高速モデルです。「自動」にするとアプリが選択します。</string>
+    <string name="preview_model_automatic">自動</string>
+    <string name="refinement_locked_choose_preview">プレビュー用モデルを選択</string>
+    <string name="folder_watch_existing_title">既存の音声ファイル</string>
+    <string name="folder_watch_existing_description">%1$s 内のどの音声ファイルを文字起こしするか選択してください。</string>
+    <string name="folder_watch_only_new">新しいファイルのみ</string>
+    <plurals name="folder_watch_transcribe_existing">
+        <item quantity="other">既存のファイル %1$d 件も文字起こしする</item>
+    </plurals>
+    <string name="voice_note_model_title">モデル</string>
+    <string name="voice_note_model_default">使用中のモデル（既定）</string>
+    <string name="voice_note_model_single_pass_hint">このソースでは 2 段階の文字起こしはオフです</string>
+    <string name="scope_rule_language_label">言語</string>
+    <string name="scope_rule_language_inherit">ルールなし（上位の設定を継承）</string>
+    <string name="scope_rule_language_auto">自動検出（言語を固定しない）</string>
+    <string name="scope_rule_advanced_pin">詳細設定：モデルを固定</string>
+    <string name="scope_rule_model_default">言語別のモデルまたは既定のモデルを使用</string>
+    <string name="scope_rule_outcome">対象ファイル：%1$s</string>
+    <string name="scope_rule_outcome_two_pass_off">対象ファイル：%1$s · 2 段階の文字起こしはオフ</string>
+    <string name="scope_rule_unsupported">このモデルでは %1$s を文字起こしできません</string>
+    <string name="scope_rule_set_language_model">この言語のモデルを設定</string>
+    <string name="scope_rule_remove">ルールを削除</string>
+    <string name="scope_rule_model_unknown">既定のモデル</string>
+    <string name="language_models_title">言語別のモデル</string>
+    <string name="language_models_summary">言語ごとに文字起こしに使うモデルを選択します</string>
+    <string name="language_models_explainer">言語のみを指定し、モデルを固定していないルールでは、ここで選択したモデルが使われます。</string>
+    <string name="language_models_empty">言語はまだ設定されていません。</string>
+    <string name="language_models_add">言語を追加</string>
+    <string name="language_models_choose_model">モデルを選択</string>
+    <string name="language_models_model_label">モデル</string>
+    <string name="language_models_no_model">インストール済みのモデルには %1$s を文字起こしできるものがありません。</string>
+    <string name="language_models_open_models">「モデル」を開く</string>
+    <string name="language_models_remove">削除</string>
+    <string name="scope_rule_page_title">文字起こしのルール</string>
+    <string name="scope_rule_row_summary">このフォルダとサブフォルダで使用する言語とモデル</string>
+    <string name="scope_rule_folder_default_title">フォルダ全体</string>
+    <string name="scope_rule_no_rule">ルールなし</string>
+    <string name="scope_rule_subfolders_title">サブフォルダのルール</string>
+    <string name="scope_rule_subfolders_empty">サブフォルダのルールはまだありません。</string>
+    <string name="scope_rule_add_subfolder">サブフォルダのルールを追加</string>
+    <string name="scope_rule_choose_subfolder">前回のスキャンで見つかったサブフォルダ</string>
+    <string name="scope_rule_type_path">またはパスを入力</string>
+    <string name="scope_rule_path_hint">例：ロシア語、通話/ロシア語</string>
+    <string name="scope_rule_not_found">前回のスキャンでは見つかりませんでした</string>
+    <string name="scope_rule_note">端末上でサブフォルダの名前を変更すると、そのルールは適用されなくなります。フォルダを削除すると、そのルールも削除されます。</string>
+    <string name="scope_rule_summary_language">言語：%1$s</string>
+    <string name="scope_rule_summary_model">モデル：%1$s</string>
+    <string name="scope_rule_summary_both">言語：%1$s · モデル：%2$s</string>
+    <string name="scope_rule_next">次へ</string>
+    <string name="history_scope_rule_folder_title">このフォルダの文字起こし設定…</string>
+    <string name="history_scope_rule_subfolder_title">このサブフォルダの文字起こし設定…</string>
+    <string name="history_scope_rule_sender_title">%1$s からの音声に常に適用する文字起こし設定…</string>
+    <string name="history_scope_rule_long_press_label">文字起こしのルールを設定</string>
+    <string name="history_row_sender_rule">この送信者の文字起こしルール…</string>
+    <string name="sender_rules_title">送信者のルール</string>
+    <string name="sender_rules_summary">指定した相手ごとにモデルや言語を選んで文字起こしします</string>
+    <string name="sender_rules_note">ルールは WhatsApp の表示名、または録音ファイル名に含まれる通話相手の名前に基づいて適用されます。連絡先の名前を変更すると、そのルールは適用されなくなります。ルールはバックアップに含まれます。</string>
+    <string name="sender_rules_empty">送信者のルールはまだありません。履歴で送信者を長押しすると追加できます。</string>
+    <string name="sender_rules_section_calls">通話録音</string>
+    <string name="backup_export_includes_sender_rules">アーカイブには送信者のルール（連絡先の名前と電話番号）が含まれます。</string>
+    <string name="bulk_redo_single_pass_hint">今回は 2 段階の文字起こしを行わず、選択したモデルで 1 回だけ文字起こしします。</string>
+    <string name="bulk_redo_preparing">準備中（%1$d / %2$d）</string>
+    <string name="bulk_redo_all">すべて再度文字起こしする</string>
+    <string name="bulk_redo_skip_long">長い録音をスキップ</string>
+    <string name="history_select_with_subfolders">サブフォルダも含めて選択</string>
+    <plurals name="bulk_redo_title">
+        <item quantity="other">録音 %d 件を再度文字起こしする</item>
+    </plurals>
+    <plurals name="bulk_redo_summary_ready">
+        <item quantity="other">録音 %1$d 件を %2$s で再度文字起こしします</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_not_audio">
+        <item quantity="other">%d 件をスキップ（音声ではありません）</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_in_flight">
+        <item quantity="other">%d 件をスキップ（処理中）</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_file_gone">
+        <item quantity="other">%d 件をスキップ（ファイルを利用できません）</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_folder_unavailable">
+        <item quantity="other">%d 件をスキップ（監視対象のフォルダを利用できません）</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_not_found_in_folder">
+        <item quantity="other">%d 件をスキップ（監視対象のフォルダに見つかりません）</item>
+    </plurals>
+    <plurals name="bulk_redo_skip_ambiguous">
+        <item quantity="other">%d 件をスキップ（フォルダ内に一致するファイルが複数あります）</item>
+    </plurals>
+    <plurals name="bulk_redo_long">
+        <item quantity="other">長い録音が %1$d 件あります（最長 %2$s）</item>
+    </plurals>
+    <plurals name="bulk_redo_queued">
+        <item quantity="other">%d 件をキューに追加しました</item>
+    </plurals>
+    <plurals name="bulk_redo_failed_to_start">
+        <item quantity="other">%d 件を開始できませんでした</item>
+    </plurals>
+    <plurals name="bulk_redo_deferred">
+        <item quantity="other">%d 件はタップすると開始します</item>
+    </plurals>
+    <plurals name="bulk_redo_not_started">
+        <item quantity="other">%d 件は開始されませんでした（アプリがバックグラウンドに移行しました）</item>
+    </plurals>
+    <plurals name="scope_redo_offer_rule">
+        <item quantity="other">このルールで既存のファイル %d 件を再度文字起こししますか？</item>
+    </plurals>
+    <plurals name="scope_redo_offer_new_setting">
+        <item quantity="other">新しい設定で既存のファイル %d 件を再度文字起こししますか？</item>
+    </plurals>
+    <string name="scope_redo_offer_redo">再度文字起こしする</string>
+    <string name="scope_redo_offer_not_now">後で</string>
+    <string name="scope_redo_busy">別の一括処理がすでに実行中です</string>
 </resources>
