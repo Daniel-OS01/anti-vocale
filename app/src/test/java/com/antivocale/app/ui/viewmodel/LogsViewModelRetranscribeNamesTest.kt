@@ -78,7 +78,6 @@ class LogsViewModelRetranscribeNamesTest : ViewModelTeardownTest() {
         saved.value = installed("distil-large-v3-it")
         assertNull(viewModel.multilingualRetryLabel(row, context))
 
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val rejection = async(start = CoroutineStart.UNDISPATCHED) { viewModel.historyError.first() }
         viewModel.retryMultilingual(row, expected, context)
         assertEquals(context.getString(com.antivocale.app.R.string.error_model_unavailable), rejection.await())
@@ -86,6 +85,8 @@ class LogsViewModelRetranscribeNamesTest : ViewModelTeardownTest() {
 
     @Before
     fun setUp() {
+        // viewModelScope captures Main.immediate during construction. Let runTest share its scheduler.
+        Dispatchers.setMain(StandardTestDispatcher())
         manager = mockk(relaxed = true)
         preferences = stubPreferencesManager()
         every { preferences.sherpaModelPath(any()) } returns flowOf("/data/models/saved")
