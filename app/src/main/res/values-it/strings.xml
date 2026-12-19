@@ -282,9 +282,8 @@
     <string name="error_native">Si è verificato un errore interno durante la trascrizione. Se persiste, prova un modello diverso.</string>
     <string name="error_not_initialized">Nessun modello caricato. Apri la scheda Modello per scaricarne o selezionarne uno.</string>
     <string name="error_model_unavailable">Il modello selezionato non è più disponibile. Apri la scheda Modello e selezionane un altro.</string>
-    <string name="error_audio_too_long_streaming">Gli audio più lunghi di 4 ore non sono supportati: il percorso in streaming ha un limite di sessione rigido di 4 ore.</string>
-    <string name="error_audio_too_long_whole_file">Questo audio supera il limite di %1$d minuti che questo dispositivo può elaborare in una sola passata (il limite dipende dalla memoria disponibile). Per le registrazioni lunghe usa un modello che l\'app suddivide automaticamente, con VAD spento: quel percorso regge registrazioni fino a 4 ore.</string>
-    <string name="error_file_too_large">I file audio oltre 2 GB non sono supportati.</string>
+    <string name="error_audio_too_long_whole_file">Questo audio supera il limite di %1$d minuti che questo dispositivo può elaborare in una sola passata (il limite dipende dalla memoria disponibile). Per le registrazioni lunghe usa un modello che l\'app suddivide automaticamente, con VAD spento: quel percorso regge registrazioni di qualsiasi durata.</string>
+    <string name="error_file_too_large">Questo file audio è troppo grande per essere elaborato.</string>
     <string name="error_file_not_found">File audio non trovato</string>
     <string name="error_invalid_format">Impossibile determinare il formato audio</string>
     <string name="error_no_audio_track">Nessuna traccia audio trovata nel file</string>
@@ -394,7 +393,7 @@
     <!-- Model Tab - Download section -->
     <string name="download_models">Modelli Gemma</string>
     <string name="gemma_advanced_features_description">LLM multimodali completi con funzionalità avanzate: trascrizione, trasformazione del testo e arricchimento.</string>
-    <string name="model_limit_chunked">Gli audio lunghi vengono divisi automaticamente; fino a %1$d ore per esecuzione, altrimenti memoria del dispositivo</string>
+    <string name="model_limit_chunked">Gli audio lunghi vengono divisi automaticamente; nessun limite di durata</string>
     <string name="model_limit_chunked_memory_capped">Gli audio lunghi vengono divisi automaticamente; la durata è limitata dalla memoria del dispositivo</string>
     <string name="requires_huggingface_token">Richiede token HuggingFace.</string>
     <string name="add_in_settings">Aggiungi in Impostazioni</string>
@@ -906,7 +905,7 @@
     <string name="model_info_arch_llm">Modello linguistico grande</string>
     <string name="model_info_model_size">Dimensione modello</string>
     <string name="model_info_max_audio">Durata massima audio</string>
-    <string name="model_info_max_audio_unlimited">Nessun limite per segmento; fino a %1$d ore in streaming, altrimenti memoria del dispositivo</string>
+    <string name="model_info_max_audio_unlimited">Nessun limite per segmento; la durata è limitata dalla memoria del dispositivo</string>
     <plurals name="model_info_max_audio_seconds">
         <item quantity="one">%d secondo</item>
         <item quantity="other">%d secondi</item>
@@ -1335,6 +1334,12 @@
     </plurals>
     <string name="folder_watch_period_label">Intervallo di scansione</string>
     <string name="folder_watch_grant_failed">Impossibile mantenere l\'accesso a quella cartella, quindi non è stata aggiunta. Riprova a selezionarla.</string>
+    <plurals name="folder_watch_refused_files">
+        <item quantity="one">Il controllo cartella ha scartato definitivamente %1$d file: è più lungo di quanto questo dispositivo possa trascrivere in una sola passata. Per le registrazioni lunghe usa un modello che l\'app suddivide automaticamente, con VAD spento.</item>
+        <item quantity="other">Il controllo cartella ha scartato definitivamente %1$d file: sono più lunghi di quanto questo dispositivo possa trascrivere in una sola passata. Per le registrazioni lunghe usa un modello che l\'app suddivide automaticamente, con VAD spento.</item>
+    </plurals>
+
+    <string name="voice_note_refused_note">La trascrizione note vocali ha scartato definitivamente 1 nota vocale: è più lunga di quanto questo dispositivo possa trascrivere in una sola passata. Per le registrazioni lunghe usa un modello che l\'app suddivide automaticamente, con VAD spento.</string>
 
     <!-- Backup e trasferimento (TASK-843/844, GH #158) -->
 

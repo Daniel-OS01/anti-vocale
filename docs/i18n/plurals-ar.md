@@ -1,6 +1,6 @@
 # Plural rules for values-ar
 
-Extracted from values/strings.xml (1235 strings, 34 plural keys).
+Extracted from values/strings.xml (1235 strings, 35 plural keys).
 
 CLDR cardinal categories for ar: **zero, one, two, few, many, other**
 
@@ -24,6 +24,7 @@ Every plural key in the package must supply exactly these quantities:
 - `subtitle_import_skipped_cues`: `zero`, `one`, `two`, `few`, `many`, `other`
 - `folder_watch_transcribe_existing`: `zero`, `one`, `two`, `few`, `many`, `other`
 - `folder_watch_period_value`: `zero`, `one`, `two`, `few`, `many`, `other`
+- `folder_watch_refused_files`: `zero`, `one`, `two`, `few`, `many`, `other`
 - `catchup_digest_text`: `zero`, `one`, `two`, `few`, `many`, `other`
 - `bulk_redo_title`: `zero`, `one`, `two`, `few`, `many`, `other`
 - `bulk_redo_summary_ready`: `zero`, `one`, `two`, `few`, `many`, `other`

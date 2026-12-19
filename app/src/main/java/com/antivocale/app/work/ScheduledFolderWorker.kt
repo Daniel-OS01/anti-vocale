@@ -1,5 +1,6 @@
 package com.antivocale.app.work
 
+import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -7,6 +8,7 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.util.Log
+import androidx.core.app.NotificationCompat
 import androidx.documentfile.provider.DocumentFile
 import androidx.hilt.work.HiltWorker
 import androidx.work.Constraints
@@ -19,6 +21,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.antivocale.app.R
 import com.antivocale.app.data.CallRecordingFilenames
 import com.antivocale.app.data.DeviceCountry
 import com.antivocale.app.data.SourceKind
@@ -29,6 +32,7 @@ import com.antivocale.app.data.FolderWalk
 import com.antivocale.app.data.FrameworkPhoneNormalizer
 import com.antivocale.app.data.OriginFacts
 import com.antivocale.app.data.PhoneNormalizer
+import com.antivocale.app.data.PreferencesManager
 import com.antivocale.app.data.ScheduledFolderStore
 import com.antivocale.app.data.ScopeProfileSource
 import com.antivocale.app.data.SenderKeys
@@ -36,9 +40,17 @@ import com.antivocale.app.service.AudioRequestIntent
 import com.antivocale.app.service.InferenceEnqueue
 import com.antivocale.app.service.InferenceService
 import com.antivocale.app.transcription.ResolvedProfile
+import com.antivocale.app.service.ResultNotificationFactory
+import com.antivocale.app.transcription.BackendRegistry
+import com.antivocale.app.transcription.TranscriptionBackendManager
+import com.antivocale.app.transcription.PreCopyGateResolution
+import com.antivocale.app.transcription.preCopyGateResolution
+import com.antivocale.app.util.AppNotificationChannel
 import com.antivocale.app.util.SharedAudioHandler
+import com.antivocale.app.util.postBestEffort
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.TimeUnit
@@ -75,6 +87,9 @@ class ScheduledFolderWorker @AssistedInject constructor(
     private val scopeProfileSource: ScopeProfileSource,
     /** TASK-1037: the live-session sources the share-dir sweep must exempt. */
     private val sessionDao: com.antivocale.app.data.local.SessionDao,
+    private val transcriptionBackendManager: TranscriptionBackendManager,
+    private val backendRegistry: BackendRegistry,
+    private val preferencesManager: PreferencesManager,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
@@ -177,7 +192,42 @@ class ScheduledFolderWorker @AssistedInject constructor(
             }
             // A capped walk did not reach every file: what it did not list
             // is unseen, not vanished, and keeps its snapshot entry.
-            val plan = FolderScanPlanner.plan(children, previous, now = now, listingComplete = !listing.truncated)
+            // Resolve once per distinct caller/subfolder and backend. A scoped
+            // override can change a refusal verdict even when the global model stays put.
+            val selectedBackendId = preferencesManager.transcriptionBackend.first()
+            val profiles = mutableMapOf<FileOriginKey, ResolvedProfile>()
+            val gates = mutableMapOf<String, PreCopyGateResolution>()
+            val countryIso = DeviceCountry.iso(applicationContext)
+            suspend fun profileFor(name: String): ResolvedProfile {
+                val key = fileOriginKey(name, countryIso)
+                return profiles.getOrPut(key) {
+                    scopeProfileSource.resolve(
+                        OriginFacts(
+                            folderTreeUri = treeUriString,
+                            subPath = key.subPath,
+                            senderStorageId = key.senderStorageId,
+                        ))
+                }
+            }
+            suspend fun gateFor(profile: ResolvedProfile): PreCopyGateResolution {
+                val id = profile.backendOverride ?: selectedBackendId
+                return gates.getOrPut(id) {
+                    transcriptionBackendManager.preCopyGateResolution(id, backendRegistry, preferencesManager)
+                }
+            }
+            // Re-arm only refusals whose effective model changed. An unseen file
+            // in a truncated walk must retain its previous checkpoint.
+            val visible = children.mapTo(mutableSetOf()) { it.name }
+            val rechecked = previous.map { saved ->
+                if (saved.refusedBy == null || saved.name !in visible) saved else {
+                    val gate = gateFor(profileFor(saved.name))
+                    if (saved.settledUnder(gate.backendId, gate.modelPath)) saved
+                    else FileSnapshot(saved.name, saved.size, null)
+                }
+            }
+            val plan = FolderScanPlanner.plan(
+                children, rechecked, now = now, listingComplete = !listing.truncated,
+            )
             // A first-sight file waits for a second same-size sighting; the
             // follow-up brings that sighting seconds later instead of a
             // period later (deferred batch-cap tails ride it too).
@@ -199,29 +249,12 @@ class ScheduledFolderWorker @AssistedInject constructor(
             val working = initialCheckpoint(plan)
             var enqueued = 0
             var failed = 0
-            // R6: each file's scope profile (caller's sender profile, folder
-            // profile, deepest subfolder rule, the language map), resolved
-            // before the enqueue. The inputs are the tree, the subfolder and
-            // the caller, so one resolution per distinct (subfolder, caller)
-            // pair covers every file sharing it.
-            val countryIso = DeviceCountry.iso(applicationContext)
-            val originKeys: Map<String, FileOriginKey> =
-                plan.toEnqueue.associate { it.name to fileOriginKey(it.name, countryIso) }
-            val profiles: Map<FileOriginKey, ResolvedProfile> = originKeys.values
-                .distinct()
-                .associateWith { key ->
-                    scopeProfileSource.resolve(
-                        OriginFacts(
-                            folderTreeUri = treeUriString,
-                            subPath = key.subPath,
-                            senderStorageId = key.senderStorageId,
-                        ))
-                }
-            fun profileOf(child: FolderScanPlanner.Child): ResolvedProfile? =
-                originKeys[child.name]?.let { profiles[it] }
+            var refused = 0
+            val profilesByName = plan.toEnqueue.associate { it.name to profileFor(it.name) }
+            fun profileOf(child: FolderScanPlanner.Child) = profilesByName.getValue(child.name)
             // Same-model files run back to back (fewer model swaps in the
             // service queue); the global model's group goes first.
-            val ordered = orderByBackend(plan.toEnqueue) { profileOf(it)?.backendOverride }
+            val ordered = orderByBackend(plan.toEnqueue) { profileOf(it).backendOverride }
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 for (child in ordered) {
                     if (!canScan(scanNow, isStopped)) break
@@ -234,7 +267,9 @@ class ScheduledFolderWorker @AssistedInject constructor(
                         stamped = FileSnapshot(child.name, child.size, null)
                         failed++
                     } else {
-                        val copy = SharedAudioHandler.copyToAppStorage(applicationContext, uri)
+                        val selectedGate = gateFor(profileOf(child))
+                        val copy = SharedAudioHandler.copyToAppStorage(
+                            applicationContext, uri, preCopyGate = selectedGate.gate)
                         // A large SAF copy may span a pause or cancellation.
                         if (!canScan(scanNow, isStopped)) break
                         val outcome = (copy as? SharedAudioHandler.CopyResult.Success)
@@ -247,17 +282,27 @@ class ScheduledFolderWorker @AssistedInject constructor(
                                     ),
                                 )
                             }
-                        if (copy is SharedAudioHandler.CopyResult.Success &&
-                            outcome !is InferenceEnqueue.Outcome.Failed
+                        when (val settled = scanFileOutcome(
+                            child.name, child.size, System.currentTimeMillis(), copy, outcome,
+                            selectedGate)
                         ) {
-                            stamped = FileSnapshot(child.name, child.size, System.currentTimeMillis())
-                            enqueued++
-                        } else {
-                            // The demote-not-drop contract: the entry keeps
-                            // its size baseline and retries next scan.
-                            Log.w(TAG, "Copy/enqueue failed for ${child.name}; demoting to retry next scan")
-                            stamped = FileSnapshot(child.name, child.size, null)
-                            failed++
+                            is ScanFileOutcome.Enqueued -> {
+                                stamped = settled.snapshot
+                                enqueued++
+                            }
+                            is ScanFileOutcome.Refused -> {
+                                stamped = settled.snapshot
+                                refused++
+                                Log.i(TAG, "Pre-copy gate refused a file; " +
+                                    "stamped terminal under backend ${settled.snapshot.refusedBy}")
+                            }
+                            is ScanFileOutcome.Retry -> {
+                                // The demote-not-drop contract: the entry keeps
+                                // its size baseline and retries next scan.
+                                Log.w(TAG, "Copy/enqueue failed or memory-ceiling refused; demoting to retry next scan")
+                                stamped = settled.snapshot
+                                failed++
+                            }
                         }
                     }
                     val idx = working.indexOfFirst { it.name == child.name }
@@ -277,11 +322,19 @@ class ScheduledFolderWorker @AssistedInject constructor(
                     .getOrDefault(emptySet())
                 SharedAudioHandler.cleanupOldFiles(applicationContext, exemptPaths = exempt)
             }
+            // The visible trace for terminally refused files: where a
+            // copied-and-enqueued file got a History ERROR row, a pre-copy
+            // refusal enqueues nothing and leaves none. One quiet,
+            // self-replacing summary per refusing scan.
+            if (refused > 0) {
+                postRefusedFilesSummary(applicationContext, refused)
+            }
             Log.i(
                 TAG,
                 "Scanned $treeUriString${if (scanNow) " (manual)" else ""}: " +
-                    "$enqueued enqueued, $failed failed and demoted, " +
-                    "${plan.awaitingStability.size} awaiting stability" +
+                    "$enqueued enqueued, $failed failed and demoted" +
+                    (if (refused > 0) ", $refused refused (terminal)" else "") +
+                    ", ${plan.awaitingStability.size} awaiting stability" +
                     if (plan.morePending) ", batch cap deferred the tail" else "",
             )
             return Result.success()
@@ -297,6 +350,49 @@ class ScheduledFolderWorker @AssistedInject constructor(
         private const val TAG = "ScheduledFolderWorker"
         const val KEY_TREE_URI = "tree_uri"
         const val KEY_SCAN_NOW = "scan_now"
+
+        /**
+         * The refused-files summary's fixed id (2506, documented free
+         * headroom under the allocator base; see
+         * ResultNotificationFactory's reserved-range table).
+         * Self-replacing: one live summary at a time, re-posted only when
+         * a later scan refuses NEW files (a terminal refusal never
+         * re-enters the eligible pool while the refusing backend stays
+         * selected, so each file refuses at most once per backend).
+         */
+        const val REFUSED_SUMMARY_NOTIFICATION_ID = 2506
+
+        /**
+         * The summary notification itself, separated from the post so the
+         * JVM harness can pin its content without notification-permission
+         * setup. The batch-summary family: the interrupted-runs channel
+         * (one step below the result channel's heads-up), because this is
+         * an informative "background work that will never complete"
+         * trace, not a result.
+         */
+        internal fun refusedSummaryNotification(
+            context: Context,
+            refused: Int,
+        ): Notification =
+            ResultNotificationFactory(context).alertNotification(
+                title = context.getString(R.string.folder_watch_title),
+                text = context.resources.getQuantityString(
+                    R.plurals.folder_watch_refused_files, refused, refused),
+                priority = NotificationCompat.PRIORITY_DEFAULT,
+                channel = AppNotificationChannel.INTERRUPTED_RUNS,
+            )
+
+        /** Posts [refusedSummaryNotification]. Best effort: the user's
+         *  channel or app being silenced logs and skips (the refusal facts
+         *  are already stamped either way, so a dropped post loses only
+         *  the trace, never the dedup state). */
+        internal fun postRefusedFilesSummary(context: Context, refused: Int) {
+            postBestEffort(context, AppNotificationChannel.INTERRUPTED_RUNS,
+                REFUSED_SUMMARY_NOTIFICATION_ID, TAG) {
+                refusedSummaryNotification(context, refused)
+            }
+        }
+
         /** Stability re-checks already spent in this lineage (backoff index). */
         const val KEY_RECHECK_ATTEMPT = "recheck_attempt"
 
@@ -524,6 +620,60 @@ internal object FolderListing {
             return out
         }
     }
+}
+
+/**
+ * One planned file's scan-loop outcome (TASK-1129 review F3): the snapshot
+ * entry to persist plus which counter the scan log credits. Pure, so the
+ * terminal-vs-retry policy is JVM-testable without WorkManager (this
+ * worker's only JVM harness covers its non-loop halves).
+ */
+internal sealed interface ScanFileOutcome {
+    /** Handed over: the planner's never-again stamp (enqueuedAt). */
+    data class Enqueued(val snapshot: FileSnapshot) : ScanFileOutcome
+
+    /** A terminal policy pre-copy refusal
+     *  ([SharedAudioHandler.CopyResult.isTerminalPolicyRefusal] owns which:
+     *  the byte bound, and a duration over the heap-only per-device bound
+     *  the producer stamps [SharedAudioHandler.CopyResult.DurationTooLong.exceedsStableCeiling]):
+     *  the never-again stamp settles the file under the REFUSING selection
+     *  ([PreCopyGateResolution.refusalKey] mints the stamp's whole key,
+     *  model half and re-arm semantics included), and the scan posts the
+     *  refused-files summary so the silent-consume class stays visible. */
+    data class Refused(val snapshot: FileSnapshot) : ScanFileOutcome
+
+    /** A transient copy or enqueue failure - including a duration refused
+     *  only by the RAM-derived ceiling (the volatile class; TASK-1130:
+     *  [SharedAudioHandler.CopyResult.isTerminalPolicyRefusal] keeps it off
+     *  the permanent list): keep the size baseline and retry next
+     *  scan (enqueuedAt = null). */
+    data class Retry(val snapshot: FileSnapshot) : ScanFileOutcome
+}
+
+internal fun scanFileOutcome(
+    name: String,
+    size: Long,
+    now: Long,
+    copy: SharedAudioHandler.CopyResult,
+    enqueueOutcome: InferenceEnqueue.Outcome?,
+    /** The scan's gate resolution (the same single resolution the planner
+     *  re-arm key and the gate itself ride): the Refused arm mints its
+     *  stamp's whole key from it, [PreCopyGateResolution.refusalKey]. */
+    resolution: PreCopyGateResolution,
+): ScanFileOutcome = when {
+    copy is SharedAudioHandler.CopyResult.Success &&
+        enqueueOutcome !is InferenceEnqueue.Outcome.Failed ->
+        ScanFileOutcome.Enqueued(FileSnapshot(name, size, now))
+    // TASK-1130: [SharedAudioHandler.CopyResult.isTerminalPolicyRefusal]
+    // owns which refusals stamp never-again; the stamp's scoping key
+    // comes whole from the resolution (every pre-copy refusal class
+    // fires only through a gate whose backend could not stream, so a
+    // streaming-capable successor re-offers the file).
+    copy.isTerminalPolicyRefusal -> {
+        val key = resolution.refusalKey(copy)
+        ScanFileOutcome.Refused(FileSnapshot(name, size, now, key.backendId, key.modelPath))
+    }
+    else -> ScanFileOutcome.Retry(FileSnapshot(name, size, null))
 }
 
 /**

@@ -2,6 +2,7 @@ package com.antivocale.app.testing
 
 import com.antivocale.app.data.ExternalModelDeleter
 import com.antivocale.app.data.ExternalModelRecord
+import com.antivocale.app.util.onFailureRethrowingCancel
 import java.io.File
 import com.antivocale.app.data.ExternalModelImportOperations
 import com.antivocale.app.data.ExternalModelImporter
@@ -10,6 +11,7 @@ import com.antivocale.app.data.ModelFamily
 import com.antivocale.app.transcription.ModelFamilySupport
 import com.antivocale.app.data.PreferencesManager
 import com.antivocale.app.data.TranscriptionProfileJson
+import com.antivocale.app.transcription.preCopyGateForSelectedBackend
 import com.antivocale.app.data.prefsOrDefault
 import com.antivocale.app.data.resetVoiceNoteWatermark
 import com.antivocale.app.data.voiceNoteDetectionEnabled
@@ -69,8 +71,12 @@ internal class TestSpiOps(
      *  unchanged. */
     private val identityCache: com.antivocale.app.receiver.VoiceNoteIdentityCache? = null,
     /** TASK-791 device proof: the unload op needs the live backend manager
-     *  (same debug-passes-it story as the two params above). */
+     *  (same debug-passes-it story as the two params above). TASK-1135:
+     *  voice_note_simulate resolves the batch pre-copy gate through the
+     *  pair, the same one-shot resolution the coordinator runs per
+     *  reconcile; null under the shared unit fakes (an explicit no-gate). */
     private val backendManager: com.antivocale.app.transcription.TranscriptionBackendManager? = null,
+    private val backendRegistry: com.antivocale.app.transcription.BackendRegistry? = null,
     /** TASK-826: the detection coordinator's armed flag, passed by the
      *  debug receiver as { coordinator.armed }; null under the shared unit
      *  fakes, where the op answers null for the field. */
@@ -117,6 +123,12 @@ internal class TestSpiOps(
      *  Debug receiver passes the real dao; the shared unit fakes answer the
      *  error envelope (the same null-under-fakes story as the params above). */
     private val sessionDao: com.antivocale.app.data.local.SessionDao? = null,
+    /** TASK-1122 (GH #190): the similar arm's reassembly must match the
+     *  ViewModel's (a spilled row's list field is the prefix; scoring it
+     *  would rank a different corpus than the shipped search). Debug
+     *  receiver passes the real store; the shared unit fakes answer the
+     *  error envelope (the same null-under-fakes story as [logDao]). */
+    private val transcriptTextStore: com.antivocale.app.data.local.TranscriptTextStore? = null,
 ) {
     /** TASK-974: the record_delete op runs the shared delete semantics over
      *  the same store+preferences pair every other op uses. */
@@ -177,13 +189,13 @@ internal class TestSpiOps(
             OP_HELP -> help()
             else -> help(error = if (op == null) null else "unknown op '$op'")
         }
-    }.getOrElse { e ->
-        if (e is CancellationException) throw e
-        JSONObject()
-            .put("op", op ?: OP_HELP)
-            .put("error", e.message ?: e.javaClass.simpleName)
-            .toString()
-    }
+    }.onFailureRethrowingCancel()
+        .getOrElse { e ->
+            JSONObject()
+                .put("op", op ?: OP_HELP)
+                .put("error", e.message ?: e.javaClass.simpleName)
+                .toString()
+        }
 
     private suspend fun get(): String {
         val backend = preferences.transcriptionBackend.first()
@@ -998,6 +1010,12 @@ internal class TestSpiOps(
             "history ops require the log dao; this construction is debug-only"
         }
 
+    /** TASK-1122: the search op's reassembly seam, same guard story. */
+    private val partsStore: com.antivocale.app.data.local.TranscriptTextStore
+        get() = requireNotNull(transcriptTextStore) {
+            "history ops require the transcript text store; this construction is debug-only"
+        }
+
     /** One rendered search hit: the full result rides so the preview can cap. */
     private data class SearchHit(val id: String, val score: Double?, val result: String)
 
@@ -1016,9 +1034,12 @@ internal class TestSpiOps(
             throw IllegalArgumentException("unknown mode '$mode' (use literal or similar)")
         }
         val rows = if (arm == "similar") {
-            // The SAME ranking pipeline the ViewModel uses, so the op is a
-            // faithful trial oracle, not a parallel implementation.
-            TranscriptFuzzySearch.scoreRanked(dao.getAll().first(), query) { it.result }
+            // The SAME ranking pipeline AND the same reassembly the
+            // ViewModel uses (a spilled row's list field is the prefix),
+            // so the op is a faithful trial oracle, not a parallel
+            // implementation.
+            TranscriptFuzzySearch.scoreRanked(
+                partsStore.reassembledRows(dao.getAll().first()), query) { it.result }
                 .map { (score, row) -> SearchHit(row.id, score, row.result) }
         } else {
             dao.searchAll(query).first().map { row -> SearchHit(row.id, null, row.result) }
@@ -1067,8 +1088,14 @@ internal class TestSpiOps(
      * lean projection carries is rendered, each string capped at
      * [LOG_READ_FIELD_CAP] so the whole reply stays far under the binder
      * limit even for repetition-loop rows (the TASK-506 class); only the
-     * heavy blobs (segments, firstPassTranscript) are absent by design,
-     * because getById's projection leaves them out.
+     * heavy blobs (segments, firstPassTranscript, rawTranscript) are
+     * absent from the row by design, because getById's projection leaves
+     * them out. TASK-1132: the raw original ships as ONE bounded prefix
+     * slice straight off the dao (the reply needs at most
+     * [LOG_READ_FIELD_CAP] chars, so the field cap is the slice bound; the
+     * old whole-column materialize-then-trim walked the multi-MB payload
+     * only to keep its head), so the punctuation-pass trials keep their
+     * oracle.
      */
     private suspend fun readLog(id: String?): String {
         if (id.isNullOrBlank()) throw IllegalArgumentException("missing 'value' extra (the row id)")
@@ -1092,7 +1119,9 @@ internal class TestSpiOps(
             .put("isPartial", row.isPartial)
             .put("failedChunkCount", row.failedChunkCount)
             .put("modelName", capped(row.modelName))
-            .put("rawTranscript", capped(row.rawTranscript))
+            // The slice is already bounded by the cap; a null column stays
+            // null, so no take() remains on this field.
+            .put("rawTranscript", dao.rawTranscriptSlice(row.id, 1, LOG_READ_FIELD_CAP) ?: JSONObject.NULL)
             .put("summary", capped(row.summary))
             .put("summarySkipReason", capped(row.summarySkipReason))
             .put("failureContext", capped(row.failureContext))
@@ -1121,9 +1150,9 @@ internal class TestSpiOps(
             throw IllegalArgumentException("missing 'value' extra (a row id, or 'planted')")
         }
         val deleted = if (value.equals("planted", ignoreCase = true)) {
-            dao.deleteByModelName(PLANTED_MARKER)
+            dao.deleteByModelNameWithParts(PLANTED_MARKER)
         } else {
-            dao.deleteById(value)
+            dao.deleteByIdWithParts(value)
         }
         return JSONObject().put("op", OP_LOG_DELETE).put("deleted", deleted).toString()
     }
@@ -1206,17 +1235,19 @@ internal class TestSpiOps(
     private suspend fun wordTap(id: String?, entry: String?): String {
         if (id.isNullOrBlank()) throw IllegalArgumentException("missing 'value' extra (the row id)")
         val row = dao.getById(id) ?: throw IllegalArgumentException("no row with id '$id'")
-        // getById's lean projection omits the segments blob by design; the
-        // dedicated column query carries it.
+        // getById's lean projection omits the segments blob by design, and
+        // TASK-1122 increment 2: a cues-spilled row's column is only the
+        // prefix. Both arms ride the parts seam (the History tab's source).
         val cues = com.antivocale.app.data.local.TimedSegmentsConverter.fromJson(
-            dao.getSegments(id).first())
+            partsStore.fullCuesOf(row.taskId))
         if (cues.isEmpty()) {
             throw IllegalArgumentException("row '$id' carries no cues")
         }
         // The History tab's two arms, in order: the diarized annotated arm,
         // else the plain polished alignment (single-speaker rows, drifted
         // annotations); the envelope estimate backs wordless cues in both.
-        val annotated = com.antivocale.app.util.SubtitleFormatter.annotatedWithTaps(row.result, cues)
+        val fullText = partsStore.fullTextOf(row.taskId)
+        val annotated = com.antivocale.app.util.SubtitleFormatter.annotatedWithTaps(fullText, cues)
         val taps: com.antivocale.app.ui.components.TranscriptWordTaps?
         val rendered: String
         if (annotated != null) {
@@ -1225,9 +1256,9 @@ internal class TestSpiOps(
                 annotated.text, annotated.startsMs)
         } else {
             val aligned = com.antivocale.app.util.SubtitleFormatter
-                .alignPolishedText(row.result, cues)
+                .alignPolishedText(fullText, cues)
                 ?: throw IllegalArgumentException("row '$id' gains no taps (alignment failed)")
-            rendered = row.result
+            rendered = fullText
             taps = com.antivocale.app.ui.components.TranscriptWordTaps.of(
                 rendered,
                 aligned.flatMap { cue ->
@@ -1705,7 +1736,17 @@ internal class TestSpiOps(
         val treeUri = preferences.voiceNoteTreeUri(src).first()
             ?: throw IllegalArgumentException(
                 "no tree grant for ${src.name}; run voice_note_grant_open once first")
-        val outcome = transcriber.enqueue(path, System.currentTimeMillis(), treeUri, src)
+        val gate = try {
+            requireNotNull(backendManager).preCopyGateForSelectedBackend(
+                requireNotNull(backendRegistry), preferences)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: IllegalStateException) {
+            // The debug wiring is absent (unit fakes): an explicit no-gate.
+            null
+        }
+        val outcome = transcriber.enqueue(
+            path, System.currentTimeMillis(), treeUri, src, preCopyGate = gate)
         return JSONObject()
             .put("op", OP_VOICE_NOTE_SIMULATE)
             .put("path", path)

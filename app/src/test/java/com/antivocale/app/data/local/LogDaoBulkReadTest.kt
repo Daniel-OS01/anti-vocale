@@ -53,6 +53,25 @@ class LogDaoBulkReadTest {
     }
 
     @Test
+    fun bulkReadPreservesOriginAndSpillFlagsAndBulkDeleteCascadesBothKinds() = runBlocking {
+        val row = entity(1, "tree-a").copy(
+            sourceKind = "folder_watch", sourceFolderName = "Voice", sourceSubPath = "2026/11",
+            resultInParts = true, segmentsInParts = true,
+        )
+        dao.insertAll(listOf(row, entity(2)))
+        val parts = db.transcriptPartDao()
+        parts.insertAll(listOf(
+            TranscriptPartEntity("task-1", TranscriptPartEntity.KIND_TEXT, 0, "tail"),
+            TranscriptPartEntity("task-1", TranscriptPartEntity.KIND_CUES, 0, "cues"),
+            TranscriptPartEntity("task-2", TranscriptPartEntity.KIND_TEXT, 0, "other"),
+        ))
+        assertEquals(row, dao.getByIds(listOf(row.id)).single())
+        assertEquals(1, dao.deleteByIds(List(1_000) { "missing-$it" } + row.id))
+        assertEquals(0, parts.countByTaskId("task-1"))
+        assertEquals(1, parts.countByTaskId("task-2"))
+    }
+
+    @Test
     fun `getByIds of no ids is empty`() = runBlocking {
         dao.insert(entity(1))
         assertEquals(emptyList<LogEntity>(), dao.getByIds(emptyList()))

@@ -60,7 +60,7 @@ class BackupHistoryCodecTest {
 
     @Test
     fun `a full-fidelity row round-trips every column`() {
-        val json = BackupHistoryCodec.rowToJson(fullRow)
+        val json = BackupHistoryCodec.rowToJson(fullRow, fullRow.result, fullRow.segments)
         val decoded = BackupHistoryCodec.rowFromJson(json)
         assertEquals(fullRow, decoded)
     }
@@ -75,7 +75,7 @@ class BackupHistoryCodecTest {
     fun `a PAUSED row exports as a partial ERROR row and round-trips`() {
         val paused = fullRow.copy(status = "PAUSED", isPartial = false)
 
-        val json = BackupHistoryCodec.rowToJson(paused)
+        val json = BackupHistoryCodec.rowToJson(paused, paused.result, paused.segments)
         val decoded = BackupHistoryCodec.rowFromJson(json)
 
         assertEquals("ERROR", json.getString("status"))
@@ -92,7 +92,7 @@ class BackupHistoryCodecTest {
     @Test
     fun `the NDJSON payload round-trips through read`() {
         val lines = listOf(fullRow, fullRow.copy(id = "row-2", timestamp = 2L))
-            .joinToString("\n") { BackupHistoryCodec.rowToJson(it).toString() }
+            .joinToString("\n") { BackupHistoryCodec.rowToJson(it, it.result, it.segments).toString() }
             .toByteArray()
         val decoded = BackupHistoryCodec.readHistoryEntry(lines)
         assertEquals(2, decoded.size)
@@ -102,7 +102,7 @@ class BackupHistoryCodecTest {
 
     @Test
     fun `a malformed line costs one row, not the archive`() {
-        val good = BackupHistoryCodec.rowToJson(fullRow).toString()
+        val good = BackupHistoryCodec.rowToJson(fullRow, fullRow.result, fullRow.segments).toString()
         val payload = listOf(good, "{ not json", good).joinToString("\n")
         assertEquals(2, BackupHistoryCodec.readHistoryEntry(payload.toByteArray()).size)
     }
@@ -130,7 +130,7 @@ class BackupHistoryCodecTest {
     fun `the chunked import flushes bounded batches and counts drops`() = kotlinx.coroutines.runBlocking {
         // The import path's memory contract: rows reach the emitter in
         // chunkSize batches, never as one list; drops count, not abort.
-        val good = BackupHistoryCodec.rowToJson(fullRow).toString()
+        val good = BackupHistoryCodec.rowToJson(fullRow, fullRow.result, fullRow.segments).toString()
         val payload = listOf(good, good, "{ not json", good, good)
             .joinToString("\n").toByteArray()
         val batches = mutableListOf<Int>()

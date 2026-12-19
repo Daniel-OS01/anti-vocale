@@ -1,6 +1,6 @@
 # Plural rules for values-fi
 
-Extracted from values/strings.xml (1235 strings, 34 plural keys).
+Extracted from values/strings.xml (1235 strings, 35 plural keys).
 
 CLDR cardinal categories for fi: **one, other**
 
@@ -24,6 +24,7 @@ Every plural key in the package must supply exactly these quantities:
 - `subtitle_import_skipped_cues`: `one`, `other`
 - `folder_watch_transcribe_existing`: `one`, `other`
 - `folder_watch_period_value`: `one`, `other`
+- `folder_watch_refused_files`: `one`, `other`
 - `catchup_digest_text`: `one`, `other`
 - `bulk_redo_title`: `one`, `other`
 - `bulk_redo_summary_ready`: `one`, `other`

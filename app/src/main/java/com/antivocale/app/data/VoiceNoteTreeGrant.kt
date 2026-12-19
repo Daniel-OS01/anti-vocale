@@ -5,6 +5,7 @@ import android.net.Uri
 import android.os.Environment
 import android.util.Log
 import androidx.documentfile.provider.DocumentFile
+import com.antivocale.app.util.SharedAudioHandler
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import javax.inject.Inject
@@ -32,31 +33,53 @@ class VoiceNoteTreeGrant @Inject constructor(
 ) {
 
     /**
+     * TASK-1129 review F3: resolve's typed outcome, so a terminally
+     * refused note never collapses into the same null a stale note maps
+     * to.
+     */
+    sealed interface ResolveOutcome {
+        data class Resolved(val path: String) : ResolveOutcome
+
+        /** No grant, folder moved, file deleted, unreadable provider: a
+         *  redelivery of the note may retry. */
+        object Unresolved : ResolveOutcome
+
+        /** The pre-copy gate refused the note terminally
+         *  ([SharedAudioHandler.CopyResult.isTerminalPolicyRefusal]). */
+        object Refused : ResolveOutcome
+    }
+
+    /**
      * Resolves one detected WhatsApp path into a readable sandbox copy,
-     * or null when anything along the way fails (no grant, folder moved,
-     * file deleted, unreadable). The caller holds the live tree URI
-     * (TASK-832: the coordinator's own collected value, not a per-note
-     * preference-flow collection; each was cache-served and cheap, but a
-     * burst cost N of them). The wins: zero flow collections per note and
-     * ONE source shared with the arming gate. LATEST-WINS semantics: the
-     * caller's field advances on the next emission even mid-burst, so a
-     * note gated under the previous URI resolves against the NEW tree or
-     * fails, never against the old one (a same-layout re-pick can even
-     * resolve to a DIFFERENT file's content under the new tree; do NOT
-     * "fix" this by capturing the URI at arm time: a live-to-live re-pick
-     * releases the old grant and never re-arms, so arm-time capture would
-     * strand every later note on a released grant).
+     * or [ResolveOutcome.Unresolved] when anything along the way fails
+     * (no grant, folder moved, file deleted, unreadable). The caller
+     * holds the live tree URI (TASK-832: the coordinator's own collected
+     * value, not a per-note preference-flow collection; each was
+     * cache-served and cheap, but a burst cost N of them). The wins: zero
+     * flow collections per note and ONE source shared with the arming
+     * gate. LATEST-WINS semantics: the caller's field advances on the
+     * next emission even mid-burst, so a note gated under the previous
+     * URI resolves against the NEW tree or fails, never against the old
+     * one (a same-layout re-pick can even resolve to a DIFFERENT file's
+     * content under the new tree; do NOT "fix" this by capturing the URI
+     * at arm time: a live-to-live re-pick releases the old grant and
+     * never re-arms, so arm-time capture would strand every later note on
+     * a released grant).
      */
     suspend fun resolve(
         treeUri: String?,
         whatsappPath: String,
         source: VoiceNoteSource = VoiceNoteSource.WHATSAPP,
-    ): String? = try {
+        /** TASK-1135: the coordinator's batch-resolved pre-copy gate (null
+         *  is a resolved no-gate, not "resolve here": the per-note
+         *  resolution this replaces was the TASK-832 cold-query class). */
+        preCopyGate: SharedAudioHandler.PreCopyDurationGate?,
+    ): ResolveOutcome = try {
         if (treeUri == null) {
             Log.w(TAG, "resolve called with no live tree URI supplied")
-            null
+            ResolveOutcome.Unresolved
         } else {
-            resolveToSandbox(Uri.parse(treeUri), whatsappPath, source)
+            resolveToSandbox(Uri.parse(treeUri), whatsappPath, source, preCopyGate)
         }
     } catch (e: kotlinx.coroutines.CancellationException) {
         // Disarm cancels the collector mid-copy: cancellation is control
@@ -64,7 +87,7 @@ class VoiceNoteTreeGrant @Inject constructor(
         throw e
     } catch (e: Exception) {
         Log.w(TAG, "tree-grant resolve failed for $whatsappPath", e)
-        null
+        ResolveOutcome.Unresolved
     }
 
     /**
@@ -133,9 +156,21 @@ class VoiceNoteTreeGrant @Inject constructor(
      * buildDocumentUriUsingTree appends its argument verbatim and
      * ExternalStorageProvider requires "volume:path" docIds; a bare
      * "counter/name" throws inside the provider). A stale note fails the
-     * copy, which maps to the same honest null.
+     * copy, which maps to the same honest [ResolveOutcome.Unresolved]; a
+     * terminal policy refusal (the byte bound, or a duration over the
+     * heap-only per-device bound) maps to [ResolveOutcome.Refused] and
+     * everything else - including a duration refused only by the
+     * RAM-derived ceiling - retries (TASK-1130:
+     * [SharedAudioHandler.CopyResult.isTerminalPolicyRefusal] owns the
+     * split; the producer stamps the class, this arm never sniffs
+     * values).
      */
-    private fun resolveToSandbox(treeUri: Uri, whatsappPath: String, source: VoiceNoteSource): String? {
+    private suspend fun resolveToSandbox(
+        treeUri: Uri,
+        whatsappPath: String,
+        source: VoiceNoteSource,
+        preCopyGate: SharedAudioHandler.PreCopyDurationGate?,
+    ): ResolveOutcome {
         val name = whatsappPath.substringAfterLast('/')
         val treeDocId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
         val noteUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(
@@ -145,14 +180,26 @@ class VoiceNoteTreeGrant @Inject constructor(
         val localName = "voicenote_${source.idNamespace}$name"
         val existing = File(File(context.filesDir, "shared_audio"), localName)
         if (existing.isFile && existing.length() > 0) {
-            return existing.absolutePath
+            return ResolveOutcome.Resolved(existing.absolutePath)
         }
-        return when (
-            val result = com.antivocale.app.util.SharedAudioHandler.copyToAppStorage(
-                context, noteUri, outputName = localName)
-        ) {
-            is com.antivocale.app.util.SharedAudioHandler.CopyResult.Success -> result.path
-            else -> null
+        val result = SharedAudioHandler.copyToAppStorage(
+            context, noteUri, outputName = localName, preCopyGate = preCopyGate)
+        fun refused(): ResolveOutcome {
+            Log.i(TAG, "Pre-copy gate refused $whatsappPath: $result")
+            return ResolveOutcome.Refused
+        }
+        return when (result) {
+            is SharedAudioHandler.CopyResult.Success ->
+                ResolveOutcome.Resolved(result.path)
+            // TASK-1130: [SharedAudioHandler.CopyResult.isTerminalPolicyRefusal]
+            // owns which refusals are permanent.
+            is SharedAudioHandler.CopyResult.DurationTooLong if result.isTerminalPolicyRefusal ->
+                refused()
+            is SharedAudioHandler.CopyResult.FileTooLarge -> refused()
+            else -> {
+                Log.i(TAG, "note copy failed transiently: $whatsappPath: $result")
+                ResolveOutcome.Unresolved
+            }
         }
     }
 

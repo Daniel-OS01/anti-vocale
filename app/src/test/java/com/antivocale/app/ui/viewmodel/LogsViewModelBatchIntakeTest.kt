@@ -4,9 +4,11 @@ import android.content.Context
 import android.net.Uri
 import com.antivocale.app.data.ScopeProfileSource
 import com.antivocale.app.data.SourceKind
+import com.antivocale.app.data.PreferencesManager
 import com.antivocale.app.data.VoiceNoteDuplicateGuard
-import com.antivocale.app.data.local.LogEntity
 import com.antivocale.app.receiver.SubtitleChoice
+import com.antivocale.app.transcription.BackendRegistry
+import com.antivocale.app.transcription.TranscriptionBackendManager
 import com.antivocale.app.transcription.staticRegistry
 import com.antivocale.app.util.LocaleManager
 import com.antivocale.app.util.SharedAudioHandler
@@ -19,7 +21,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.setMain
@@ -44,6 +48,7 @@ class LogsViewModelBatchIntakeTest : ViewModelTeardownTest() {
 
     private lateinit var viewModel: LogsViewModel
     private val duplicateGuard: VoiceNoteDuplicateGuard = mockk(relaxed = true)
+    private val transcriptionBackendManager: TranscriptionBackendManager = mockk(relaxed = true)
 
     // A field (not the constructor default) so the harness cancels it.
     private val appScope = register(CoroutineScope(SupervisorJob() + Dispatchers.IO))
@@ -67,8 +72,17 @@ class LogsViewModelBatchIntakeTest : ViewModelTeardownTest() {
             hit("task-1", "model-a"),
             hit("task-2", "model-b"),
         )
+        // The ViewModel's own UI reads collect this StateFlow; a real flow
+        // keeps them deterministic (the relaxed mock's flow never emits).
+        every { transcriptionBackendManager.activeBackendId } returns
+            MutableStateFlow<String?>(null)
+        // TASK-1129: the copy-time gate reads the SELECTED preference (the
+        // fake answers blank/auto, which the real registry resolves to no
+        // descriptor); the manager answers null so the probe is skipped and
+        // the 4-arg copy stubs below keep matching a null fifth argument.
+        every { transcriptionBackendManager.gateInputsFor(any(), any()) } returns null
         viewModel = register(LogsViewModel(
-            mockk(relaxed = true),
+            transcriptionBackendManager,
             mockk(relaxed = true),
             stubPreferencesManager(),
             staticRegistry(),
@@ -83,6 +97,7 @@ class LogsViewModelBatchIntakeTest : ViewModelTeardownTest() {
             scopeProfileStore = mockk(relaxed = true),
             historyBulkRedo = mockk(relaxed = true), scopeProfileSource = mockk<ScopeProfileSource>(relaxed = true),
             appScope = appScope,
+            transcriptTextStore = viewModelPartsStore(),
         ))
     }
 
@@ -94,7 +109,7 @@ class LogsViewModelBatchIntakeTest : ViewModelTeardownTest() {
 
     private fun hit(existingTaskId: String, modelName: String) =
         VoiceNoteDuplicateGuard.DuplicateHit(
-            row = mockk<LogEntity> { every { taskId } returns existingTaskId },
+            existingTaskId = existingTaskId,
             modelName = modelName,
             contentHash = "hash",
         )
@@ -220,6 +235,65 @@ class LogsViewModelBatchIntakeTest : ViewModelTeardownTest() {
     fun `empty pick is a no-op`() = runBlocking {
         viewModel.transcribeLocalFiles(mockk<Context>(relaxed = true), emptyList())
         assertEquals(null, viewModel.pendingBrowseDuplicate.value)
+    }
+
+    /**
+     * TASK-1129: the browse copy resolves the gate from the SELECTED
+     * preference backend (the one the orchestrator resolves for the
+     * override-less enqueue), so a copy right after a backend switch cannot
+     * ride a stale resident engine's facts. The observable is the value the
+     * copy call receives; the same suite's other intake tests (blank
+     * selection) pin the null-gate fallback, because their 4-arg stubs only
+     * match a null fifth argument.
+     */
+    @Test
+    fun `the browse copy carries the selected backend's pre-copy gate`() = runBlocking {
+        val gateManager: TranscriptionBackendManager = mockk(relaxed = true)
+        val registry: BackendRegistry = mockk()
+        every { registry.byBackendId("whisper") } returns mockk {
+            every { modelPathFlow(any()) } returns flowOf(null)
+        }
+        // The ViewModel's own UI reads still collect the resident StateFlow;
+        // the GATE reads the SELECTED preference flow (helper stub + override,
+        // never a bare relaxed mock: see stubPreferencesManager's KDoc).
+        every { gateManager.activeBackendId } returns MutableStateFlow("whisper")
+        val gatePrefs: PreferencesManager = stubPreferencesManager()
+        every { gatePrefs.transcriptionBackend } returns MutableStateFlow("whisper")
+        every {
+            gateManager.gateInputsFor("whisper", null)
+        } returns TranscriptionBackendManager.GateInputs(
+            maxChunkDurationSeconds = 30, forcesVadAlignedChunking = false)
+        val expectedGate = SharedAudioHandler.PreCopyDurationGate(
+            forcesVadAlignedChunking = false, maxChunkDurationSeconds = 30)
+        every {
+            SharedAudioHandler.copyToAppStorage(any(), any(), any(), any(), expectedGate)
+        } returns SharedAudioHandler.CopyResult.Success("/tmp/browse-copy")
+        val gatedVm = register(LogsViewModel(
+            gateManager,
+            mockk(relaxed = true),
+            gatePrefs,
+            registry,
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            mockk(relaxed = true),
+            orchestrator = mockk(relaxed = true),
+            duplicateGuard = duplicateGuard,
+            scheduledFolderStore = mockk(relaxed = true),
+            profileOutcomeSource = mockk(relaxed = true),
+            historyBulkRedo = mockk(relaxed = true),
+            scopeProfileSource = mockk(relaxed = true),
+            scopeProfileStore = mockk(relaxed = true),
+            appScope = appScope,
+            transcriptTextStore = viewModelPartsStore(),
+        ))
+
+        gatedVm.transcribeLocalFiles(mockk(relaxed = true), listOf(Uri.parse("content://picker/1")))
+        withTimeout(30_000) { gatedVm.pendingBrowseDuplicate.first { it != null } }
+
+        verify(exactly = 1) {
+            SharedAudioHandler.copyToAppStorage(any(), any(), any(), any(), expectedGate)
+        }
     }
 
     /** A duplicate dialog over a REAL temp file, so the Open arm's deletion

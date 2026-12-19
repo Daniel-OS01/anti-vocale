@@ -5,6 +5,8 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.junit.runners.JUnit4
 import java.io.File
+import java.io.RandomAccessFile
+import java.nio.file.Files
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -28,7 +30,7 @@ class AudioPreprocessorTest {
     @Test
     fun `PreprocessingError FileTooLarge has correct message`() {
         val error = AudioPreprocessor.PreprocessingError.FileTooLarge
-        assertEquals("Audio file exceeds 2GB limit", error.message)
+        assertEquals("Audio file exceeds the sanity size bound", error.message)
     }
 
     @Test
@@ -39,9 +41,9 @@ class AudioPreprocessorTest {
 
     @Test
     fun `PreprocessingError DurationTooLong has correct message`() {
-        val error = AudioPreprocessor.PreprocessingError.DurationTooLong(
-            600L, AudioDurationPolicy.DecodePath.STREAMING, 601.0)
-        assertEquals("Audio exceeds 10 minute limit on this path", error.message)
+        // TASK-1122 increment 4.
+        val error = AudioPreprocessor.PreprocessingError.DurationTooLong(600L, 601.0)
+        assertEquals("Audio exceeds 10 minute limit", error.message)
     }
 
     @Test
@@ -83,10 +85,148 @@ class AudioPreprocessorTest {
     // ========== Constants Validation ==========
 
     @Test
-    fun `MAX_FILE_SIZE_BYTES is 2GB`() {
-        val expectedMaxSize = 2L * 1024 * 1024 * 1024
-        // This test documents the expected constant value
-        assertEquals(2L * 1024 * 1024 * 1024, expectedMaxSize)
+    fun `the size bound is a 64GB sanity bound, above any phone-recorded media`() {
+        // TASK-1126 (GH #206): container bytes are not a media limit (the
+        // duration policy governs); the bound only caps pathological
+        // inputs. It must clear real media (8K60 runs ~1GB per minute, so
+        // an hour is ~60GB).
+        assertEquals(64L * 1024 * 1024 * 1024, AudioPreprocessor.MAX_FILE_SIZE_BYTES)
+    }
+
+    @Test
+    fun `lying metadata is caught by the measured-decode overrun`() {
+        // Fable adversarial review (GH #91 class): a container whose
+        // declared duration under-reports the stream passes both pre-decode
+        // gates on the lie; the in-loop bound must decide on the DECODED
+        // sample count alone.
+        val ceiling = 600L // 10 minutes
+        assertNull(AudioDurationPolicy.overrunSeconds(600 * 16000, 16000, ceiling))
+        val overrun = AudioDurationPolicy.overrunSeconds(600 * 16000 + 1, 16000, ceiling)
+        assertNotNull(overrun)
+        assertTrue("the refusal carries the MEASURED duration",
+            overrun!! > 600.0 && overrun < 600.1)
+    }
+
+    @Test
+    fun `a metadata-less container above 2GB is refused before decode`() {
+        // TASK-1126 review: the duration pre-read fails open when the
+        // container carries no metadata, so bytes are the only pre-decode
+        // proxy for that class - a multi-GB no-metadata capture would
+        // otherwise decode unbounded into one resident FloatArray.
+        val dir = Files.createTempDirectory("av-1126b").toFile()
+        try {
+            val under = File(dir, "ts-small.mp4").apply { RandomAccessFile(this, "rw").use { it.setLength(1_500_000_000L) } }
+            preprocessor.checkUnknownDurationSize(under.absolutePath)
+            val over = File(dir, "ts-big.mp4").apply { RandomAccessFile(this, "rw").use { it.setLength(2_200_000_000L) } }
+            val ex = try {
+                preprocessor.checkUnknownDurationSize(over.absolutePath)
+                null
+            } catch (e: AudioPreprocessor.PreprocessingError.FileTooLarge) {
+                e
+            }
+            assertNotNull("a no-metadata 2.2GB container is refused pre-decode", ex)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a 2GB-class video container passes validation (duration governs, not bytes)`() {
+        // TASK-1126 (GH #206): a 4K clip crosses the OLD 2GB bound at ~4
+        // minutes purely on video bitrate while carrying minutes of audio.
+        // Sparse files make the sizes instant on the suites' filesystems
+        // (APFS on the dev host, ext4/overlayfs in CI; HFS+ or FAT32 hosts
+        // would pay real blocks).
+        val dir = Files.createTempDirectory("av-1126").toFile()
+        try {
+            val overOldBound = File(dir, "big.mp4").apply { RandomAccessFile(this, "rw").use { it.setLength(2_200_000_000L) } }
+            preprocessor.validateInputFile(overOldBound.absolutePath)
+            val absurd = File(dir, "absurd.mp4").apply { RandomAccessFile(this, "rw").use { it.setLength(70_000_000_000L) } }
+            val ex = try {
+                preprocessor.validateInputFile(absurd.absolutePath)
+                null
+            } catch (e: AudioPreprocessor.PreprocessingError.FileTooLarge) {
+                e
+            }
+            assertNotNull("the absurd input is still refused", ex)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    // ========== TASK-1122 increment 4: the streaming valve becomes a dialog ==========
+
+    /**
+     * Minimal real Ogg Opus pages so the duration probes read actual bytes
+     * (the granule reader is the same one production uses; fixture shape
+     * borrowed from OggGranuleDurationTest, 48 kHz Opus clock).
+     */
+     @Test
+    fun `the whole-file arm still refuses above its heap-derived ceiling`() {
+        // The metadata pre-read refuses from the granule alone; the ceiling
+        // is the caller's whole-file value (600s here).
+        val dir = Files.createTempDirectory("av-1122i4-wf").toFile()
+        try {
+            val fiveHours = OggTestPages.writeOgg(dir, "five-hours.ogg", 0L, 48_000L * 5 * 3600)
+            val ex = try {
+                preprocessor.validateDuration(fiveHours.absolutePath, 600L)
+                null
+            } catch (e: AudioPreprocessor.PreprocessingError.DurationTooLong) {
+                e
+            }
+            assertNotNull("a 5h file is refused against a 600s whole-file ceiling", ex)
+            assertEquals(600L, ex!!.ceilingSeconds)
+            assertEquals(5 * 3600.0, ex.durationSeconds, 1.0)
+            // under the ceiling the probe is returned, not thrown
+            val oneMinute = OggTestPages.writeOgg(dir, "one-minute.ogg", 0L, 48_000L * 60)
+            assertEquals(60.0, preprocessor.validateDuration(oneMinute.absolutePath, 600L)!!, 0.01)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a remuxed segment claiming more than its source fails the honesty probe`() {
+        // The streaming path has no absolute ceiling anymore; the resumed-
+        // segment check is a LIE DETECTOR: a segment (a container copy of a
+        // packet range of the source) cannot honestly probe longer than the
+        // source itself. The probe runs at WRITE time in buildSegmentedResume;
+        // a failure there silently drops the segmented resume.
+        val dir = Files.createTempDirectory("av-1122i4-lie").toFile()
+        try {
+            val sourceFiveHours = 5 * 3600.0
+            val lying = OggTestPages.writeOgg(dir, "lying-segment.ogg", 0L, 48_000L * (5 * 3600 + 60))
+            assertFalse("a segment probing 60s past its 5h source is dishonest",
+                preprocessor.segmentDurationHonest(lying.absolutePath, sourceFiveHours))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `an honest segment passes the lie detector`() {
+        val dir = Files.createTempDirectory("av-1122i4-ok").toFile()
+        try {
+            // short segment of a 5h source, and one exactly as long as it
+            val shortSegment = OggTestPages.writeOgg(dir, "short.ogg", 0L, 48_000L * 600)
+            assertTrue(preprocessor.segmentDurationHonest(shortSegment.absolutePath, 5 * 3600.0))
+            val fullLength = OggTestPages.writeOgg(dir, "full.ogg", 0L, 48_000L * 5 * 3600)
+            assertTrue(preprocessor.segmentDurationHonest(fullLength.absolutePath, 5 * 3600.0))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `a segment without readable duration passes the lie detector open`() {
+        val dir = Files.createTempDirectory("av-1122i4-null").toFile()
+        try {
+            val opaque = File(dir, "opaque.seg").apply { writeBytes(ByteArray(2048)) }
+            assertTrue("no metadata means nothing to compare; the decode still bounds itself",
+                preprocessor.segmentDurationHonest(opaque.absolutePath, 5 * 3600.0))
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     // ========== Chunking Logic Tests ==========
@@ -134,19 +274,6 @@ class AudioPreprocessorTest {
     fun `empty file path should fail validation`() {
         val path = ""
         assertTrue("Empty path should be invalid", path.isBlank())
-    }
-
-    @Test
-    fun `file size validation logic is correct`() {
-        val maxSizeBytes = 2L * 1024 * 1024 * 1024 // 2GB
-
-        // Files under limit
-        assertTrue(100 * 1024 * 1024L < maxSizeBytes) // 100MB
-        assertTrue(maxSizeBytes - 1 < maxSizeBytes) // Just under
-
-        // Files at or over limit
-        assertFalse(maxSizeBytes < maxSizeBytes) // Exactly at limit
-        assertFalse(maxSizeBytes + 1 < maxSizeBytes) // Just over
     }
 
     // ========== WAV Format Tests ==========

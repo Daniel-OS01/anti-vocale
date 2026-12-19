@@ -340,7 +340,29 @@ android {
                 // the runner's own RAM-derived ceiling just moves the OOM
                 // earlier. The deeper fix (unifying the SDK pins so fewer
                 // classspaces exist at all) is tracked in its own task.
-                test.forkEvery = 100
+                // 2026-12-06 (CI 47618643522, twice-reproduced): the
+                // TranscriptTextStoreTest fat-row fixtures (the 2MB-window
+                // wall tests ride multi-MB strings) raised the per-fork
+                // floor enough that a diarization fixture OOMed, a flow
+                // test timed out, and mockk's ByteBuddy attach failed in
+                // the same fork region on the CI runner. Halving the fork
+                // period halves the accumulation AND moves every boundary
+                // off the compositions that broke.
+                test.forkEvery = 50
+                // mockk's ByteBuddy agent must self-attach to the test JVM.
+                // Without this flag the self-attach is refused and the
+                // external-process fallback fails too, but ONLY when a
+                // Robolectric suite initialized earlier in the same fork
+                // (proven 2026-12-05: LogsViewModelRowCacheTest green solo,
+                // deterministically red after TranscriptTextStoreTest in
+                // one invocation; the fork reshuffle in TASK-960 made the
+                // composition reachable, macOS refused the fallback attach).
+                // Documented remedy for this exact ByteBuddy error.
+                test.jvmArgs("-Djdk.attach.allowAttachSelf=true")
+                // The startup-agent cure (see the mockk-agent-jvm dep): the
+                // flag above keeps self-attach legal; this makes it moot by
+                // pre-loading the agent, immune to the Robolectric sandbox.
+                test.jvmArgs("-javaagent:$mockkAgentJar")
             }
         }
     }
@@ -378,6 +400,13 @@ kotlin {
 // the agent jar is only referenced as a -javaagent path when -Pbyteman is set,
 // so the standard suite stays byte-identical (guide: byteman-guide-for-agents).
 val bytemanAgent = configurations.create("bytemanAgent")
+
+// The mockk-agent jar, resolved ONCE at configuration time for the
+// -javaagent test-JVM argument (see the mockk-agent-jvm test dependency
+// comment inside dependencies for why the agent must load at startup).
+val mockkAgentJar = configurations.detachedConfiguration(
+    dependencies.create("io.mockk:mockk-agent-jvm:${libs.versions.mockk.get()}")
+).resolve().first { it.name.startsWith("byte-buddy-agent-") }
 
 dependencies {
     "bytemanAgent"("org.jboss.byteman:byteman:4.0.27")
@@ -482,6 +511,15 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     testImplementation(libs.mockk)
+    // CI 47618643522/47624402337 (twice-reproduced, bisected locally): a
+    // Room-under-Robolectric class running BEFORE the JVM's first mockk use
+    // leaves ByteBuddy's self-attach broken for every later mockk class in
+    // the fork (JvmMockKGateway clinit dies; AppDatabaseMigrationTest +
+    // LogDaoProjectionTest poison deterministically, the mockk-using
+    // Robolectric class does not). The documented cure for this exact
+    // failure: load the agent at JVM STARTUP via -javaagent instead of
+    // self-attach, so the Robolectric sandbox never meets a second attach.
+    testImplementation("io.mockk:mockk-agent-jvm:${libs.versions.mockk.get()}")
     // TASK-764: the round-trip symmetry test enumerates the spec's
     // constructor by reflection; it sat on the classpath transitively via
     // robolectric/mockk, but a direct pin keeps that from being an accident.
