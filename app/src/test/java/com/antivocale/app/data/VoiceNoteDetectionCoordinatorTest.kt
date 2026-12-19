@@ -48,6 +48,7 @@ class VoiceNoteDetectionCoordinatorTest {
         val detector = mockk<VoiceNoteDetector>()
         val enqueued = mutableListOf<String>()
         val firstEnqueue = CompletableDeferred<String>()
+        val thirdGateRecorded = CompletableDeferred<Unit>()
         val enqueuedCatchups = mutableListOf<Boolean>()
         val enqueuedUris = mutableListOf<String?>()
         val enqueuedGates = mutableListOf<com.antivocale.app.util.SharedAudioHandler.PreCopyDurationGate?>()
@@ -75,6 +76,7 @@ class VoiceNoteDetectionCoordinatorTest {
                     enqueuedCatchups += arg<Boolean>(4)
                     firstEnqueue.complete(firstArg<String>())
                     enqueuedGates.add(args[5] as com.antivocale.app.util.SharedAudioHandler.PreCopyDurationGate?)
+                    if (enqueuedGates.size == 3) thirdGateRecorded.complete(Unit)
                     VoiceNoteAutoTranscriber.EnqueueOutcome.ENQUEUED
                 }
             },
@@ -437,12 +439,11 @@ class VoiceNoteDetectionCoordinatorTest {
             forcesVadAlignedChunking = false, maxChunkDurationSeconds = 30)
         h.coordinator.reconcile(true, TREE_URI)
         withTimeout(5_000) {
-            while (h.enqueued.size < 3) {
-                h.detections.tryEmit(entry("/w/PTT-a.opus"))
-                h.detections.tryEmit(entry("/w/PTT-b.opus"))
-                h.detections.tryEmit(entry("/w/PTT-c.opus"))
-                delay(10)
-            }
+            h.detections.subscriptionCount.first { it > 0 }
+            h.detections.emit(entry("/w/PTT-a.opus"))
+            h.detections.emit(entry("/w/PTT-b.opus"))
+            h.detections.emit(entry("/w/PTT-c.opus"))
+            h.thirdGateRecorded.await()
         }
         io.mockk.coVerify(exactly = 1) { h.backendManager.gateInputsFor("whisper", null) }
         assertEquals("every note carries the batch-resolved gate",
