@@ -670,10 +670,12 @@ class ModelFamilySupportTest {
         // against sherpa's mask-length bug (k2-fsa#3975, PR #3976), fixed in
         // the v2.0.0 pin and verified uncapped on the harness (uk_008 20.4s
         // + tiled 21s/30s probes, all full text; RESULTS.md 2026-10-24).
-        assertEquals(30, ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.MOONSHINE))
+        assertEquals(30, ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.MOONSHINE, false))
         // TASK-718: 29, under sherpa's 29.5s whisper decode cap (30 dropped ~0.48s/window).
-        assertEquals(29, ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.WHISPER))
-        assertEquals(10, ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.CANARY))
-        assertNull(ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.TRANSDUCER))
+        assertEquals(29, ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.WHISPER, false))
+        assertEquals(10, ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.CANARY, false))
+        assertEquals(60, ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.TRANSDUCER, false))
+        assertEquals(30, ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.TRANSDUCER, true))
+        assertEquals(30, ExternalSherpaBackend.familyChunkCapSeconds(ModelFamily.DOLPHIN, false))
     }
 }

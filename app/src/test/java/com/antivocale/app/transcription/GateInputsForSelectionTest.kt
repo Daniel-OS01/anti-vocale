@@ -110,7 +110,18 @@ class GateInputsForSelectionTest {
             files = emptyMap(),
             sizeBytes = 0,
             importedAt = 0)
-        val manager = managerWith(realLlmBackend(loadedPath = null), records = listOf(record))
+        val online = record.copy(
+            id = "zipformer-1",
+            family = com.antivocale.app.data.ModelFamily.TRANSDUCER,
+            streaming = true,
+        )
+        val manager = managerWith(realLlmBackend(loadedPath = null), records = listOf(record, online))
+        val onlineGates = requireNotNull(manager.gateInputsFor(online.backendId))
+        assertEquals(30, onlineGates.maxChunkDurationSeconds)
+        assertEquals(
+            com.antivocale.app.audio.AudioDurationPolicy.DecodePath.STREAMING,
+            onlineGates.decodePath(vadPreference = false),
+        )
         val gates = manager.gateInputsFor(
             record.backendId,
             selectedModelPath = "/sdcard/VibeVoice-en.litertlm")

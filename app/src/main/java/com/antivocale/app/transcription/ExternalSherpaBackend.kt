@@ -49,12 +49,16 @@ class ExternalSherpaBackend @Inject constructor(
         private const val PLACEHOLDER_ID = "external"
 
         /**
-         * Family-declared chunk cap (TASK-402 whisper 30s, TASK-408 canary 10s;
-         * single-pass families have none). Shared by the engine property and the
+         * Adapted from upstream TASK-1118. A null cap sends the entire clip to
+         * the heap-limited PCM path, even for online Zipformer. Batch online
+         * models at 30s and mirror Parakeet's 60s for offline transducers.
+         * Shared by the engine property and the
          * backend manager's cold gate query (TASK-432) so a record's predicted
          * path can never drift from the loaded engine's behavior.
          */
-        fun familyChunkCapSeconds(family: ModelFamily): Int? = when (family) {
+        fun familyChunkCapSeconds(family: ModelFamily, streaming: Boolean): Int = when (family) {
+            ModelFamily.TRANSDUCER -> if (streaming) 30 else 60
+            ModelFamily.CTC, ModelFamily.SENSE_VOICE, ModelFamily.DOLPHIN -> 30
             // TASK-718: 29, under sherpa's whisper decode cap (2950 frames =
             // 29.5s); a 30s window silently drops its final ~0.48s, and this
             // path appends a 1s pad per chunk on top (the 31s case).
@@ -75,7 +79,6 @@ class ExternalSherpaBackend @Inject constructor(
             // 30s window applies as TASK-621 prescribed. If a v3 shape
             // arrives, re-measure.
             ModelFamily.MOONSHINE -> 30
-            else -> null
         }
 
         /** TASK-719: option consumed, "true"/"1" enable (the sensevoice.itn
@@ -126,8 +129,11 @@ class ExternalSherpaBackend @Inject constructor(
 
     /** Test seam: sets the configured family without the full native init path. */
     @androidx.annotation.VisibleForTesting
-    fun configureForTest(record: ExternalModelRecord) {
+    fun configureForTest(record: ExternalModelRecord) = applyRecordSettings(record)
+
+    private fun applyRecordSettings(record: ExternalModelRecord) {
         configuredFamily = record.family
+        configuredChunkCapSeconds = familyChunkCapSeconds(record.family, record.streaming)
         lowercaseOutput = isLowercaseOutput(record)
     }
 
@@ -135,17 +141,9 @@ class ExternalSherpaBackend @Inject constructor(
     override val supportsAudio: Boolean = true
     override val supportsText: Boolean = false
 
-    // Family-dependent (TASK-402, adrium's 30s truncation): sherpa's whisper
-    // DecodeStream hard-caps a single decode at 30 seconds ("we process only the
-    // first 30 seconds and discard the remaining data"), so external WHISPER
-    // models must chunk like the built-in one. CANARY (TASK-408) degrades past
-    // ~10s (superlinear decode plus repetition), so it chunks shorter AND forces
-    // VAD-aligned cuts via requiresVadAlignedChunking: fixed-position cuts make
-    // half its chunks decode empty. Transducer/CTC/SenseVoice are encoder-only
-    // and genuinely handle any length in one pass (single-pass like
-    // Parakeet/GigaAM, the original v2a assumption).
+    @Volatile private var configuredChunkCapSeconds: Int? = null
     override val maxChunkDurationSeconds: Int?
-        get() = configuredFamily?.let(::familyChunkCapSeconds)
+        get() = configuredChunkCapSeconds
 
     override val requiresVadAlignedChunking: Boolean
         get() = configuredFamily?.let(::familyForcesVadAlignedChunking) == true
@@ -347,12 +345,11 @@ class ExternalSherpaBackend @Inject constructor(
                     onlineRecognizer = OnlineRecognizer(config = onlineConfig)
                     modelDir = record.dir
                     configuredId = record.backendId
-                    configuredFamily = record.family
+                    applyRecordSettings(record)
                     // Streaming externals do not condition on language: the
                     // residency answer is "auto" (review: leaving the
                     // previous model's pin here reloaded the engine forever).
                     configuredLanguage = "auto"
-                    lowercaseOutput = isLowercaseOutput(record)
                     isInitialized = true
                     keepAlive.start()
                     Log.i(TAG, "External backend initialized (streaming): $configuredId")
@@ -410,8 +407,7 @@ class ExternalSherpaBackend @Inject constructor(
                 recognizer = OfflineRecognizer(config = recognizerConfig)
                 modelDir = record.dir
                 configuredId = record.backendId
-                configuredFamily = record.family
-                lowercaseOutput = isLowercaseOutput(record)
+                applyRecordSettings(record)
                 isInitialized = true
                 keepAlive.start()
 
@@ -605,6 +601,7 @@ class ExternalSherpaBackend @Inject constructor(
         isInitialized = false
         configuredId = PLACEHOLDER_ID
         configuredFamily = null
+        configuredChunkCapSeconds = null
         lowercaseOutput = false
         streamingBiasingArmed = false
     }
