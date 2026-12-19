@@ -3,6 +3,7 @@ package com.antivocale.app.service
 import android.app.Notification
 import android.app.NotificationManager
 import android.content.Intent
+import android.os.Looper
 import com.antivocale.app.data.PerAppPreferencesManager
 import com.antivocale.app.data.PreferencesManager
 import com.antivocale.app.data.local.LogDao
@@ -36,6 +37,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
 
 /**
  * TASK-389: deterministic proof of the cda1353 service-teardown vs
@@ -78,8 +80,8 @@ import org.robolectric.annotation.Config
  * android.app.Service, so no test subclass can intercept them, and the
  * service exposes no teardown-completion signal. processQueue() assigns the
  * drain Job to that field synchronously before onStartCommand returns, and
- * the launch block ends with stopForeground + stopSelf, so joining that Job
- * IS the deterministic "teardown finished" latch. Read-only reflection
+ * the launch block schedules the final stop on Main. Joining the job and
+ * draining Main deterministically completes teardown. Read-only reflection
  * (the house precedent is SincResamplerTest's private-method access); an
  * internal-var seam was rejected because it would expose mutation of a
  * lifecycle-central Job field to all production code for a test-only need.
@@ -87,6 +89,7 @@ import org.robolectric.annotation.Config
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [31])
+@LooperMode(LooperMode.Mode.PAUSED)
 class InferenceServiceTeardownRaceTest {
 
     private companion object {
@@ -250,10 +253,9 @@ class InferenceServiceTeardownRaceTest {
         // The result lands inside the frozen window (the TASK-336 timing).
         releaseAutoCopy.complete(Unit)
 
-        // The drain's launch block ends with stopForeground + stopSelf AFTER
-        // the join, so drainJob completion means: notification job completed
-        // (its notify() ran) and then teardown executed.
+        // The notification completes on IO before the stop is posted to Main.
         runBlocking { withTimeout(TIMEOUT_MS) { drainJob.join() } }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
 
         assertTrue("the join must release teardown once the notification completed (no deadlock)", serviceShadow.isStoppedBySelf)
         val posted = resultNotificationsOn(service)
@@ -302,7 +304,7 @@ class InferenceServiceTeardownRaceTest {
      * recording mock here.
      */
     @Test
-    fun `the keepalive starts and stops with the batch, once per batch`() {
+    fun `a start before the queued idle stop survives and owns its own keepalive`() {
         val controller = Robolectric.buildService(InferenceService::class.java)
         val service = controller.create().get()
 
@@ -321,17 +323,17 @@ class InferenceServiceTeardownRaceTest {
         inject(service, "orchestrator", orchestrator)
         inject(service, "logDao", mockk<LogDao>(relaxed = true))
 
-        fun enqueue(taskId: String) {
+        fun enqueue(taskId: String, startId: Int) {
             val intent = Intent().apply {
                 putExtra(TaskerRequestReceiver.EXTRA_TASK_ID, taskId)
                 putExtra(TaskerRequestReceiver.EXTRA_REQUEST_TYPE, "audio")
                 putExtra(TaskerRequestReceiver.EXTRA_PROMPT, "")
                 putExtra(TaskerRequestReceiver.EXTRA_FILE_PATH, "/nonexistent/$taskId.wav")
             }
-            service.onStartCommand(intent, 0, 1)
+            service.onStartCommand(intent, 0, startId)
         }
 
-        enqueue("ka-1")
+        enqueue("ka-1", 1)
         runBlocking { withTimeout(TIMEOUT_MS) { drainJobOf(service).join() } }
         io.mockk.verifyOrder {
             keepalive.start()
@@ -340,12 +342,33 @@ class InferenceServiceTeardownRaceTest {
         io.mockk.verify(exactly = 1) { keepalive.start() }
         io.mockk.verify(exactly = 1) { keepalive.stop() }
 
-        // A second batch starts it again: the toggle is per-batch, and the
-        // first stop must not have wedged the lifecycle.
-        enqueue("ka-2")
+        // The old drain observed an empty queue. Deliver another start
+        // before Main runs its queued stop and hold the second drain at
+        // its first preference read, with the request still in the queue.
+        val release = CompletableDeferred<Unit>()
+        every { preferences.freezeProtectionEnabled } returns flow {
+            release.await()
+            emit(true)
+        }
+        enqueue("ka-2", 2)
+        val main = Shadows.shadowOf(Looper.getMainLooper())
+        val shadow = Shadows.shadowOf(service)
+        main.idle()
+        assertFalse(shadow.isStoppedBySelf)
+        assertFalse(shadow.isForegroundStopped)
+        release.complete(Unit)
         runBlocking { withTimeout(TIMEOUT_MS) { drainJobOf(service).join() } }
+        io.mockk.coVerify(exactly = 1) {
+            orchestrator.processRequest(
+                "ka-2", any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any(),
+            )
+        }
         io.mockk.verify(exactly = 2) { keepalive.start() }
         io.mockk.verify(exactly = 2) { keepalive.stop() }
+        main.idle()
+        assertTrue(shadow.isStoppedBySelf)
+        controller.destroy()
     }
 
     /**

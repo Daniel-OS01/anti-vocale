@@ -1109,9 +1109,8 @@ internal class TestSpiOps(
      * the offset run's samples are byte-identical to the full decode sliced
      * at the offset. value = the audio file path (readable by the app's uid;
      * stage it under files/shared_audio like PROCESS_REQUEST does), entry =
-     * the offset in 16 kHz output samples. The EOS refusal (offset at or past
-     * the decoded length) is itself a probe arm: it proves the
-     * ConversionFailed refusal fires instead of a silent empty stint. Runs
+     * the offset in 16 kHz output samples. Exact EOS yields an empty suffix.
+     * Only an offset beyond the full decode can prove the EOS refusal. Runs
      * synchronously inside the broadcast: keep the file short (the 2-3 min
      * clip class); long-file stints belong to phase 3's async ops.
      */
@@ -1121,6 +1120,7 @@ internal class TestSpiOps(
         }
         val offset = offsetRaw?.toLongOrNull()
             ?: throw IllegalArgumentException("missing 'entry' extra (the offset in 16 kHz output samples)")
+        require(offset >= 0) { "offset must be nonnegative" }
         val pre = com.antivocale.app.audio.AudioPreprocessor()
 
         suspend fun runDecode(startOffset: Long): Triple<String, Long, FloatArray> {
@@ -1160,30 +1160,26 @@ internal class TestSpiOps(
         }
 
         val full = runDecode(0L)
-        val probe = try {
-            Result.success(runDecode(offset))
-        } catch (e: com.antivocale.app.audio.AudioPreprocessor.PreprocessingError.ConversionFailed) {
-            Result.failure(e)
-        }
         val base = org.json.JSONObject()
             .put("op", OP_DECODE_PROBE)
             .put("file", filePath)
             .put("offsetSamples", offset)
             .put("fullSamples", full.second)
-        if (probe.isFailure) {
-            // The designed EOS refusal, live: the offset sits at or past the
-            // decoded length. Proof arm, not an error path.
+        val (sha, probeSamples) = try {
+            runDecode(offset)
+        } catch (failure: com.antivocale.app.audio.AudioPreprocessor.PreprocessingError.ConversionFailed) {
+            if (!DecodeProbeCheck.expectedEos(offset, full.second, failure.resumeEosAfterSamples)) throw failure
             return base
                 .put("offsetResult", "ConversionFailed: the offset refused past the decoded length, the designed EOS arm")
                 .toString()
         }
-        val (sha, probeSamples, probeSamplesArray) = probe.getOrThrow()
-        val slice = full.third.copyOfRange(offset.toInt(), (offset + probeSamplesArray.size).toInt())
+        check(offset <= full.second) { "offset beyond decoded length unexpectedly succeeded" }
+        val sliceSha = sha16k(full.third.copyOfRange(offset.toInt(), full.third.size))
         return base
             .put("offsetRunSamples", probeSamples)
             .put("offsetRunSha", sha)
-            .put("slicedFullSha", sha16k(slice))
-            .put("match", sha == sha16k(probeSamplesArray) && probeSamplesArray.contentEquals(slice))
+            .put("slicedFullSha", sliceSha)
+            .put("match", DecodeProbeCheck.matches(offset, full.second, probeSamples, sha, sliceSha))
             .toString()
     }
 
@@ -1802,4 +1798,13 @@ internal class TestSpiOps(
         val TEXT_SCALES = TextScale.entries.map { it.name }
         val THEME_MODES = ThemeMode.entries.map { it.name }
     }
+}
+
+/** An unrelated conversion error or a matching prefix cannot prove a successful resume. */
+internal object DecodeProbeCheck {
+    fun expectedEos(offset: Long, full: Long, refusedAfter: Long?): Boolean =
+        offset > full && refusedAfter == full
+
+    fun matches(offset: Long, full: Long, actual: Long, sha: String, suffixSha: String): Boolean =
+        offset in 0L..full && actual == full - offset && sha == suffixSha
 }

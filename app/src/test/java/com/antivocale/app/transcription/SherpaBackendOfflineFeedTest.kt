@@ -1,5 +1,6 @@
 package com.antivocale.app.transcription
 
+import com.antivocale.app.testing.RepoFiles
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +19,18 @@ import org.junit.Test
  * the padded built-in, is the witness entry the arithmetic mirrors).
  */
 class SherpaBackendOfflineFeedTest {
+
+    // The native stream cannot run on the host. Guard the production call
+    // site as well as the sample array, excluding the multi-feed online path.
+    @Test
+    fun `offline transcribeAudio submits the padded feed exactly once`() {
+        val offline = RepoFiles.readText("src/main/java/com/antivocale/app/transcription/SherpaBackend.kt")
+            .substringAfter("override suspend fun transcribeAudio(", "")
+            .substringBefore("override suspend fun transcribeAudioStreaming(")
+        val calls = Regex("""\.acceptWaveform\s*\(""").findAll(offline).toList()
+        assertEquals(1, calls.size)
+        assertTrue(offline.substring(calls.single().range.last + 1).trimStart().startsWith("offlineFeed("))
+    }
 
     @Test
     fun `a padded entry's feed carries the tail pad inside one array`() {

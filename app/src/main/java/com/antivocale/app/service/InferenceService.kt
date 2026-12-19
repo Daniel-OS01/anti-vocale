@@ -573,10 +573,7 @@ class InferenceService : Service(), TranscriptionListener {
             // TASK-1032 A (simplify round): capture THIS delivery's startId,
             // not the live field. A delivery landing in the join window owns
             // the service; a stale stopSelf is ignored by the system, so the
-            // captured form can never stop a newer delivery's work. (The
-            // drain tail reads the field instead: its re-kick loop processes
-            // any delivery that arrived mid-drain, so at true completion the
-            // field equals the last processed id.)
+            // captured form can never stop a newer delivery's work.
             serviceScope.launch {
                 joinPendingResultJobs()
                 if (batchIdle()) stopSelf(bailStartId)
@@ -793,17 +790,9 @@ class InferenceService : Service(), TranscriptionListener {
             // Wait for any pending result-notification jobs before teardown:
             // stopSelf -> onDestroy cancels serviceScope, which would kill a
             // not-yet-run notification coroutine (the TASK-336 race).
+            val stopId = lastStartId
             joinPendingResultJobs()
-
-            // The SAME idle guard as the cancel path: a batch enqueued
-            // during the join window is live work; tearing down here
-            // would kill it via onDestroy's scope cancel.
-            if (batchIdle()) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                // TASK-1032 A: conditional stop; a delivery that landed in
-                // the join window owns the service now.
-                stopSelf(lastStartId)
-            }
+            retireOnMain(stopId, stopKeepalive = false)
 
             // Re-kick: a request landing in the window between the while
             // exit and the finally's gate release stranded before (its own
@@ -900,14 +889,28 @@ class InferenceService : Service(), TranscriptionListener {
         // own finally already runs the identical join-then-stop discipline;
         // skipping the launch allocation there is free.
         if (!batchIdle()) return
+        val stopId = lastStartId
+        // Upstream TASK-1080: an idle control delivery with no pending
+        // writes can retire synchronously on the delivery thread.
+        if (pendingResultNotifications.isEmpty()) {
+            retireOnMain(stopId, stopKeepalive = true)
+            return
+        }
         serviceScope.launch {
             joinPendingResultJobs()
-            if (batchIdle()) {
-                silentKeepalive.stop()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                // TASK-1032 A: conditional stop, same as the drain tail.
-                stopSelf(lastStartId)
-            }
+            retireOnMain(stopId, stopKeepalive = true)
+        }
+    }
+
+    private fun retireOnMain(stopId: Int, stopKeepalive: Boolean) {
+        // onStartCommand publishes the new id BEFORE enqueueing. Only the
+        // delivery thread can check both facts and stop without another
+        // delivery starting in between. A newer batch owns its own joins.
+        serviceScope.launch(Dispatchers.Main.immediate) {
+            if (lastStartId != stopId || !batchIdle()) return@launch
+            if (stopKeepalive) silentKeepalive.stop()
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(stopId)
         }
     }
 

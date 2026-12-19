@@ -184,7 +184,11 @@ class AudioPreprocessor @Inject constructor() {
         data class DurationTooLong(val ceilingSeconds: Long, val path: AudioDurationPolicy.DecodePath, val durationSeconds: Double) :
             PreprocessingError("Audio exceeds ${ceilingSeconds / 60} minute limit on this path")
         data object DurationUnknown : PreprocessingError("Could not determine audio duration")
-        data class ConversionFailed(val reason: String) : PreprocessingError("Conversion failed: $reason")
+        data class ConversionFailed(
+            val reason: String,
+            /** Present only when EOS arrived with a positive resume skip still outstanding. */
+            val resumeEosAfterSamples: Long? = null,
+        ) : PreprocessingError("Conversion failed: $reason")
         data class ChunkFailed(val chunkIndex: Int, val reason: String) : PreprocessingError("Chunk $chunkIndex failed: $reason")
         data object NoAudioTrack : PreprocessingError("No audio track found in file")
 
@@ -618,10 +622,13 @@ class AudioPreprocessor @Inject constructor() {
                 // than the offset (duration-tag drift, the TASK-449 class, or
                 // a replaced source). Silently completing here would hand the
                 // consumer a zero-chunk stint that reads as success, so the
-                // refusal is loud and carries both numbers.
+                // refusal is loud and carries both numbers. An exact offset
+                // consumes the final sample and succeeds with an empty suffix.
                 if (skipRemaining > 0) {
                     throw PreprocessingError.ConversionFailed(
-                        "resume offset $startOffsetSamples samples reached end of audio after $skippedSamples decoded samples")
+                        "resume offset $startOffsetSamples samples reached end of audio after $skippedSamples decoded samples",
+                        resumeEosAfterSamples = skippedSamples,
+                    )
                 }
 
                 channel.close()
