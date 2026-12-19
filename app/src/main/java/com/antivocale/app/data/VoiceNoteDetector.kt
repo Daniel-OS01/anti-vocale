@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.antivocale.app.di.ApplicationScope
 import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -99,6 +100,13 @@ class VoiceNoteDetector(
     // advances on every emission.
     private val preferencesManager: PreferencesManager,
     val source: VoiceNoteSource = VoiceNoteSource.WHATSAPP,
+    // TASK-1144: the detector's IO lane, injectable so the catch-up suite
+    // drives the watermark bump (and the sweep lanes) on a test-controlled
+    // dispatcher instead of racing the real pool under full-suite load
+    // (the 1062/1144 flake class). Plain-default shape (no @IoDispatcher):
+    // the detector is HAND-BUILT in AppModule, and IoDispatcher.kt's
+    // contract gives exactly this shape to hand-provided classes.
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
     private val _detections = Channel<VoiceNoteEntry>(Channel.UNLIMITED)
@@ -196,7 +204,7 @@ class VoiceNoteDetector(
      */
     private fun launchColdCatchUp() {
         Log.i(TAG, "cold catch-up launched")
-        scope.launch(Dispatchers.IO) { coldCatchUp() }
+        scope.launch(ioDispatcher) { coldCatchUp() }
     }
 
     /** The watcher enumeration both subscribe() and refresh() ride. */
@@ -281,9 +289,15 @@ class VoiceNoteDetector(
                 if (path == null) return
                 // Field diagnosis of the write pattern (which mask bits the
                 // writers actually emit through the FUSE view): opt-in via
-                // `setprop log.tag.VoiceNoteDetector VERBOSE`.
+                // `setprop log.tag.VoiceNoteDetector VERBOSE`. TASK-1187
+                // rider: the event timestamp completes the passive
+                // incoming-vs-outgoing instrument (received notes arrive
+                // as MOVED_TO temp+rename; an outgoing finalize would show
+                // a different event type and CREATE-to-close span), so a
+                // future install settles the residual event-signature
+                // question at zero dedicated session cost.
                 if (Log.isLoggable(TAG, Log.VERBOSE)) {
-                    Log.v(TAG, "event=0x${Integer.toHexString(event)} path=$path dir=${dir.name}")
+                    Log.v(TAG, "event=0x${Integer.toHexString(event)} ts=${System.currentTimeMillis()} path=$path dir=${dir.name}")
                 }
                 // A new counter folder at the root: watch it too (events
                 // for its files do not bubble up). TASK-966: PTT layout
@@ -346,7 +360,7 @@ class VoiceNoteDetector(
     internal var catchUpDelayMs = CATCH_UP_DELAY_MS
 
     private fun launchCatchUp(folder: File) {
-        scope.launch(Dispatchers.IO) {
+        scope.launch(ioDispatcher) {
             delay(catchUpDelayMs)
             catchUpScan(folder)
         }
@@ -521,16 +535,15 @@ class VoiceNoteDetector(
      * dedup then absorbs.
      */
     private fun advanceWatermark(entry: VoiceNoteEntry) {
-        // TASK-1047: the watched source has no PTT key; its watermark is
-        // the emission's own stamp (the file's mtime on the sweep lane,
-        // the wall clock on live arrival), an epoch-millis string whose
-        // fixed length keeps the store's lexicographic bump monotonic.
-        val key = if (source.usesPttLayout) {
-            VoiceNoteFilter.watermarkKeyOf(File(entry.path ?: return)) ?: return
-        } else {
-            entry.detectedAtMs.toString()
-        }
-        scope.launch(Dispatchers.IO) {
+        scope.launch(ioDispatcher) {
+            val path = entry.path ?: return@launch
+            val key = if (source.usesPttLayout) {
+                VoiceNoteFilter.watermarkKeyOf(File(path)) ?: return@launch
+            } else {
+                // The sweep compares file mtimes. A live wall-clock stamp
+                // could skip an unseen file copied with an earlier mtime.
+                VoiceNoteFilter.watchedWatermarkKey(entry) ?: return@launch
+            }
             runCatching { preferencesManager.bumpVoiceNoteWatermark(source, key) }
                 .onFailure { Log.w(TAG, "Watermark bump failed for ${source.name}", it) }
         }
@@ -961,7 +974,7 @@ class VoiceNoteDetector(
         // at arm); the bound keeps a pathological folder from looping.
         if (fresh.isNotEmpty() && allowRetry) {
             val toSettle = fresh.toList()
-            scope.launch(Dispatchers.IO) {
+            scope.launch(ioDispatcher) {
                 delay(catchUpDelayMs)
                 if (armed) settleFreshNotes(toSettle, stat)
             }
@@ -1128,6 +1141,19 @@ object VoiceNoteFilter {
             seen.put(key, Unit) == null
     }
 
+    /** Do not let a file replaced after the event advance a previous arrival's watermark. */
+    internal fun watchedWatermarkKey(entry: VoiceNoteEntry): String? {
+        val stamp = if (entry.catchup) entry.detectedAtMs else {
+            val path = entry.path ?: return null
+            try {
+                File(path).lastModified()
+            } catch (_: SecurityException) {
+                return null
+            }
+        }
+        return stamp.takeIf { it > 0L && it <= entry.detectedAtMs }?.toString()
+    }
+
     /**
      * TASK-1055: the watched source's LIVE dedup: a per-path MOVING
      * window, not a salted key. A bucket boundary would split one
@@ -1148,7 +1174,10 @@ object VoiceNoteFilter {
         /** true when this (path, stamp) is a NEW arrival: first sighting,
          *  or more than [WATCHED_ARRIVAL_BUCKET_MS] since the path's last. */
         fun observe(pathHash: Long, stampMs: Long): Boolean {
-            val last = lastSighting.put(pathHash, stampMs)
+            val last = lastSighting[pathHash]
+            // An older recovery scan can finish between two live events.
+            if (last != null && stampMs <= last) return false
+            lastSighting[pathHash] = stampMs
             return last == null || stampMs - last > WATCHED_ARRIVAL_BUCKET_MS
         }
     }

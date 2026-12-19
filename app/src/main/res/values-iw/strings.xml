@@ -110,6 +110,10 @@
     <string name="speaker_skipped_native_labels">תוויות הדוברים דולגו: התמלול כולל כבר תוויות דוברים.</string>
     <string name="speaker_skipped_memory_budget">תוויות הדוברים דולגו: ההקלטה ארוכה מדי לניתוח במכשיר זה.</string>
     <string name="speaker_skipped_resumed_stint">תוויות הדוברים דולגו: המשך הרצה אינו בונה מחדש את ציר הזמן הקולי.</string>
+    <string name="refinement_skipped_load_failed">הליטוש דילוג: המודל הנבחר לא נטען; נמסר הטקסט של המודל המהיר.</string>
+    <string name="refinement_skipped_inference_failed">הליטוש נכשל: המודל הנבחר לא הפיק טקסט; נמסר הטקסט של המודל המהיר.</string>
+    <string name="refinement_skipped_loop">הליטוש דילוג: המודל הנבחר נכנס ללולאה; נמסר הטקסט של המודל המהיר.</string>
+    <string name="refinement_skipped_collapse">הליטוש דילוג: הפלט של המודל הנבחר קרס; נמסר הטקסט של המודל המהיר.</string>
     <string name="summary_partial_note">(לא ניתן היה לסכם חלקים מהתמליל)</string>
     <string name="copy_summary">העתקת הסיכום</string>
     <string name="copy_original">העתקת המקור</string>
@@ -132,6 +136,9 @@
     <string name="tour_title_models">הורדת מודל</string>
     <string name="tour_body_welcome">התמלול מתבצע כולו בטלפון הזה; האודיו שלך לא עוזב אותו לעולם. שלוש נקודות קצרות לפני שמתחילים.</string>
     <string name="tour_title_welcome">ברוכים הבאים ל-Anti-Vocale</string>
+    <string name="tour_title_reading_mode">איך לפתוח את התוצאות?</string>
+    <string name="tour_body_reading_mode">כשתמליל מוכן, נגיעה בהתראה יכולה לפתוח את הטקסט בחלונית חצי מסך מעל האפליקציה שהשתמשת בה, בבועה צפה, או כמו קודם ברשימת האפליקציה. בחרו מה שנוח לכם; אפשר לשנות זאת בכל עת בהגדרות.</string>
+    <string name="tour_bubble_caveat">בחלק מהמכשירים (ColorOS) הבועה נפתחת פעם אחת בתצוגה מורחבת ולא משאירה בועה צפה לאחר מכן.</string>
     <string name="voice_message_duration">הודעה קולית</string>
     <string name="source_was_video">מקור: קובץ וידאו</string>
     <string name="processed_in">עובד בתוך %1$s</string>
@@ -170,6 +177,8 @@
     <!-- Whisper model -->
     <string name="whisper_title">Whisper</string>
     <string name="whisper_description">זיהוי דיבור רב-לשוני</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • ASR רב לשוני • האיכות הטובה ביותר על המכשיר</string>
     <string name="whisper_small_title">Whisper Small</string>
     <string name="whisper_small_description">~%1$dMB • דיוק נמוך יותר, במיוחד באודיו רועש • זיהוי אוטומטי בלתי אמין של השפה (ברירת המחדל היא שפת האפליקציה) • למכשירים חלשים בלבד</string>
     <string name="whisper_turbo_title">Whisper Turbo</string>
@@ -411,6 +420,20 @@
     <string name="add_in_settings">הוספה בהגדרות</string>
     <string name="recommended">מומלץ</string>
     <string name="best_italian_badge">הטוב ביותר לאיטלקית</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">דיוק</string>
+    <string name="metric_speed_label">מהירות</string>
+    <string name="metric_awards_provenance">דירוגי הפרסים מגיעים מהשוואת הדגמים המדודה של האפליקציה.</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">נמוכה מאוד</string>
+    <string name="metric_speed_level_2">נמוכה</string>
+    <string name="metric_speed_level_3">בינונית</string>
+    <string name="metric_speed_level_4">גבוהה</string>
+    <string name="metric_speed_level_5">גבוהה מאוד</string>
+    <string name="metric_award_accuracy">המדויק ביותר</string>
+    <string name="metric_award_speed">המהיר ביותר</string>
+    <string name="metric_award_compactness">הקומפקטי ביותר</string>
+    <string name="metric_award_languages">הכי הרבה שפות</string>
     <string name="downloading">מוריד…</string>
     <string name="connecting_to_huggingface">מתחבר ל-HuggingFace…</string>
     <string name="cancel_download">ביטול הורדה</string>
@@ -547,6 +570,11 @@
     <!-- Settings Tab - Auto-Copy -->
     <string name="auto_copy_title">העתקה אוטומטית</string>
     <string name="auto_copy_description">מעתיק את הטקסט המוגמן ללוח. העתקה ידנית מההתראה עדיין זמינה.</string>
+    <string name="reading_mode_title">פתיחת תוצאות מההתראות</string>
+    <string name="reading_mode_description">החלונית מציגה את התמליל בשכבת חצי מסך מעל האפליקציה שהשתמשת בה. בועה מציגה את התמליל בבועת צ׳אט מעל השיחה. אפליקציה פותחת את רשימת התמלילים כמו קודם. בחלק מהמכשירים (ColorOS) הבועה נפתחת פעם אחת בתצוגה מורחבת ולא משאירה בועה צפה לאחר מכן.</string>
+    <string name="reading_mode_option_sheet">חלונית מעל האפליקציה הנוכחית</string>
+    <string name="reading_mode_option_notification">פתיחת האפליקציה</string>
+    <string name="reading_mode_option_bubble">בועה מעל האפליקציה הנוכחית</string>
 
     <!-- Settings Tab - Output Folder -->
     <string name="output_folder_title">שמירה אוטומטית לתיקייה</string>
@@ -579,9 +607,11 @@
     <string name="summary_preset_summary">תקציר</string>
     <string name="summary_preset_action_items">סעיפי פעולה</string>
     <string name="summary_preset_meeting_minutes">פרוטוקול ישיבה</string>
+    <string name="summary_preset_clean_text">טקסט נקי</string>
     <string name="summary_preset_custom">מותאם אישית</string>
     <string name="summary_preset_action_items_prompt">רשום את סעיפי הפעולה מהתמליל הזה כרשימה קצרה, סעיף אחד בכל שורה, בשפת התמליל. כלול אחראים ומועדים כשמוזכרים. החזר רק את הרשימה.</string>
     <string name="summary_preset_meeting_minutes_prompt">כתוב פרוטוקול ישיבה מהתמליל הזה: נושאים שנדונו, החלטות שהתקבלו וסעיפי פעולה עם אחראים, בשפת התמליל. שמור שמות ומספרים. החזר רק את הפרוטוקול.</string>
+    <string name="summary_preset_clean_text_prompt">החזר את התמליל מנוקה לקריאה: הסר היסוסים ומילות מילוי שאינן מוסיפות דבר (אממ, כאילו, הכוונה שלי כשזה מילוי גרידא) וחבר את המשפטים בצורה חלקה, שמר על מקטינים ודעות (כנראה, אולי, אני חושב) ועל כל דברי הדובר, החל את התיקונים העצמיים של הדובר תוך שמירת הערך המתוקן בלבד. אל תוסיף, תסיר או תתרגם תוכן; הישאר בשפת התמליל. החזר רק את הטקסט הנקי.</string>
 
     <string name="punctuation_default_prompt">הוסף פיסוק ואותיות רישיות לתמליל הזה. שמור על כל מילה בדיוק כפי שנכתבה; אל תתקן, תתרגם, תוסיף או תסיר דבר. החזר רק את התמליל המתוקן.</string>
     <!-- Settings Tab - Smart Summary (TASK-121.4) -->
@@ -610,6 +640,7 @@
     <string name="share_format_no_cues">לרשומה זו אין חותמות זמן שמורות; אפשרויות התזמון ישתפו טקסט רגיל.</string>
     <string name="share_format_txt_file_audio_name">קובץ טקסט עם שם קובץ האודיו (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">קובץ טקסט עם שם קובץ האודיו והתאריך (%1$s)</string>
+    <string name="share_format_txt_timed_file_audio_name">קובץ טקסט עם חותמות זמן על שם השמע (%1$s)</string>
     <string name="share_format_original_audio">אודיו מקורי</string>
     <string name="share_audio">שיתוף אודיו</string>
 
@@ -948,6 +979,7 @@
     </plurals>
     <string name="interrupted_run_notifications_title">התראות על תמלולים שהופסקו</string>
     <string name="interrupted_run_notifications_description">מציג התראה כשתמלולים שהופסקו בעקבות הפעלה מחדש של האפליקציה נסגרים בהפעלה הבאה.</string>
+    <string name="notifications_permission_grant_hint">ההתראות כבויות. הקישו כדי לפתוח את הגדרות האפליקציה ולהפעיל אותן; תמלולים שהושלמו מגיעים כהתראות.</string>
     <string name="action_dismiss">סגירה</string>
 
     <!-- Model Info Overlay -->
@@ -998,6 +1030,8 @@
     <string name="model_info_best_for_nemotron">תמלול בסטרימינג לאודיו ארוך</string>
     <string name="model_info_notes_nemotron">טרנסדוסר סטרימינג בהשהיה נמוכה. זיהוי רב-לשוני אוטומטי עם אפשרות שפה לכל זרם.</string>
     <string name="model_info_best_for_gemma">מודל LLM מולטימודלי למשימות טקסט + אודיו</string>
+    <string name="model_info_best_for_cohere_transcribe">האיכות הטובה ביותר שנמדדה במכשיר עבור שפה זו (~%1$d MB)</string>
+    <string name="model_info_notes_cohere">מפענח רק בשפה שלו; הראנר המובנה מעבד את הקליפ כולו בחלונות של 30 שניות; הגדרת הת\'דים של האפליקציה לא חלה כאן</string>
     <string name="model_info_notes_gemma">לא מותאם ל-ASR טהור. מיועד לתכונות מתקדמות כמו הבנת אודיו בשילוב יצירת טקסט.</string>
     <string name="model_info_benchmark_wer">אחוז שגיאות מילים (איטלקית): %.1f%%</string>
     <string name="benchmark_busy">פענוח פועל כעת על %1$s; הפעל את מדידת הביצועים שוב כשהמודל פנוי</string>
@@ -1018,6 +1052,7 @@
     <string name="share_target_gemma">Anti-Vocale (Gemma)</string>
     <string name="share_target_nemotron">Anti-Vocale (Nemotron)</string>
     <string name="share_target_gigaam">Anti-Vocale (GigaAM)</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_external">Anti-Vocale (חיצוני)</string>
     <string name="share_shortcut_transcribe_with">תמלול עם %1$s</string>
     <string name="external_none_imported">לא יובאו מודלים חיצוניים</string>
@@ -1030,6 +1065,11 @@
     <string name="external_importing_file">מייבא את %1$s (%2$d מתוך %3$d)…</string>
     <string name="external_import_cancelled">ההורדה בוטלה</string>
     <string name="external_import_failed">הייבוא נכשל: %1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="one">במאגר הזה יש תיקיית דגמי sherpa-onnx אחת. פתחו ב-Hugging Face את התיקייה של השפה הרצויה, העתיקו את הכתובת שלה והדביקו אותה כאן.</item>
+        <item quantity="two">במאגר הזה יש שתי תיקיות דגמי sherpa-onnx. פתחו ב-Hugging Face את התיקייה של השפה הרצויה, העתיקו את הכתובת שלה והדביקו אותה כאן.</item>
+        <item quantity="other">במאגר הזה יש %1$d תיקיות דגמי sherpa-onnx. פתחו ב-Hugging Face את התיקייה של השפה הרצויה, העתיקו את הכתובת שלה והדביקו אותה כאן.</item>
+    </plurals>
     <string name="external_imported">יובא %1$s</string>
     <!-- TASK-924: the builtin-restore arm of the offline bundle transfer -->
     <string name="bundle_restored_builtin">שוחזר %1$s</string>
@@ -1111,6 +1151,11 @@
     <string name="voice_note_watched_folder_card_desc">כדי לקרוא את ההודעות, העניקו פעם אחת גישה לתיקייה שבה האפליקציה האחרת שומרת אותן (כל תיקייה באחסון המכשיר):</string>
     <string name="voice_note_watched_folder_sheet_step2">פתחו את התיקייה שבה האפליקציה האחרת שומרת הודעות קוליות (למשל Music › Signal):</string>
     <string name="voice_note_watched_folder_sheet_step3">כשהתיקייה הזו מסומנת (בלי לפתוח אותה), הקישו על השתמש בתיקייה זו ולאחר מכן על אפשר.</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">רק הודעות קוליות שהתקבלו</string>
+    <string name="voice_note_incoming_only_description">לקריאת תמלילים בשעון: מדלג על הודעות קוליות שאתם מקליטים ושולחים בעצמכם, כך שרק הודעות שהתקבלו מאנשים אחרים מתומללות. הודעה שהתקבלה מזוהה לפי ההתראה שלה, ולכן הודעה שמגיעה כשההורדה האוטומטית של מדיה כבויה, בזמן שהשיחה שלה פתוחה במסך או משיחה מושתקת, עלולה להיפספס ולהיות מדולגת; האפשרות עובדת הכי טוב כשהורדה האוטומטית של מדיה ב-WhatsApp פעילה. הודעה מדולגת נקראת רק כדי למדוד את אורכה ולאחר מכן היא נמחקת. דורש זיהוי שולח וגישה להתראות.</string>
+    <string name="voice_note_incoming_only_disabled_hint">כדי להשתמש בזה, הפעילו זיהוי שולח של הודעות קוליות (למטה) והעניקו גישה להתראות.</string>
+    <string name="voice_note_incoming_only_skipped_count">הודעות קוליות שנשלחו ודולגו: %1$d</string>
     <string name="share_targets_description">כל מודל שהורד מופיע כאפשרות נפרדת בתפריט המערכת. האודיו מעובד על ידי המודל שנבחר.</string>
     <string name="advanced_sharing_toggle">הצגת מודלים שהורדו</string>
     <string name="share_targets_models_info">כל מודל שהורד יופיע כפריט בתפריט השיתוף. מחיקת מודל מסירה אותו מהתפריט.</string>
@@ -1186,11 +1231,20 @@
     <string name="subtitle_timeout_description">כמה זמן ממתינה התראת הבחירה לסרטון עם כתוביות לפני שהיא מתמללת מעצמה.</string>
     <string name="transcript_export_format_title">פורמט שמירה אוטומטית</string>
     <string name="transcript_export_format_description">הפורמט של הקבצים שנשמרים בתיקיית השמירה האוטומטית. פורמטים עם חותמות זמן נכתבים רק כאשר התמלול הניב נתוני תזמון.</string>
+    <string name="auto_save_source_names_title">לקרוא לקבצים על שם השמע המקורי</string>
+    <string name="auto_save_source_names_description">קבצים שנשמרים באופן אוטומטי מקבלים את שם קובץ השמע המקורי (Voice-Note.opus הופך ל-Voice-Note.txt, Voice-Note_timed.txt, Voice-Note.srt). כיבוי שומר על השם הנוכחי עם התאריך והמילים הראשונות.</string>
     <string name="transcript_export_format_txt">טקסט פשוט</string>
     <string name="transcript_export_format_txt_timed">טקסט עם חותמות זמן (ניסיוני)</string>
     <string name="transcript_export_format_srt">כתוביות SRT (ניסיוני)</string>
     <string name="transcript_export_format_srt_word">כתוביות SRT עם תזמון מילים (ניסיוני)</string>
     <string name="transcript_export_format_vtt">כתוביות WebVTT (ניסיוני)</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">תוכן קובץ Markdown</string>
+    <string name="markdown_export_content_transcript">תמליל בלבד</string>
+    <string name="markdown_export_content_summary">סיכום AI בלבד</string>
+    <string name="markdown_export_content_both">תמליל וסיכום AI</string>
+    <string name="markdown_heading_transcript">תמליל</string>
+    <string name="markdown_heading_summary">סיכום AI</string>
     <string name="settings_search_hint">חיפוש בהגדרות…</string>
     <plurals name="settings_search_matches">
         <item quantity="one">%1$d התאמה</item>

@@ -68,6 +68,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.antivocale.app.BuildConfig
 import com.antivocale.app.R
 import com.antivocale.app.ui.AppNavigation
+import com.antivocale.app.ui.ReadingMode
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -113,6 +114,7 @@ import com.antivocale.app.ui.theme.TextScale
 import com.antivocale.app.util.AutomationBroadcastSnippet
 import com.antivocale.app.util.ClipboardWriter
 import com.antivocale.app.util.AppLinks
+import com.antivocale.app.util.MarkdownExport
 import com.antivocale.app.util.SubtitleFormatter
 import com.antivocale.app.util.ToastCompat
 import com.antivocale.app.util.launchDocumentPick
@@ -1127,6 +1129,30 @@ fun SettingsTab(
                 )
             }
 
+            // TASK-1200: what a tap on the result notification opens.
+            // TASK-1201: the dropdown offers the bubble only where the
+            // proven mechanism's conversation-shortcut chain exists
+            // (API 31+); a stored BUBBLE below the gate still displays
+            // here while the notification builder degrades to the sheet.
+            val readingModeTitle = stringResource(R.string.reading_mode_title)
+            val currentReadingMode by viewModel.currentReadingMode.collectAsState()
+            SearchFilterRow(searchQuery, SettingsSearchId.READING_MODE, searchState) {
+                SectionCard(
+                    icon = Icons.Default.ReceiptLong,
+                    title = readingModeTitle,
+                    description = stringResource(R.string.reading_mode_description)
+                ) {
+                    SettingsDropdown(
+                        currentValue = currentReadingMode,
+                        options = ReadingMode.offeredAt(),
+                        currentValueDisplay = stringResource(currentReadingMode.nameRes),
+                        optionDisplay = { stringResource(it.nameRes) },
+                        onOptionSelected = { viewModel.saveReadingMode(it) },
+                        label = readingModeTitle
+                    )
+                }
+            }
+
             // TASK-543: the two export cards live on their own sub-page now;
             // this entry card navigates there.
             SearchFilterRow(searchQuery, SettingsSearchId.EXPORT_SETTINGS, searchState) {
@@ -1396,6 +1422,13 @@ fun SettingsTab(
                             viewModel.saveInterruptedRunNotifications(enabled)
                         },
                     )
+                    // TASK-882: the POST_NOTIFICATIONS MANUAL recovery
+                    // path (the voice-note grant-hint shape); the
+                    // launch-verdict banner is the path that finds the
+                    // user. Deliberately NOT gated on the toggle above:
+                    // the permission carries every notification this app
+                    // posts, not just this summary.
+                    NotificationGrantHintRow()
                 }
 
                 // Keep-Alive Timeout Setting
@@ -2302,7 +2335,14 @@ fun SettingsTab(
                 }
             }
             showWhatsNewNotes?.let { notes ->
-                WhatsNewDialog(notes = notes) { showWhatsNewNotes = null }
+                // TASK-1212: the hub card keeps the plain dialog (the
+                // deep links serve the update moment, not the permanent
+                // About surface); explicit, not defaulted.
+                WhatsNewDialog(
+                    notes = notes,
+                    links = emptyList(),
+                    onOpenLink = {},
+                ) { showWhatsNewNotes = null }
             }
         }
 
@@ -2346,6 +2386,17 @@ internal fun VoiceNoteSettingsScreen(
             // recomposition. Android 10 is excluded (scoped storage blocks
             // the tap path; TASK-777 tracks the content-URI arm that would
             // lift this).
+            // The notification-access probe is a binder IPC; refresh it
+            // exactly when the user comes back from the system screen
+            // (ON_RESUME), not on every recomposition. TASK-1187: hoisted
+            // to ONE page-level probe (the identity card below and each
+            // detection section's received-only toggle read the same
+            // state; N sections cost N renders, not N probes).
+            var notificationAccessGranted by remember { mutableStateOf(false) }
+            RecheckOnResume {
+                notificationAccessGranted = androidx.core.app.NotificationManagerCompat
+                    .getEnabledListenerPackages(context).contains(context.packageName)
+            }
             if (com.antivocale.app.data.VoiceNoteDetectionPermission.detectionAvailable()) {
                 // Review F4: ONE page-level poke on resume (the UNCONDITIONAL
                 // TASK-827 reconcile for every coordinator); each section's
@@ -2366,25 +2417,15 @@ internal fun VoiceNoteSettingsScreen(
                         })
                     // key: each source keeps its own remembered state.
                     androidx.compose.runtime.key(source) {
-                        VoiceNoteDetectionSection(viewModel, source)
+                        VoiceNoteDetectionSection(viewModel, source, notificationAccessGranted)
                     }
                 }
             } // end detectionAvailable() gate
             // TASK-735: the voice-note identity listener's app-level gate.
             // The system's notification access is the outer gate; while this
             // toggle is off the listener reads nothing (the RAM-only privacy
-            // contract is on VoiceNoteIdentityListener). The access probe is
-            // NOT remembered: it must re-read when the user returns from the
-            // system screen.
+            // contract is on VoiceNoteIdentityListener).
             val voiceNoteIdentityEnabled by viewModel.voiceNoteIdentityEnabled.collectAsState()
-            // The access probe is a binder IPC; refresh it exactly when the
-            // user comes back from the system screen (ON_RESUME), not on
-            // every recomposition of the section.
-            var notificationAccessGranted by remember { mutableStateOf(false) }
-            RecheckOnResume {
-                notificationAccessGranted = androidx.core.app.NotificationManagerCompat
-                    .getEnabledListenerPackages(context).contains(context.packageName)
-            }
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 ToggleSettingCard(
                     icon = Icons.Default.RecordVoiceOver,
@@ -2518,6 +2559,9 @@ internal fun DictionarySettingsScreen(
 private fun VoiceNoteDetectionSection(
     viewModel: SettingsViewModel,
     source: com.antivocale.app.data.VoiceNoteSource,
+    /** TASK-1187: the page-level notification-access probe (the
+     *  received-only toggle's disabled state derives from it). */
+    notificationAccessGranted: Boolean,
 ) {
     val context = LocalContext.current
     val voiceNoteDetectionEnabled by viewModel.voiceNoteDetectionEnabled(source).collectAsState()
@@ -2724,6 +2768,43 @@ private fun VoiceNoteDetectionSection(
                 },
             )
         }
+        // TASK-1187 (GH #222, the smartwatch workflow): the received-only
+        // toggle. ONE toggle per WhatsApp client inside its detection
+        // section, NEVER on the watched-folder source (no notification
+        // origin exists there; the arm below is keyed on the same
+        // resolvesSenderLabels flag the label pass uses). Disabled with
+        // the explanation while sender recognition or notification access
+        // is missing: the gate cannot see anything without both.
+        if (source.resolvesSenderLabels) {
+            val voiceNoteIncomingOnly by viewModel.voiceNoteIncomingOnly(source).collectAsState()
+            val voiceNoteIncomingSkipCount by viewModel.voiceNoteIncomingSkipCount(source).collectAsState()
+            val voiceNoteIdentityEnabled by viewModel.voiceNoteIdentityEnabled.collectAsState()
+            val prerequisitesMet = voiceNoteIdentityEnabled && notificationAccessGranted
+            ToggleSettingCard(
+                icon = Icons.Default.CallReceived,
+                title = stringResource(R.string.voice_note_incoming_only_title),
+                description = stringResource(R.string.voice_note_incoming_only_description),
+                checked = voiceNoteIncomingOnly,
+                onCheckedChange = { enabled ->
+                    viewModel.saveVoiceNoteIncomingOnly(source, enabled)
+                },
+                enabled = prerequisitesMet,
+                supportingText = if (prerequisitesMet) null
+                else stringResource(R.string.voice_note_incoming_only_disabled_hint),
+            )
+            // The skip trace: a running count replaces every notification
+            // the feature suppressed (the count is the wrist-noise-free
+            // trace the task pinned). Rendered only once something was
+            // actually skipped.
+            if (voiceNoteIncomingSkipCount > 0) {
+                Text(
+                    text = stringResource(
+                        R.string.voice_note_incoming_only_skipped_count, voiceNoteIncomingSkipCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 
@@ -2859,6 +2940,9 @@ internal fun BackupTransferScreen(
                 onClick = { showExportDisclosure = true },
                 enabled = backupState !is SettingsViewModel.BackupState.Exporting &&
                     backupState !is SettingsViewModel.BackupState.Importing,
+                // 2026-12-18 sweep: both actions stay disabled through a
+                // whole archive run.
+                colors = com.antivocale.app.ui.components.accessibleButtonColors(),
             ) { Text(stringResource(R.string.backup_export_action)) }
             BackupOutcomeRow(backupState, export = true)
         }
@@ -2872,6 +2956,8 @@ internal fun BackupTransferScreen(
                 onClick = { launchDocumentPick(context, importPicker, arrayOf("*/*")) },
                 enabled = backupState !is SettingsViewModel.BackupState.Exporting &&
                     backupState !is SettingsViewModel.BackupState.Importing,
+                // 2026-12-18 sweep: same mutual gate as the export arm.
+                colors = com.antivocale.app.ui.components.accessibleButtonColors(),
             ) { Text(stringResource(R.string.backup_import_action)) }
             BackupOutcomeRow(backupState, export = false)
         }
@@ -3162,6 +3248,69 @@ private fun RecheckOnResume(probe: () -> Unit) {
         probe()
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+}
+
+/**
+ * TASK-882's pure gate, pinned by [NotificationGrantHintGateTest]: the hint
+ * exists only where POST_NOTIFICATIONS can be missing at all (API 33+;
+ * below it the permission does not exist and notifications are implicitly
+ * granted) and it actually is missing.
+ */
+internal fun showNotificationGrantHint(sdkInt: Int, postNotificationsGranted: Boolean): Boolean =
+    sdkInt >= android.os.Build.VERSION_CODES.TIRAMISU && !postNotificationsGranted
+
+/**
+ * TASK-882: the permanently-denied POST_NOTIFICATIONS recovery hint, under
+ * the interrupted-run notifications card (the voice-note grant hint's
+ * shape, the audio-permission precedent at VoiceNoteDetectionSection).
+ * A MANUAL path: MainActivity re-asks on every onCreate and drops the
+ * verdict; after the system's second denial the dialog never comes back
+ * and every notification dies quietly while History keeps working. The
+ * launch-verdict banner at the History surface (the WipedImportsBanner
+ * precedent) is the recovery path that reaches every affected user; this
+ * row serves the user already digging through Settings. An error-colored
+ * tap through to the app-details settings page is the grant path left.
+ * [RecheckOnResume] covers the round trip: the hint disappears the moment
+ * the user grants from the system page and returns.
+ */
+@Composable
+private fun NotificationGrantHintRow() {
+    val context = LocalContext.current
+    // Below API 33 the permission cannot be missing: no state, no
+    // lifecycle observer, nothing at all (the platform probe would
+    // answer DENIED for an unknown permission forever).
+    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return
+    // Probe-initialized (correct on frame one both ways: the granted
+    // majority never invalidates, a denied user sees the hint immediately).
+    var postNotificationsGranted by remember {
+        mutableStateOf(
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED)
+    }
+    RecheckOnResume {
+        postNotificationsGranted =
+            androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.POST_NOTIFICATIONS) ==
+                android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+    if (!showNotificationGrantHint(android.os.Build.VERSION.SDK_INT, postNotificationsGranted)) {
+        return
+    }
+    TextButton(onClick = {
+        runCatching {
+            context.startActivity(
+                Intent(
+                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    Uri.fromParts("package", context.packageName, null)))
+        }
+    }) {
+        Text(
+            text = stringResource(R.string.notifications_permission_grant_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.error,
+        )
     }
 }
 
@@ -3598,6 +3747,9 @@ internal fun SpeakerIdentitiesCard(viewModel: SettingsViewModel) {
                 launchDocumentPick(context, picker, arrayOf("audio/*"))
             },
             enabled = !busy,
+            // 2026-12-18 sweep: enrollment decode+embed keeps this off for
+            // the whole enrollment window.
+            colors = com.antivocale.app.ui.components.accessibleOutlinedButtonColors(),
         ) {
             Icon(Icons.Default.Add, contentDescription = null)
             Spacer(Modifier.width(8.dp))
@@ -3655,6 +3807,10 @@ private fun SpeakerIdentityRow(
         IconButton(
             onClick = { playback.toggle(taskId, samplePath) },
             enabled = filePresent,
+            // 2026-12-18 sweep: a swept sample file leaves this off
+            // indefinitely (the honest-affordance rule); keep the glyph
+            // readable at 3:1+, not M3's 0.38.
+            colors = com.antivocale.app.ui.components.accessibleIconButtonColors(),
         ) {
             Icon(
                 if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
@@ -3870,6 +4026,7 @@ private fun summaryPresetLabel(preset: SummaryPreset): String = when (preset) {
     SummaryPreset.SUMMARY -> stringResource(R.string.summary_preset_summary)
     SummaryPreset.ACTION_ITEMS -> stringResource(R.string.summary_preset_action_items)
     SummaryPreset.MEETING_MINUTES -> stringResource(R.string.summary_preset_meeting_minutes)
+    SummaryPreset.CLEAN_TEXT -> stringResource(R.string.summary_preset_clean_text)
     SummaryPreset.CUSTOM -> stringResource(R.string.summary_preset_custom)
 }
 
@@ -3913,7 +4070,7 @@ internal enum class SettingsSearchSection { TRANSCRIPTION, APPEARANCE, ADVANCED,
  */
 internal enum class SettingsSearchId {
     // Transcription
-    MODEL_STATUS, ACTIVE_MODEL, TRANSCRIPTION_LANGUAGE, LANGUAGE_MODELS_HUB, AUTO_COPY, EXPORT_SETTINGS,
+    MODEL_STATUS, ACTIVE_MODEL, TRANSCRIPTION_LANGUAGE, LANGUAGE_MODELS_HUB, READING_MODE, AUTO_COPY, EXPORT_SETTINGS,
     REFINEMENT, REFINEMENT_MODEL, PREVIEW_MODEL, DIARIZATION_HUB, VAD, PROGRESSIVE, EARLY_PREVIEW,
     INTERRUPTED_RUN_NOTIFICATIONS,
     PUNCTUATION_MODE, PUNCTUATION_PROMPT, SUMMARIZE, SUMMARY_PROMPT, SIGNATURE,
@@ -4191,11 +4348,12 @@ internal val SETTINGS_SEARCH_CARDS: List<SettingsSearchCard> = listOf(
         SettingsSearchId.SUMMARY_PROMPT, SettingsSearchSection.TRANSCRIPTION,
         // TASK-993: the preset names join the union so a query like
         // "action items" lands on the picker card (the vocabulary is the
-        // static union of the card's strings).
+        // static union of the card's strings); TASK-1165: clean_text joins.
         listOf(
             R.string.summary_prompt_title, R.string.summary_prompt_description,
             R.string.summary_preset_summary, R.string.summary_preset_action_items,
-            R.string.summary_preset_meeting_minutes, R.string.summary_preset_custom),
+            R.string.summary_preset_meeting_minutes, R.string.summary_preset_clean_text,
+            R.string.summary_preset_custom),
         visible = { s -> s.gemmaConfigured && s.summarizeOn },
         group = SettingsSearchGroup.GEMMA_TEXT,
         advanced = true,
@@ -4258,6 +4416,15 @@ internal val SETTINGS_SEARCH_CARDS: List<SettingsSearchCard> = listOf(
     SettingsSearchCard(
         SettingsSearchId.AUTO_COPY, SettingsSearchSection.TRANSCRIPTION,
         listOf(R.string.auto_copy_title, R.string.auto_copy_description),
+        group = SettingsSearchGroup.OUTPUT,
+    ),
+    SettingsSearchCard(
+        SettingsSearchId.READING_MODE, SettingsSearchSection.TRANSCRIPTION,
+        listOf(
+            R.string.reading_mode_title, R.string.reading_mode_description,
+            R.string.reading_mode_option_notification, R.string.reading_mode_option_sheet,
+            R.string.reading_mode_option_bubble,
+        ),
         group = SettingsSearchGroup.OUTPUT,
     ),
     SettingsSearchCard(
@@ -4441,7 +4608,11 @@ internal val SETTINGS_SEARCH_CARDS: List<SettingsSearchCard> = listOf(
             R.string.voice_note_watched_detection_description,
             R.string.voice_note_watched_folder_card_desc,
             R.string.voice_note_model_title, R.string.voice_note_model_default,
-            R.string.voice_note_model_single_pass_hint),
+            R.string.voice_note_model_single_pass_hint,
+            // TASK-1187: the received-only toggle lives in each WhatsApp
+            // client's detection section (never on the watched folder).
+            R.string.voice_note_incoming_only_title,
+            R.string.voice_note_incoming_only_description),
         group = SettingsSearchGroup.INTEGRATIONS,
     ),
     // R6 (the N>=2 subpage rule): the sender-rules hub. Vocabulary: the
@@ -4760,6 +4931,7 @@ private fun transcriptExportFormatLabel(format: SubtitleFormatter.Format): Strin
     SubtitleFormatter.Format.SRT -> stringResource(R.string.transcript_export_format_srt)
     SubtitleFormatter.Format.SRT_WORD -> stringResource(R.string.transcript_export_format_srt_word)
     SubtitleFormatter.Format.VTT -> stringResource(R.string.transcript_export_format_vtt)
+    SubtitleFormatter.Format.MD -> stringResource(R.string.transcript_export_format_md)
 }
 
 /**
@@ -4850,12 +5022,14 @@ fun ExportSettingsScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
+            val selectedFormat = SubtitleFormatter.Format.fromStored(transcriptExportFormat)
+            val markdownExportContent by viewModel.markdownExportContent.collectAsState()
+
             SectionCard(
                 icon = Icons.Default.Subtitles,
                 title = stringResource(R.string.transcript_export_format_title),
                 description = stringResource(R.string.transcript_export_format_description)
             ) {
-                val selectedFormat = SubtitleFormatter.Format.fromStored(transcriptExportFormat)
                 SettingsDropdown(
                     currentValue = selectedFormat,
                     options = SubtitleFormatter.Format.entries,
@@ -4866,7 +5040,52 @@ fun ExportSettingsScreen(
                     enabled = outputFolderUri != null
                 )
             }
+
+            // GH #223 (TASK-1195): source-audio-named auto-save files,
+            // opt-in; OFF is today's {source}_{date}_{preview} scheme.
+            // The canonical toggle card (the 17 siblings' component), gated
+            // on the folder the same way the format dropdown is: without a
+            // destination the choice is inert.
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val autoSaveSourceNames by viewModel.autoSaveSourceNames.collectAsState()
+            ToggleSettingCard(
+                icon = Icons.Default.Save,
+                title = stringResource(R.string.auto_save_source_names_title),
+                description = stringResource(R.string.auto_save_source_names_description),
+                checked = autoSaveSourceNames,
+                onCheckedChange = { viewModel.saveAutoSaveSourceNames(it) },
+                enabled = outputFolderUri != null
+            )
+
+            if (selectedFormat == SubtitleFormatter.Format.MD) {
+                Spacer(modifier = Modifier.height(12.dp))
+
+                SectionCard(
+                    icon = Icons.Default.Description,
+                    title = stringResource(R.string.markdown_export_content_title),
+                ) {
+                    val selectedContent = MarkdownExport.Content.fromStored(markdownExportContent)
+                    SettingsDropdown(
+                        currentValue = selectedContent,
+                        options = MarkdownExport.Content.entries,
+                        currentValueDisplay = markdownExportContentLabel(selectedContent),
+                        optionDisplay = { content -> markdownExportContentLabel(content) },
+                        onOptionSelected = { viewModel.saveMarkdownExportContent(it.name) },
+                        label = stringResource(R.string.markdown_export_content_title),
+                        enabled = outputFolderUri != null
+                    )
+                }
+            }
     }
+}
+
+/** GH #211: the Markdown content choice -> localized label. */
+@Composable
+private fun markdownExportContentLabel(content: MarkdownExport.Content): String = when (content) {
+    MarkdownExport.Content.TRANSCRIPT -> stringResource(R.string.markdown_export_content_transcript)
+    MarkdownExport.Content.SUMMARY -> stringResource(R.string.markdown_export_content_summary)
+    MarkdownExport.Content.BOTH -> stringResource(R.string.markdown_export_content_both)
 }
 
 /**

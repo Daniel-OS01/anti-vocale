@@ -201,6 +201,12 @@ class InferenceServiceTeardownRaceTest {
         // saveAuto reads the format even when the folder is null (both are
         // call arguments); the strict mock must answer.
         every { preferences.transcriptExportFormat } returns flowOf("TXT")
+        // GH #223 (TASK-1195): the save path now also reads the source-name
+        // gate before saveAuto; the strict mock must answer it too.
+        every { preferences.autoSaveSourceNames } returns flowOf(false)
+        // TASK-1200: postResult resolves the reading mode before posting;
+        // the strict mock must answer it too.
+        every { preferences.readingMode } returns flowOf("SHEET")
 
         // The orchestrator reports success from inside processRequest, on the
         // task job's coroutine, exactly as production does. isShareRequest is
@@ -298,12 +304,31 @@ class InferenceServiceTeardownRaceTest {
         assertEquals("nothing may post to the destroyed service either", 1, resultNotificationsOn(service).size)
     }
 
-    // TASK-1138's protection lives INSIDE
-    // TranscriptionOrchestrator.cancelSessionTask (the NonCancellable
-    // discipline, shared with settleUserCancel); its pin is
-    // TranscriptionSessionResumeTest's scope-cancellation-mid-close test.
-    // The queued-cancel arm's tracked shape itself is not pinned here (no
-    // ACTION_CANCEL_TASK coverage exists in this suite).
+    @Test
+    fun `an idle paused cancellation finishes before foreground retirement`() = runTest {
+        val controller = Robolectric.buildService(InferenceService::class.java)
+        val service = controller.create().get()
+        val release = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Unit>()
+        val orchestrator = mockk<TranscriptionOrchestrator>(relaxed = true)
+        coEvery { orchestrator.cancelSessionTask("paused", any()) } coAnswers {
+            entered.complete(Unit)
+            release.await()
+        }
+        inject(service, "orchestrator", orchestrator)
+        inject(service, "serviceScope", CoroutineScope(coroutineContext + SupervisorJob()))
+        service.onStartCommand(AudioRequestIntent.cancelTask(service, "paused"), 0, 1)
+        advanceUntilIdle()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(entered.isCompleted)
+        assertFalse(Shadows.shadowOf(service).isStoppedBySelf)
+
+        release.complete(Unit)
+        advanceUntilIdle()
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(Shadows.shadowOf(service).isStoppedBySelf)
+        controller.destroy()
+    }
 
     // ---- helpers ----
 

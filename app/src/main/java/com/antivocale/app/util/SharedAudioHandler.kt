@@ -160,6 +160,18 @@ object SharedAudioHandler {
      * @return [CopyResult]; [CopyResult.Success] yields the local path, the others
      *   describe the specific failure for a clear user-facing message.
      */
+    /**
+     * TASK-1195: whether [name] matches the RANDOM-arm staging shape this
+     * object generates below ("shared_<millis>_<8hex>", with or without an
+     * extension). One owner for the shape: ExportFileNamer.realSourceName
+     * rejects these as app-generated (never a source display name), so a
+     * generator tweak cannot leave the detector silently stale.
+     */
+    internal fun isStagedCopyName(name: String): Boolean =
+        STAGED_COPY_NAME.matches(name)
+
+    private val STAGED_COPY_NAME = Regex("^shared_[0-9]+_[0-9a-f]{8}(\\.[^.]+)?$")
+
     fun copyToAppStorage(
         context: Context,
         uri: Uri,
@@ -680,10 +692,11 @@ object SharedAudioHandler {
      * non-enqueue arm (duplicate Open, chooser cancel/gone, advisory
      * decline) calls this on an IO coroutine; a failure parks the file for
      * the [cleanupOldFiles] sweep instead of throwing into the arm.
+     * Returns whether the file is gone after the attempt (TASK-1187: the
+     * skip trace logs it); the pre-existing callers ignore it.
      */
-    fun deleteStagedCopy(path: String) {
-        runCatching { File(path).delete() }
-    }
+    fun deleteStagedCopy(path: String): Boolean =
+        runCatching { File(path).delete() }.getOrDefault(false)
 
     /**
      * Cleans up old shared audio files to save storage.
@@ -740,7 +753,9 @@ object SharedAudioHandler {
         data class ContentUri(val uri: Uri) : AudioShareSource
     }
 
-    private const val AUDIO_SHARE_FALLBACK_NAME = "recording"
+    /** TASK-1195: internal so ExportFileNamer.realSourceName can reject
+     *  this fallback as a non-name instead of mirroring the literal. */
+    internal const val AUDIO_SHARE_FALLBACK_NAME = "recording"
     private const val AUDIO_SHARE_FALLBACK_MIME = "application/octet-stream"
 
     /** Maps a stored log path to its share source. Pure: no Context touched. */

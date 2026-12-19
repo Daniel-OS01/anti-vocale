@@ -317,10 +317,13 @@ class ScheduledFolderWorker @AssistedInject constructor(
             // In the background-only regime weeks can pass without an app
             // open, and the share-dir cleanup runs only at process start:
             // the scan tail owns its copies' hygiene.
-            runCatching {
-                val exempt = runCatching { sessionDao.getLiveSourcePaths().toSet() }
-                    .getOrDefault(emptySet())
+            try {
+                val exempt = sessionDao.getLiveSourcePaths().toSet()
                 SharedAudioHandler.cleanupOldFiles(applicationContext, exemptPaths = exempt)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Shared audio cleanup skipped or failed", e)
             }
             // The visible trace for terminally refused files: where a
             // copied-and-enqueued file got a History ERROR row, a pre-copy

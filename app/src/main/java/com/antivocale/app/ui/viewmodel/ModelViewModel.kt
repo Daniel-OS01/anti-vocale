@@ -9,6 +9,7 @@ import androidx.documentfile.provider.DocumentFile
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.antivocale.app.data.ActiveModelRepository
+import com.antivocale.app.data.AmbiguousSherpaSubtreeException
 import com.antivocale.app.data.ModelBundleCodec
 import com.antivocale.app.data.ModelBundleTransfer
 import com.antivocale.app.data.HuggingFaceTokenManager
@@ -34,7 +35,9 @@ import com.antivocale.app.data.LitertLmFile
 import com.antivocale.app.data.LitertLmUrlImporter
 import com.antivocale.app.data.ModelFamily
 import com.antivocale.app.transcription.BackendRegistry
+import com.antivocale.app.transcription.CatalogModelInfo
 import com.antivocale.app.transcription.ModelFamilySupport
+import com.antivocale.app.transcription.ActiveModelIdentity
 import com.antivocale.app.transcription.BuiltInBackendIds
 import com.antivocale.app.transcription.CatalogVariantUi
 import com.antivocale.app.transcription.variantTitle
@@ -65,6 +68,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -76,6 +80,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -373,6 +379,36 @@ class ModelViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             recordsProvider.records.collect { refreshAllCatalogEntries() }
         }
+        // TASK-1156: presence now also derives from the saved model path (the
+        // legacy-layout join in refreshCatalogEntry), so a path write
+        // re-derives the cards exactly like a records write. merge serializes
+        // THESE path sweeps among themselves (the pre-existing records
+        // collector remains a separate coroutine: two sweeps can interleave
+        // and the last writer wins transiently, the documented TASK-801
+        // freshness class); the per-entry flows are
+        // distinctUntilChanged, so unrelated preference writes cost nothing.
+        // drop(1): every flow's initial (cache-served) emission would replay
+        // the startup snapshot once more per entry; the init sweep and the
+        // records collector's first emission already cover it. The emission's
+        // own value rides into the sweep as that entry's fresh input: the
+        // writer's in-memory cache updates only AFTER the DataStore commit
+        // that fired this collector, so a cache-served re-read inside the
+        // sweep could still see the pre-write path and pin stale presence.
+        // The Cohere entry is excluded: it saves the GENERIC model-path
+        // preference, never its sherpaModelPath key, so its card re-derives
+        // from the other triggers alone.
+        viewModelScope.launch(Dispatchers.IO) {
+            val savedPathFlows: List<Flow<Pair<String, String?>>> = BuiltInBackendIds.ALL
+                .filterNot { BuiltInBackendIds.isLlm(it) || BuiltInBackendIds.isCohereTranscribe(it) }
+                .map { entryId ->
+                    preferencesManager.sherpaModelPath(entryId).drop(1)
+                        .map { path -> entryId to path }
+                }
+            merge(*savedPathFlows.toTypedArray())
+                .collect { (entryId, path) ->
+                    refreshAllCatalogEntries(freshSavedPaths = mapOf(entryId to path))
+                }
+        }
         // Detect partial downloads
         detectPartialDownloads()
         // Reclaim disk space from stranded old-version model directories left by
@@ -533,7 +569,16 @@ class ModelViewModel @Inject constructor(
                     // model-path preference (a file path), not the keyed
                     // sherpa family.
                     viewModelScope.launch {
-                        if (com.antivocale.app.transcription.BuiltInBackendIds.isLlm(entryId)) {
+                        if (com.antivocale.app.transcription.BuiltInBackendIds.isLlm(entryId) ||
+                            com.antivocale.app.transcription.BuiltInBackendIds.isCohereTranscribe(entryId)
+                        ) {
+                            // TASK-1161: the llm family owns the GENERIC
+                            // model-path preference. The Cohere entry joins
+                            // the llm arm (NOT the keyed sherpa family): a
+                            // keyed write would arm the share alias while
+                            // the engine can only load the bundle through
+                            // the llm lane, and sharing into a sherpa load
+                            // of a litertlm file fails (the review class).
                             preferencesManager.saveModelPath(file.absolutePath)
                         } else {
                             preferencesManager.saveSherpaModelPath(entryId, file.absolutePath)
@@ -707,13 +752,16 @@ class ModelViewModel @Inject constructor(
         }
     }
 
-    private suspend fun refreshAllCatalogEntries() {
+    private suspend fun refreshAllCatalogEntries(freshSavedPaths: Map<String, String?> = emptyMap()) {
         // One records snapshot per sweep (not per entry); the provider's
         // conflated snapshot is the same freshness class the registry's own
-        // descriptors derive from.
+        // descriptors derive from. freshSavedPaths: post-commit path values
+        // the init-block path collector already holds; they override the
+        // cache-served read for their entries (a cache lag there would pin
+        // stale presence, the class the collector exists to close).
         val records = recordsProvider.records.value
         for (entryId in BuiltInBackendIds.ALL) {
-            refreshCatalogEntry(entryId, records)
+            refreshCatalogEntry(entryId, records, freshSavedPaths)
         }
     }
 
@@ -733,7 +781,11 @@ class ModelViewModel @Inject constructor(
      * Discovers downloaded variants and resolves the active model path for one
      * catalog entry (auto-fallback semantics live in [SherpaModelManager]).
      */
-    private suspend fun refreshCatalogEntry(entryId: String, records: List<ExternalModelRecord>) {
+    private suspend fun refreshCatalogEntry(
+        entryId: String,
+        records: List<ExternalModelRecord>,
+        freshSavedPaths: Map<String, String?> = emptyMap(),
+    ) {
         val context = ctx
         val entry = BundledCatalog.byId(entryId) ?: return
         if (com.antivocale.app.transcription.BuiltInBackendIds.isLlm(entryId)) {
@@ -754,11 +806,47 @@ class ModelViewModel @Inject constructor(
                 ?.let { v.dirName to it.backendId }
         }.toMap()
         val linkedVariantDirs = linkedVariantBackendIds.keys
+        // TASK-1156 (AC#1): presence also derives from the SAVED model path,
+        // a third source beside the storage dir and the linked records. A
+        // legacy install outside the entry's storage dir (the pre-1.18.1
+        // GigaAM v3 slot, files/gigaam-v3/gigaam-v3) validates, loads and
+        // transcribes through resolveActiveModelPath's fallback arm, but no
+        // storage-dir scan can see it, so the card offered a Download over
+        // the active backend. The join disk-checks the saved path ONCE with
+        // the SAME validation the fallback arm trusts ([savedPathInfo]:
+        // exact variant dirName plus the complete file set), so a null,
+        // dangling or non-validating preference joins nothing (the TASK-743
+        // stale-preference class); the validated path doubles as the card's
+        // active-path fallback without re-reading the dir.
+        // AC#2: the legacy dir IS manageable - deleteModel's TASK-1156 arm
+        // reclaims this same validated dir, so the card's Delete vouches for
+        // exactly what its presence vouched for.
+        // AC#3 recorded decision: the startup orphan sweep stays
+        // storage-dir-scoped BY DESIGN (it keys the catalog live set), so a
+        // legacy dir stranded by a later switch - no storage copy, no saved
+        // path pointing at it - is NOT reclaimed by any sweep. The reclaim
+        // path is this card's Delete while the saved path still resolves;
+        // extending the sweep to arbitrary parents under files/ is a
+        // separate sweep policy this task deliberately does not open.
+        // The map membership (not the value) selects the source: a fresh
+        // null (the write CLEARED the path) must override, not fall through
+        // to the cache-served read.
+        val savedPath = if (entryId in freshSavedPaths) freshSavedPaths[entryId]
+        else preferencesManager.sherpaModelPath(entryId).firstOrNull()
+        val savedInfo = savedPathInfo(entryId, savedPath)
         val downloadedVariants = entry.variants
-            .filter { downloader.isModelDownloaded(context, it.name) || it.dirName in linkedVariantDirs }
+            .filter {
+                downloader.isModelDownloaded(context, it.name) ||
+                    it.dirName in linkedVariantDirs ||
+                    it.name == savedInfo?.variantName
+            }
             .map { it.name }
             .toSet()
-        val activePath = manager.resolveActiveModelPath(context)
+        // Review round (pre-existing class, fixed with the join): the
+        // ORCHESTRATOR prefers the saved path whenever it validates
+        // (loadCatalogBackend); the card's path slot must describe the
+        // model the engine actually loads, so savedInfo wins here too.
+        val activePath = savedInfo?.path ?: manager.resolveActiveModelPath(context)
         val needsExtraction = mutableSetOf<String>()
         val orphaned = mutableSetOf<String>()
         for (variant in entry.variants) {
@@ -779,9 +867,30 @@ class ModelViewModel @Inject constructor(
         }
     }
 
+    /**
+     * TASK-1156: the catalog info the SAVED model path validates as, or null.
+     * ONE predicate, three consumers: the presence join in
+     * [refreshCatalogEntry], the legacy-copy reclaim in [deleteModel], and
+     * Use's tapped-variant affinity. [SherpaModelManager.getModelInfo]
+     * demands the exact variant dirName plus the complete file set (sidecar
+     * completeness included) - the same shape resolveActiveModelPath's
+     * fallback arm trusts, never a bare existence check, so a hand-corrupted
+     * or dangling preference can never make the app act on a dir it cannot
+     * identify.
+     */
+    private fun savedPathInfo(entryId: String, path: String?): CatalogModelInfo? =
+        path?.let { SherpaModelManager.of(entryId).getModelInfo(it) }
+
     /** Saved model-path preference flow for a catalog entry (survives restarts). */
     fun savedModelPath(entryId: String): StateFlow<String?> =
-        if (com.antivocale.app.transcription.BuiltInBackendIds.isLlm(entryId)) {
+        if (com.antivocale.app.transcription.BuiltInBackendIds.isLlm(entryId) ||
+            // TASK-1179 trial round: the cohere entry rides the llm lane,
+            // so its saved path lives in the GENERIC preference too (the
+            // same dispatch useModel uses); reading the keyed sherpa family
+            // here returned null and kept the variant card inactive even
+            // with the entry active.
+            com.antivocale.app.transcription.BuiltInBackendIds.isCohereTranscribe(entryId)
+        ) {
             // TASK-365: the llm backend owns the GENERIC model-path
             // preference (a file path); the keyed sherpa family is wrong
             // for it.
@@ -846,7 +955,16 @@ class ModelViewModel @Inject constructor(
                             dir.exists() && dir.isDirectory
                         }
                     }
-                    val displayName = name ?: path.substringAfterLast("/")
+                    // TASK-1179 trial round: an active cohere bundle (the
+                    // llm lane) labels with the VARIANT title, not the bundle
+                    // file name; the same identity derivation the card state
+                    // uses, so the line and the button cannot disagree.
+                    val identity = ActiveModelIdentity.forModelsTab(active.backendId, path)
+                    // The mapper carries the ENTRY, so no re-lookup by id here.
+                    val cohereVariantTitle = identity.cohere?.let {
+                        ctx.variantTitle(CatalogVariantUi.of(it.entry.id, it.variantName))
+                    }
+                    val displayName = cohereVariantTitle ?: name ?: path.substringAfterLast("/")
                     val isLlm = BuiltInBackendIds.isLlm(active.backendId)
                     // The "in use" line only claims a model the files back:
                     // a saved path whose directory is gone must not assert
@@ -1292,12 +1410,29 @@ class ModelViewModel @Inject constructor(
             // shortcut trampoline shares it); resolution ladder, the
             // backend+path writes, and the demotion clear are ONE
             // implementation.
-            if (com.antivocale.app.transcription.BuiltInBackendIds.isLlm(entryId)) {
+            if (com.antivocale.app.transcription.BuiltInBackendIds.isLlm(entryId) ||
+                com.antivocale.app.transcription.BuiltInBackendIds.isCohereTranscribe(entryId)
+            ) {
+                // TASK-1161: the Cohere entry rides the llm activation lane
+                // (the generic model-path preference + the llm backend id):
+                // the engine's LiteRT init fails on the speech2text bundle
+                // and routes to the omni_runner exec lane. A sherpa catalog
+                // activation would build a directory config for a single
+                // file (the review's TASK-660 heal-wipes-download class).
                 useGemmaVariant(context, entryId, variantName)
                 return@launch
             }
+            // TASK-1156: the tapped variant's SAVED copy wins when it still
+            // validates (the ladder's range-review intent, extended to
+            // legacy-layout copies). Without the preferred slot, a Use tap on
+            // a legacy v3 card with a v4 storage copy would silently resolve
+            // to v4 through the ladder's any-variant arm. One dir-stat set,
+            // the same cost class as the linked arm's isModelDownloaded just
+            // above (B2's budget tolerates the lane's own fresh reads).
+            val savedPath = preferencesManager.sherpaModelPath(entryId).firstOrNull()
             val modelPath = modelActivator.activateCatalog(
-                context, entryId, variantName, _catalogStates.value[entryId]?.modelPath)
+                context, entryId, variantName, _catalogStates.value[entryId]?.modelPath,
+                preferredPath = savedPath.takeIf { savedPathInfo(entryId, it)?.variantName == variantName })
             if (modelPath != null) {
                 val variantUi = CatalogVariantUi.of(entryId, variantName)
                 val displayName = context.variantTitle(variantUi)
@@ -1339,6 +1474,14 @@ class ModelViewModel @Inject constructor(
                 val linked = linkedRecordFor(recordsProvider.records.value, LinkedCatalogRef(entryId, linkedDir))
                 if (linked != null) {
                     deleteExternalModel(linked)
+                    // Review round: the linked arm's early return never
+                    // touched the saved-path join, so a legacy-layout saved
+                    // path validating as this same variant kept the card
+                    // "installed" after the record delete. The reclaim is
+                    // idempotent (no validating save = a plain no-op), so
+                    // run it on this arm too before returning.
+                    reclaimSavedPathVariant(context, entryId, variantName,
+                        preferencesManager.sherpaModelPath(entryId).firstOrNull())
                     return@launch
                 }
             }
@@ -1349,6 +1492,18 @@ class ModelViewModel @Inject constructor(
             val downloader = SherpaModelDownloader.of(entryId)
             val success = downloader.deleteModel(context, variantName)
             if (success) {
+                // TASK-1156 (AC#2): also reclaim a legacy-layout copy. When
+                // the saved path validates as the deleted variant - the SAME
+                // predicate the presence join used to vouch for the card -
+                // that dir is this entry's this variant by exact name and
+                // complete file set, so deleting it is the storage-dir
+                // contract extended to the one location outside the storage
+                // dir the app itself saved. The storage copy, when one
+                // existed, is already gone above, so the validation cannot
+                // re-delete it. One preference read serves this check and
+                // the fallback arm below (nothing writes it in between).
+                val savedPath = preferencesManager.sherpaModelPath(entryId).firstOrNull()
+                reclaimSavedPathVariant(context, entryId, variantName, savedPath)
                 val variant = BundledCatalog.byId(entryId)?.variant(variantName)
                 updateEntry(entryId) { it.copy(
                     downloadedVariants = it.downloadedVariants - variantName,
@@ -1356,8 +1511,12 @@ class ModelViewModel @Inject constructor(
                     orphanedVariants = it.orphanedVariants - variantName,
                 ) }
                 // Re-resolve the active path; if the deleted variant was the saved one, fall back.
+                // TASK-1156 review: the join's fallback applies here too -
+                // deleting a variant that was NOT the saved one (a storage
+                // copy beside a legacy-layout save) must leave the card's
+                // path slot pointing at the still-valid saved copy.
                 val activePath = SherpaModelManager.of(entryId).resolveActiveModelPath(context)
-                val savedPath = preferencesManager.sherpaModelPath(entryId).first()
+                    ?: savedPathInfo(entryId, savedPath)?.path
                 if (variant != null && savedPath != null && savedPath.contains(variant.dirName)) {
                     if (activePath != null) {
                         preferencesManager.saveSherpaModelPath(entryId, activePath)
@@ -1380,6 +1539,28 @@ class ModelViewModel @Inject constructor(
                 _snackbarEvent.tryEmit(SnackbarEvent.Message(context.getString(R.string.catalog_model_deleted, displayName)))
             }
         }
+    }
+
+    /**
+     * TASK-1156 (AC#2): deletes the saved-path copy of [variantName] when it
+     * validates as exactly that variant (see [savedPathInfo]), plus the
+     * parent when the variant delete leaves it empty - the pre-swap storage
+     * root (files/gigaam-v3), never the entry's live storage dir or files/
+     * itself. No-ops on a null, dangling or non-validating preference, so a
+     * stale preference (the TASK-743 class) deletes nothing.
+     */
+    private fun reclaimSavedPathVariant(context: Context, entryId: String, variantName: String, savedPath: String?) {
+        val path = savedPath ?: return
+        if (savedPathInfo(entryId, path)?.variantName != variantName) return
+        val manager = SherpaModelManager.of(entryId)
+        if (!manager.deleteModel(path)) return
+        File(path).parentFile?.takeIf { parent ->
+            // list() answers null on an IO error, not empty: only an
+            // OBSERVED-empty listing may reclaim the parent.
+            parent.isDirectory && parent.list()?.isEmpty() == true &&
+                parent != manager.getModelStorageDir(context) &&
+                parent != context.filesDir
+        }?.delete()
     }
 
     /**
@@ -1598,9 +1779,23 @@ class ModelViewModel @Inject constructor(
             .flowOn(Dispatchers.Default)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ExternalModelsState())
 
-    /** Persisted active backend id, for card active-state keyed on identity (not display name). */
+    /**
+     * The Models-tab active backend id, for card active-state keyed on
+     * identity (not display name). TASK-1179 trial round: the RAW persisted
+     * id rides through [ActiveModelIdentity.forModelsTab] so a Cohere
+     * selection (persisted as the llm lane id, per the TASK-1161 interim)
+     * lights the cohere-transcribe card; every other state, including
+     * Gemma's own .litertlm lane, passes through unchanged. The load lane
+     * and the Settings pickers keep the raw id (TASK-1164 is the real
+     * consolidation).
+     */
     val activeBackendId: StateFlow<String> =
-        preferencesManager.transcriptionBackend
+        kotlinx.coroutines.flow.combine(
+            preferencesManager.transcriptionBackend,
+            preferencesManager.modelPath,
+        ) { backend, path ->
+            ActiveModelIdentity.forModelsTab(backend, path).backendId
+        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000),
                 PreferencesManager.DEFAULT_TRANSCRIPTION_BACKEND)
 
@@ -1998,10 +2193,16 @@ class ModelViewModel @Inject constructor(
                             // transfer core, whose exceptions carry no
                             // resources; re-localize it at this UI boundary
                             // (the 16-locale string the TASK-931 move
-                            // orphaned).
+                            // orphaned). The ambiguity refusal (TASK-1181)
+                            // rides the same rule: its count arg needs the
+                            // plurals resource, so it re-localizes here too.
                             val message =
                                 if (e is ModelBundleTransfer.DownloadActiveException)
                                     ctx.getString(R.string.bundle_restore_download_active)
+                                else if (e is AmbiguousSherpaSubtreeException)
+                                    ctx.resources.getQuantityString(
+                                        R.plurals.external_import_ambiguous_sherpa_subtree,
+                                        e.subtreeCount, e.subtreeCount)
                                 else e.message ?: "unknown error"
                             _externalImportState.value = ExternalImportState.Error(message, retry)
                             _snackbarEvent.tryEmit(SnackbarEvent.Message(

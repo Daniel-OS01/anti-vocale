@@ -118,6 +118,10 @@
     <string name="speaker_skipped_native_labels">Мітки промовців пропущено: транскрипція вже містить мітки промовців.</string>
     <string name="speaker_skipped_memory_budget">Мітки промовців пропущено: запис завтовщий для аналізу на цьому пристрої.</string>
     <string name="speaker_skipped_resumed_stint">Мітки промовців пропущено: відновлений запуск не відбудовує звукову шкалу.</string>
+    <string name="refinement_skipped_load_failed">Доопрацювання пропущено: обрана модель не завантажилася; доставлено текст швидкої моделі.</string>
+    <string name="refinement_skipped_inference_failed">Доопрацювання не вдалося: обрана модель не видала тексту; доставлено текст швидкої моделі.</string>
+    <string name="refinement_skipped_loop">Доопрацювання пропущено: обрана модель зациклилася; доставлено текст швидкої моделі.</string>
+    <string name="refinement_skipped_collapse">Доопрацювання пропущено: результат обраної моделі згорнувся; доставлено текст швидкої моделі.</string>
     <string name="summary_partial_note">(деякі частини транскрипції не вдалося резюмувати)</string>
     <string name="copy_summary">Копіювати резюме</string>
     <string name="copy_original">Копіювати оригінал</string>
@@ -140,6 +144,9 @@
     <string name="tour_title_models">Завантажте модель</string>
     <string name="tour_body_welcome">Розшифрування працює цілком на цьому телефоні; ваше аудіо ніколи його не покидає. Три короткі підказки перед початком.</string>
     <string name="tour_title_welcome">Вітаємо в Anti-Vocale</string>
+    <string name="tour_title_reading_mode">Як відкривати результати?</string>
+    <string name="tour_body_reading_mode">Коли розшифровка готова, дотик до сповіщення може відкрити текст у панелі на половині екрана поверх програми, у якій ви перебували, у плаваючій бульбашці або як раніше у списку програми. Виберіть, що вам зручніше; це можна змінити будь-коли в налаштуваннях.</string>
+    <string name="tour_bubble_caveat">На деяких телефонах (ColorOS) бульбашка один раз відкривається розгорнутою і не залишає плаваючої бульбашки.</string>
     <string name="voice_message_duration">голосове повідомлення</string>
     <string name="source_was_video">Джерело: відеофайл</string>
     <string name="processed_in">Оброблено за %1$s</string>
@@ -178,6 +185,8 @@
     <!-- Whisper model -->
     <string name="whisper_title">Whisper</string>
     <string name="whisper_description">Багатомовне розпізнавання мовлення</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • Багатомовне ASR • найкраща якість на пристрої</string>
     <string name="whisper_small_title">Whisper Small</string>
     <string name="whisper_small_description">~%1$dМБ • Нижча точність, особливо на шумному аудіо • Ненадійне автовизначення мови (типово мова застосунку) • Лише для слабких пристроїв</string>
     <string name="whisper_turbo_title">Whisper Turbo</string>
@@ -421,6 +430,20 @@
     <string name="add_in_settings">Додати в Налаштуваннях</string>
     <string name="recommended">Рекомендована</string>
     <string name="best_italian_badge">Найкраща італійська</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">Точність</string>
+    <string name="metric_speed_label">Швидкість</string>
+    <string name="metric_awards_provenance">Рейтинги нагород ґрунтуються на виміряному порівнянні моделей у застосунку.</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">Дуже низька</string>
+    <string name="metric_speed_level_2">Низька</string>
+    <string name="metric_speed_level_3">Середня</string>
+    <string name="metric_speed_level_4">Висока</string>
+    <string name="metric_speed_level_5">Дуже висока</string>
+    <string name="metric_award_accuracy">Найточніший</string>
+    <string name="metric_award_speed">Найшвидший</string>
+    <string name="metric_award_compactness">Найкомпактніший</string>
+    <string name="metric_award_languages">Найбільше мов</string>
     <string name="downloading">Завантаження…</string>
     <string name="connecting_to_huggingface">З\'єднання з HuggingFace…</string>
     <string name="cancel_download">Скасувати завантаження</string>
@@ -558,6 +581,11 @@
     <!-- Settings Tab - Auto-Copy -->
     <string name="auto_copy_title">Автокопіювання розшифровки</string>
     <string name="auto_copy_description">Автоматично копіює результати розшифровки в буфер обміну. Ви все одно можете скопіювати вручну з повідомлення.</string>
+    <string name="reading_mode_title">Відкриття результатів зі сповіщень</string>
+    <string name="reading_mode_description">Панель показує розшифровку у вікні на половині екрана поверх програми, у якій ви перебували. Бульбашка показує розшифровку плаваючою бульбашкою чату над розмовою. Програма відкриває список розшифровок, як раніше. На деяких телефонах (ColorOS) бульбашка один раз відкривається розгорнутою і не залишає плаваючої бульбашки.</string>
+    <string name="reading_mode_option_sheet">Панель поверх поточної програми</string>
+    <string name="reading_mode_option_notification">Відкрити програму</string>
+    <string name="reading_mode_option_bubble">Бульбашка поверх поточної програми</string>
 
     <!-- Settings Tab - Output Folder -->
     <string name="output_folder_title">Зберігати розшифровки в папку</string>
@@ -590,9 +618,11 @@
     <string name="summary_preset_summary">Підсумок</string>
     <string name="summary_preset_action_items">Завдання</string>
     <string name="summary_preset_meeting_minutes">Протокол зустрічі</string>
+    <string name="summary_preset_clean_text">Чистий текст</string>
     <string name="summary_preset_custom">Власна</string>
     <string name="summary_preset_action_items_prompt">Перелічи завдання з цієї транскрипції коротким списком, по одному рядку на пункт, мовою транскрипції. Вкажи відповідальних і терміни, якщо вони названі. Поверни лише список.</string>
     <string name="summary_preset_meeting_minutes_prompt">Склади протокол зустрічі за цією транскрипцією: обговорені теми, ухвалені рішення та завдання з відповідальними, мовою транскрипції. Збережи імена та числа. Поверни лише протокол.</string>
+    <string name="summary_preset_clean_text_prompt">Поверни розшифровку в очищеному для читання вигляді: прибери коливання та слова-паразити, які нічого не додають (ем, типу, тобто як чистий наповнювач), плавно з\'єднуючи речення; збережи обережні оцінки й думки (напевно, можливо, здається) та кожне твердження мовця; застосуй самопоправки мовця, залишивши лише виправлене значення. Нічого не додавай, не видаляй і не перекладай; залишайся мовою розшифровки. Поверни лише очищений текст.</string>
 
     <string name="punctuation_default_prompt">Додай пунктуацію та великі літери до цієї розшифровки. Збережи кожне слово точно як написано; нічого не виправляй, не перекладай, не додавай і не видаляй. Виведи лише виправлену розшифровку.</string>
     <!-- Settings Tab - Smart Summary (TASK-121.4) -->
@@ -621,6 +651,7 @@
     <string name="share_format_no_cues">У цьому записі немає збережених міток часу; параметри з часом поділять звичайний текст.</string>
     <string name="share_format_txt_file_audio_name">Текстовий файл із назвою аудіофайлу (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Текстовий файл із назвою аудіофайлу та датою (%1$s)</string>
+    <string name="share_format_txt_timed_file_audio_name">Текстовий файл з часовими мітками, названий за аудіо (%1$s)</string>
     <string name="share_format_original_audio">Оригінальне аудіо</string>
     <string name="share_audio">Поділитися аудіо</string>
 
@@ -964,6 +995,7 @@
     </plurals>
     <string name="interrupted_run_notifications_title">Сповіщення про перервані розшифровки</string>
     <string name="interrupted_run_notifications_description">Показувати сповіщення, коли перервані перезапуском додатка розшифровки закриваються під час наступного запуску.</string>
+    <string name="notifications_permission_grant_hint">Сповіщення вимкнено. Торкніться, щоб відкрити настройки застосунку й увімкнути їх; завершені транскрипції надходять як сповіщення.</string>
     <string name="action_dismiss">Відхилити</string>
 
     <!-- Model Info Overlay -->
@@ -1016,6 +1048,8 @@
 <string name="model_info_best_for_nemotron">Потокова розшифровка для довгого аудіо</string>
 <string name="model_info_notes_nemotron">Потоковий transducer з низькою затримкою. Багатомовне автовизначення з опцією мови для кожного потоку.</string>
     <string name="model_info_best_for_gemma">Мультимодальна LLM для завдань текст + аудіо</string>
+    <string name="model_info_best_for_cohere_transcribe">Найкраща виміряна якість на пристрої для цієї мови (~%1$d MB)</string>
+    <string name="model_info_notes_cohere">Розпізнає лише своєю мовою; вбудований ранер обробляє весь кліп 30-секундними вікнами; налаштування потоків застосунку тут не діє</string>
     <string name="model_info_notes_gemma">Не оптимізована для чистого ASR. Використовуйте для розширених функцій на кшталт розуміння аудіо разом з генеруванням тексту.</string>
     <string name="model_info_benchmark_wer">Частота помилок у словах (італійська): %.1f%%</string>
     <string name="benchmark_busy">На %1$s триває розшифрування; запустіть тест знову, коли модель буде вільна</string>
@@ -1036,6 +1070,7 @@
     <string name="share_target_gemma">Anti-Vocale (Gemma)</string>
     <string name="share_target_nemotron">Anti-Vocale (Nemotron)</string>
     <string name="share_target_gigaam">Anti-Vocale (GigaAM)</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_external">Anti-Vocale (External)</string>
     <string name="share_shortcut_transcribe_with">Розшифрувати за допомогою %1$s</string>
     <string name="external_none_imported">Зовнішніх моделей не імпортовано</string>
@@ -1048,6 +1083,12 @@
     <string name="external_importing_file">Імпортування %1$s (%2$d з %3$d)…</string>
     <string name="external_import_cancelled">Завантаження скасовано</string>
     <string name="external_import_failed">Не вдалося імпортувати: %1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="one">У цьому репозиторії %1$d папка моделей sherpa-onnx. Відкрийте на Hugging Face папку потрібної мови, скопіюйте її адресу та вставте її тут.</item>
+        <item quantity="few">У цьому репозиторії %1$d папки моделей sherpa-onnx. Відкрийте на Hugging Face папку потрібної мови, скопіюйте її адресу та вставте її тут.</item>
+        <item quantity="many">У цьому репозиторії %1$d папок моделей sherpa-onnx. Відкрийте на Hugging Face папку потрібної мови, скопіюйте її адресу та вставте її тут.</item>
+        <item quantity="other">У цьому репозиторії %1$d папок моделей sherpa-onnx. Відкрийте на Hugging Face папку потрібної мови, скопіюйте її адресу та вставте її тут.</item>
+    </plurals>
     <string name="external_imported">Імпортовано %1$s</string>
     <!-- TASK-924: the builtin-restore arm of the offline bundle transfer -->
     <string name="bundle_restored_builtin">Відновлено %1$s</string>
@@ -1129,6 +1170,11 @@
     <string name="voice_note_watched_folder_card_desc">Щоб читати повідомлення, один раз надайте доступ до папки, куди їх зберігає інша програма (будь-яка папка в пам\'яті пристрою):</string>
     <string name="voice_note_watched_folder_sheet_step2">Відкрийте папку, куди інша програма зберігає голосові повідомлення (наприклад Music › Signal):</string>
     <string name="voice_note_watched_folder_sheet_step3">Вибравши цю папку (не відкриваючи), торкніться ВИКОРИСТАТИ ЦЮ ПАПКУ, а потім ДОЗВОЛИТИ.</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">Лише отримані голосові повідомлення</string>
+    <string name="voice_note_incoming_only_description">Щоб читати розшифровки на годиннику: пропускає голосові повідомлення, які ви самі записуєте та надсилаєте, тож розшифровуються лише повідомлення, отримані від інших людей. Отримане повідомлення розпізнається за його сповіщенням, тому повідомлення, що надходить із вимкненим автоматичним завантаженням медіа, поки його чат відкритий на екрані, або з заглушеного чату, може бути пропущене й відкинуте; найкраще це працює з увімкненим автоматичним завантаженням медіа у WhatsApp. Пропущене повідомлення читається лише для вимірювання його тривалості, а потім видаляється. Потрібні розпізнавання відправника та доступ до сповіщень.</string>
+    <string name="voice_note_incoming_only_disabled_hint">Щоб скористатися цим, увімкніть розпізнавання відправників голосових повідомлень (нижче) і надайте доступ до сповіщень.</string>
+    <string name="voice_note_incoming_only_skipped_count">Пропущено надісланих голосових повідомлень: %1$d</string>
     <string name="share_targets_description">Показувати кожну завантажену модель окремим варіантом у меню надсилання Android. Коли ви надсилаєте аудіо через конкретну модель, вона використовується тимчасово лише для цієї розшифровки.</string>
     <string name="advanced_sharing_toggle">Показувати моделі в меню надсилання</string>
     <string name="share_targets_models_info">Кожна завантажена модель з\'явиться як окрема ціль надсилання. Видалення моделі прибирає її ціль надсилання.</string>
@@ -1205,11 +1251,20 @@
     <string name="subtitle_timeout_description">Скільки чекає повідомлення з вибором для відео із субтитрами, перш ніж розпочати розшифровку самостійно.</string>
     <string name="transcript_export_format_title">Формат автозбереження</string>
     <string name="transcript_export_format_description">Формат файлів, що зберігаються до папки автозбереження. Формати з мітками часу записуються, лише якщо розшифровка видала дані про час.</string>
+    <string name="auto_save_source_names_title">Називати файли за вихідним аудіо</string>
+    <string name="auto_save_source_names_description">Автозбережені файли отримують ім\'я вихідного аудіофайлу (Voice-Note.opus стає Voice-Note.txt, Voice-Note_timed.txt, Voice-Note.srt). Якщо вимкнено, зберігається поточна назва з датою та першими словами.</string>
     <string name="transcript_export_format_txt">Простий текст</string>
     <string name="transcript_export_format_txt_timed">Текст з мітками часу (експериментально)</string>
     <string name="transcript_export_format_srt">Субтитри SRT (експериментально)</string>
     <string name="transcript_export_format_srt_word">Субтитри SRT з послівним таймінгом (експериментально)</string>
     <string name="transcript_export_format_vtt">Субтитри WebVTT (експериментально)</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">Вміст файлу Markdown</string>
+    <string name="markdown_export_content_transcript">Лише розшифровка</string>
+    <string name="markdown_export_content_summary">Лише резюме AI</string>
+    <string name="markdown_export_content_both">Розшифровка і резюме AI</string>
+    <string name="markdown_heading_transcript">Розшифровка</string>
+    <string name="markdown_heading_summary">Резюме AI</string>
     <string name="settings_search_hint">Пошук у налаштуваннях…</string>
     <plurals name="settings_search_matches">
         <item quantity="one">%1$d збіг</item>

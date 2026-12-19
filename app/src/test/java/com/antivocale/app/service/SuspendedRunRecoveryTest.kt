@@ -6,6 +6,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.antivocale.app.data.local.AppDatabase
+import com.antivocale.app.data.local.SessionDao
+import com.antivocale.app.data.local.TranscriptionSessionEntity
 import com.antivocale.app.data.local.LogDao
 import com.antivocale.app.data.local.LogEntity
 import com.antivocale.app.data.local.FailureContextJson
@@ -229,5 +231,29 @@ class SuspendedRunRecoveryTest {
         val paused = shadowNotificationManager()
             .getNotification(ResultNotificationFactory.PAUSED_SESSION_NOTIFICATION_ID)
         assertNotNull(paused)
+    }
+
+    @Test
+    fun `a failed park stays recoverable while unrelated work closes`() = runBlocking {
+        insert("retry", "PROCESSING")
+        insert("plain", "PROCESSING")
+        sessionDao.upsertSession(TranscriptionSessionEntity(
+            taskId = "retry", filePath = "/shared_audio/long.wav", fileSizeBytes = 1L, fileMtimeMs = 1L,
+            backendId = "whisper", modelPath = "/models/whisper", source = "share",
+            state = TranscriptionSessionEntity.STATE_COMPLETING, createdAtMs = 1L, updatedAtMs = 1L,
+        ))
+        val failing = object : SessionDao by sessionDao {
+            override suspend fun parkIfLive(session: TranscriptionSessionEntity, errorMessage: String?): Boolean {
+                error("simulate an interrupted History write")
+            }
+        }
+        SuspendedRunRecovery.closeInterruptedRuns(context, dao, failing, wasOOMCrash = false)
+        assertEquals("PROCESSING", dao.getByTaskId("retry")?.status)
+        assertEquals("ERROR", dao.getByTaskId("plain")?.status)
+        assertEquals(TranscriptionSessionEntity.STATE_COMPLETING, sessionDao.getSession("retry")?.state)
+
+        SuspendedRunRecovery.closeInterruptedRuns(context, dao, sessionDao, wasOOMCrash = false)
+        assertEquals("PAUSED", dao.getByTaskId("retry")?.status)
+        assertEquals(TranscriptionSessionEntity.STATE_PAUSED_COMPLETING, sessionDao.getPausedSessions().single().state)
     }
 }

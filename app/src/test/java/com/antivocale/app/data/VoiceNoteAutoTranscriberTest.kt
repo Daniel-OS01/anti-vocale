@@ -97,6 +97,10 @@ class VoiceNoteAutoTranscriberTest {
             }
         },
         scopeSource(activeModels),
+        // TASK-1187: the OFF-path default (every call site below declares
+        // incomingOnly = false unless a test says otherwise); relaxed so a
+        // stray ledger read answers false.
+        mockk<VoiceNoteSkipLedger>(relaxed = true),
     )
 
     @Test
@@ -104,7 +108,7 @@ class VoiceNoteAutoTranscriberTest {
         // TASK-832 review F1: the middle hop of the three-hop chain. The
         // coordinator pins its own hand-off; this pins enqueue's.
         impl(resolveResult = unresolved)
-            .enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/live", preCopyGate = null)
+            .enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/live", preCopyGate = null, incomingOnly = false)
         assertEquals(listOf<String?>("content://tree/live"), resolvedUris)
     }
 
@@ -226,12 +230,13 @@ class VoiceNoteAutoTranscriberTest {
                 // returns null, which the enqueue path handles by design.
             },
             scopeSource(installed()),
+            mockk<VoiceNoteSkipLedger>(relaxed = true),
         )
         transcriber.enqueue(
             "/storage/emulated/0/Music/Signal/note.m4a",
             detectedAtMs = 3_000L,
             treeUri = "content://tree/x",
-            source = VoiceNoteSource.WATCHED_FOLDER, preCopyGate = null)
+            source = VoiceNoteSource.WATCHED_FOLDER, preCopyGate = null, incomingOnly = false)
         val dispatched = shadowOf(context.applicationContext as android.app.Application)
             .nextStartedService.getStringExtra(TaskerRequestReceiver.EXTRA_TASK_ID)!!
         assertEquals("the guard's checked id IS the dispatched id (one derivation)",
@@ -267,11 +272,12 @@ class VoiceNoteAutoTranscriberTest {
             cache,
             mockk { coEvery { alreadyTranscribed(any()) } returns false },
             scopeSource(installed()),
+            mockk<VoiceNoteSkipLedger>(relaxed = true),
         )
         val outcome = transcriber.enqueue(
             "/storage/emulated/0/Music/Signal/note.m4a", 1_000L,
             treeUri = "content://tree/watched", source = VoiceNoteSource.WATCHED_FOLDER,
-            preCopyGate = null)
+            preCopyGate = null, incomingOnly = false)
         assertEquals(VoiceNoteAutoTranscriber.EnqueueOutcome.ENQUEUED, outcome)
         io.mockk.verify(exactly = 0) { cache.unconsumedForPackage(any()) }
     }
@@ -280,7 +286,7 @@ class VoiceNoteAutoTranscriberTest {
     fun `a Business enqueue dedups and resolves under its own source`() = runBlocking {
         impl(resolveResult = unresolved).enqueue(
             "/w4b/PTT-1.opus", 1_000L, treeUri = "content://tree/w4b",
-            source = VoiceNoteSource.WHATSAPP_BUSINESS, preCopyGate = null)
+            source = VoiceNoteSource.WHATSAPP_BUSINESS, preCopyGate = null, incomingOnly = false)
         assertEquals(listOf("voicenote_w4b_PTT-1.opus"), checkedTaskIds)
         assertEquals(listOf(VoiceNoteSource.WHATSAPP_BUSINESS), resolvedSources)
         assertEquals(listOf<String?>("content://tree/w4b"), resolvedUris)
@@ -290,7 +296,7 @@ class VoiceNoteAutoTranscriberTest {
     fun `a WhatsApp enqueue keeps the original task id`() = runBlocking {
         // Regression: completed rows written before Business support must
         // keep deduping (an id change would re-transcribe them).
-        impl(resolveResult = unresolved).enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/wa", preCopyGate = null)
+        impl(resolveResult = unresolved).enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/wa", preCopyGate = null, incomingOnly = false)
         assertEquals(listOf("voicenote_PTT-1.opus"), checkedTaskIds)
         assertEquals(listOf(VoiceNoteSource.WHATSAPP), resolvedSources)
     }
@@ -314,7 +320,7 @@ class VoiceNoteAutoTranscriberTest {
         // BEFORE the grant resolve, so an already-transcribed note costs
         // nothing.
         impl(resolveResult = resolved("/local/n.opus"), alreadyTranscribed = true)
-            .enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null)
+            .enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null, incomingOnly = false)
         assertEquals(
             "no service may start for a deduped note",
             null,
@@ -329,7 +335,7 @@ class VoiceNoteAutoTranscriberTest {
         // the consumed-mark never drops the note; notification redelivery
         // re-offers it.
         val outcome = impl(resolveResult = unresolved)
-            .enqueue("/gone/PTT-1.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null)
+            .enqueue("/gone/PTT-1.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null, incomingOnly = false)
         assertEquals(VoiceNoteAutoTranscriber.EnqueueOutcome.UNRESOLVABLE, outcome)
         assertEquals(
             "no service may start for an unresolvable note",
@@ -354,8 +360,9 @@ class VoiceNoteAutoTranscriberTest {
             mockk<VoiceNoteIdentityCache> { every { accepting } returns false },
             mockk { coEvery { alreadyTranscribed(any()) } returns false },
             scopeSource(activeModels),
+            mockk<VoiceNoteSkipLedger>(relaxed = true),
         )
-        val outcome = transcriber.enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/t", source = source, preCopyGate = null)
+        val outcome = transcriber.enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/t", source = source, preCopyGate = null, incomingOnly = false)
         assertEquals(VoiceNoteAutoTranscriber.EnqueueOutcome.ENQUEUED, outcome)
         return requireNotNull(
             shadowOf(context.applicationContext as android.app.Application).nextStartedService) {
@@ -487,10 +494,11 @@ class VoiceNoteAutoTranscriberTest {
             cache,
             mockk { coEvery { alreadyTranscribed(any()) } returns false },
             scopeSource(installed("whisper", "sherpa-onnx"), honorsAll),
+            mockk<VoiceNoteSkipLedger>(relaxed = true),
         )
         val outcome = transcriber.enqueue(
             "/w/PTT-1.opus", System.currentTimeMillis(), treeUri = "content://tree/t",
-            source = VoiceNoteSource.WHATSAPP, preCopyGate = null)
+            source = VoiceNoteSource.WHATSAPP, preCopyGate = null, incomingOnly = false)
         assertEquals(VoiceNoteAutoTranscriber.EnqueueOutcome.ENQUEUED, outcome)
         return requireNotNull(
             shadowOf(context.applicationContext as android.app.Application).nextStartedService) {
@@ -519,7 +527,7 @@ class VoiceNoteAutoTranscriberTest {
         // TASK-1129 review F3: the pre-copy refusal is terminal, never the
         // same shape as a stale note; nothing may start either way.
         val outcome = impl(resolveResult = refused)
-            .enqueue("/w/PTT-marathon.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null)
+            .enqueue("/w/PTT-marathon.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null, incomingOnly = false)
         assertEquals(VoiceNoteAutoTranscriber.EnqueueOutcome.REFUSED, outcome)
         assertEquals(
             "no service may start for a refused note",
@@ -538,7 +546,7 @@ class VoiceNoteAutoTranscriberTest {
     @Test
     fun `a gate-refused note posts the self-replacing refused summary`() = runBlocking {
         impl(resolveResult = refused)
-            .enqueue("/w/PTT-marathon.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null)
+            .enqueue("/w/PTT-marathon.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null, incomingOnly = false)
 
         val posted = shadowNm().getNotification(
             VoiceNoteAutoTranscriber.REFUSED_SUMMARY_NOTIFICATION_ID)
@@ -560,15 +568,15 @@ class VoiceNoteAutoTranscriberTest {
     @Test
     fun `an enqueued, deduped or unresolvable note posts no refused summary`() = runBlocking {
         impl(resolveResult = resolved("/local/n.opus"))
-            .enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null)
+            .enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null, incomingOnly = false)
         assertNull(shadowNm().getNotification(VoiceNoteAutoTranscriber.REFUSED_SUMMARY_NOTIFICATION_ID))
 
         impl(resolveResult = unresolved)
-            .enqueue("/gone/PTT-1.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null)
+            .enqueue("/gone/PTT-1.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null, incomingOnly = false)
         assertNull(shadowNm().getNotification(VoiceNoteAutoTranscriber.REFUSED_SUMMARY_NOTIFICATION_ID))
 
         impl(resolveResult = resolved("/local/n.opus"), alreadyTranscribed = true)
-            .enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null)
+            .enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/test", preCopyGate = null, incomingOnly = false)
         assertNull(shadowNm().getNotification(VoiceNoteAutoTranscriber.REFUSED_SUMMARY_NOTIFICATION_ID))
     }
 

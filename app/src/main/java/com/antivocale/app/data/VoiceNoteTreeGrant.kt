@@ -177,10 +177,17 @@ class VoiceNoteTreeGrant @Inject constructor(
             treeUri, noteDocumentIdWithinTree(treeDocId, whatsappPath, source))
         // The source namespace keeps two clients' same-named PTT files from
         // reusing each other's sandbox copy (empty for WhatsApp: unchanged).
-        val localName = "voicenote_${source.idNamespace}$name"
-        val existing = File(File(context.filesDir, "shared_audio"), localName)
-        if (existing.isFile && existing.length() > 0) {
-            return ResolveOutcome.Resolved(existing.absolutePath)
+        val localName = if (source.usesPttLayout) {
+            val stableName = "voicenote_${source.idNamespace}$name"
+            val existing = File(File(context.filesDir, "shared_audio"), stableName)
+            if (existing.isFile && existing.length() > 0) {
+                return ResolveOutcome.Resolved(existing.absolutePath)
+            }
+            stableName
+        } else {
+            // Watched files can be replaced in place. Never reuse or overwrite a
+            // prior arrival's audio: a parked session may still reference it.
+            watchedCopyName(name)
         }
         val result = SharedAudioHandler.copyToAppStorage(
             context, noteUri, outputName = localName, preCopyGate = preCopyGate)
@@ -206,6 +213,14 @@ class VoiceNoteTreeGrant @Inject constructor(
 
     companion object {
         private const val TAG = "VoiceNoteTreeGrant"
+
+        internal fun watchedCopyName(name: String): String? {
+            val prefix = "voicenote_" + VoiceNoteSource.WATCHED_FOLDER.idNamespace
+            val candidate = prefix + java.util.UUID.randomUUID() + "__" + name
+            // copyNamed appends ".12345678.part" for its temporary file. Fall
+            // back to the random storage path for names over the component limit.
+            return candidate.takeIf { it.toByteArray().size <= 255 - ".12345678.part".length }
+        }
 
         /**
          * The note's document id inside the granted tree, from the observed

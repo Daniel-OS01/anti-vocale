@@ -64,6 +64,9 @@ class TestSpiReceiver : BroadcastReceiver() {
     // TASK-1122: the search op's similar arm reassembles spilled rows
     // through the same seam the ViewModel uses.
     @Inject lateinit var transcriptTextStore: com.antivocale.app.data.local.TranscriptTextStore
+    // TASK-912: the benchmark ops drive the ONE coordinator the dialog's
+    // ViewModel relays, so the op and the button measure the same thing.
+    @Inject lateinit var benchmarkCoordinator: com.antivocale.app.benchmark.BenchmarkCoordinator
     // TASK-984: op=import dispatches on the process-lifetime scope instead of
     // holding the broadcast window for a multi-minute download (two am_kills
     // at ~300s were the evidence; see TestSpiOps' asyncImportScope KDoc).
@@ -112,6 +115,12 @@ class TestSpiReceiver : BroadcastReceiver() {
         /** TASK-912: op=share_open value=<file uri> mode=<mime, default
          *  audio/ogg> starts the share-target flow on a staged file. */
         const val OP_SHARE_OPEN = "share_open"
+
+        /** TASK-912 (TASK-1207 trial loop): op=sheet_open value=<task id>
+         *  starts the reading sheet for a history row, the same activity the
+         *  result notification's content intent launches. Receiver-side like
+         *  nav: an activity start is beyond the JVM-pure ops engine. */
+        const val OP_SHEET_OPEN = "sheet_open"
 
         /**
          * The receiver-side ops' one JSON envelope builder (the ops engine
@@ -250,6 +259,37 @@ class TestSpiReceiver : BroadcastReceiver() {
         }
 
     /**
+     * TASK-1207 trial loop (TASK-912 family): op=sheet_open value=<task id>
+     * starts [com.antivocale.app.ui.TranscriptSheetActivity] with the same
+     * EXTRA_TASK_ID the result notification's content PendingIntent bakes,
+     * so a scripted contrast trial opens the reading sheet without a
+     * notification-shade tap. The sheet is not exported (production
+     * discipline; nothing outside the app may address it), which is exactly
+     * why this op exists: the shell cannot am-start it. Receiver-side like
+     * nav: an activity start is beyond the JVM-pure ops engine. The
+     * launched=true ack means the startActivity call ran, the same honesty
+     * contract share_open carries (a background-activity-launch refusal on
+     * a locked/idle ColorOS shows launched=true with no sheet: fire nav
+     * first when in doubt). A task id with no row reproduces the
+     * production missing-row path: the sheet opens the main app and
+     * finishes.
+     */
+    private fun handleSheetOpen(context: Context, taskId: String?): String =
+        runCatching {
+            if (taskId.isNullOrBlank()) {
+                return ack(OP_SHEET_OPEN) { put("error", "missing 'value' extra (the task id)") }
+            }
+            context.startActivity(
+                com.antivocale.app.ui.TranscriptSheetActivity.launchIntent(context, taskId)
+            )
+            ack(OP_SHEET_OPEN) { put("launched", true); put("taskId", taskId) }
+        }.getOrElse { e ->
+            ack(OP_SHEET_OPEN) {
+                put("error", "sheet open failed: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }
+
+    /**
      * TASK-486: op=nav dest=<token>. Starts MainActivity (singleTop) with the
      * debug-gated navigation extra; MainActivity routes the token to the tab
      * bar, a Settings sub-page, or a Settings section (expand + scroll).
@@ -336,7 +376,9 @@ class TestSpiReceiver : BroadcastReceiver() {
             voiceNoteAutoTranscriber,
             // TASK-1037: decode_probe2 rides the same async lane (a
             // multi-hour decode cannot live inside the broadcast window).
-            if (op == TestSpiOps.OP_IMPORT || op == TestSpiOps.OP_DECODE_PROBE2) {
+            // TASK-912: the benchmark op too (a slow model's run).
+            if (op == TestSpiOps.OP_IMPORT || op == TestSpiOps.OP_DECODE_PROBE2 ||
+                op == TestSpiOps.OP_BENCHMARK) {
                 CoroutineScope(appScope.coroutineContext + Dispatchers.IO)
             } else {
                 null
@@ -344,7 +386,9 @@ class TestSpiReceiver : BroadcastReceiver() {
             // TASK-1037: the session ops read the store and dispatch through
             // the service (named: follows asyncImportOutcome in the constructor).
             sessionDao = sessionDao,
-            transcriptTextStore = transcriptTextStore)
+            transcriptTextStore = transcriptTextStore,
+            // TASK-912: the benchmark ops' engine (named like the two above).
+            benchmarkCoordinator = benchmarkCoordinator)
         val key = intent.getStringExtra(EXTRA_KEY)
         val value = intent.getStringExtra(EXTRA_VALUE)
         val entry = intent.getStringExtra(EXTRA_ENTRY)
@@ -373,6 +417,8 @@ class TestSpiReceiver : BroadcastReceiver() {
                     handleNotifyAction(context, intent)
                 } else if (op == OP_SHARE_OPEN) {
                     handleShareOpen(context, intent.getStringExtra(EXTRA_VALUE), intent.getStringExtra(EXTRA_MODE))
+                } else if (op == OP_SHEET_OPEN) {
+                    handleSheetOpen(context, intent.getStringExtra(EXTRA_VALUE))
                 } else {
                     // handle() answers every request with JSON, errors included.
                     ops.handle(

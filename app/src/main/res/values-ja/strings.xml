@@ -31,6 +31,11 @@
     <string name="audio_received_for_transcription">文字起こし用の音声を受信しました</string>
     <string name="authenticating">HuggingFace に認証中…</string>
     <string name="auto_copy_description">完了したテキストをクリップボードにコピーします。通知からの手動コピーも引き続き利用できます。</string>
+    <string name="reading_mode_title">通知から結果を開く</string>
+    <string name="reading_mode_description">シートは、使っていたアプリの上に半画面のオーバーレイで文字起こしを表示します。バブルは会話の上にチャットバブルで文字起こしを表示します。アプリはこれまでどおり文字起こしの一覧を開きます。一部の端末（ColorOS）ではバブルは一度だけ展開状態で開き、その後にふきだしは残りません。</string>
+    <string name="reading_mode_option_sheet">現在のアプリの上にシート</string>
+    <string name="reading_mode_option_notification">アプリを開く</string>
+    <string name="reading_mode_option_bubble">現在のアプリの上にバブル</string>
     <string name="auto_copy_title">自動コピー</string>
     <string name="auto_save_failed">自動保存に失敗しました (%1$s)</string>
     <string name="auto_unload_in">自動アンロードまで: %1$dm %2$ds</string>
@@ -78,6 +83,20 @@
     <string name="benchmark_time_value">%1$d ms</string>
     <string name="benchmark_title">%1$s のベンチマーク</string>
     <string name="best_italian_badge">イタリア語で最高</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">精度</string>
+    <string name="metric_speed_label">速度</string>
+    <string name="metric_awards_provenance">賞のランキングは、アプリで計測されたモデル比較に基づきます。</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">非常に低い</string>
+    <string name="metric_speed_level_2">低い</string>
+    <string name="metric_speed_level_3">中程度</string>
+    <string name="metric_speed_level_4">高い</string>
+    <string name="metric_speed_level_5">非常に高い</string>
+    <string name="metric_award_accuracy">最も正確</string>
+    <string name="metric_award_speed">最速</string>
+    <string name="metric_award_compactness">最もコンパクト</string>
+    <string name="metric_award_languages">最多言語</string>
     <string name="browse_audio_content_description">文字起こしする音声ファイルを選択</string>
     <string name="builtin_default_prompt">この音声を文字起こししてください: (内蔵の既定値)</string>
     <string name="cancel_download">ダウンロードをキャンセル</string>
@@ -268,6 +287,10 @@
     <string name="external_family_whisper_help">encoder、decoder、tokens ファイルが必要です</string>
     <string name="external_import">インポート</string>
     <string name="external_import_failed">インポートに失敗しました: %1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="one">このリポジトリには %1$d 個の sherpa-onnx モデルフォルダーがあります。Hugging Face で目的の言語のフォルダーを開き、そのアドレスをコピーしてここに貼り付けてください。</item>
+        <item quantity="other">このリポジトリには %1$d 個の sherpa-onnx モデルフォルダーがあります。Hugging Face で目的の言語のフォルダーを開き、そのアドレスをコピーしてここに貼り付けてください。</item>
+    </plurals>
     <string name="external_imported">%1$s をインポートしました</string>
     <string name="external_importing">モデルをインポート中…</string>
     <string name="external_importing_file">%1$s をインポート中 (%2$d / %3$d)…</string>
@@ -312,6 +335,8 @@
     <string name="get_token">トークンを取得</string>
     <string name="gigaam_deleted">%1$sを削除しました</string>
     <string name="gigaam_description">約%1$dMB • 高速 • 句読点付きロシア語・英語認識</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • 多言語 ASR • デバイス上最高品質</string>
     <string name="gigaam_download">GigaAMをダウンロード</string>
     <string name="gigaam_downloaded">%1$sのダウンロードが完了しました</string>
     <string name="gigaam_name">GigaAM</string>
@@ -330,6 +355,7 @@
     <string name="inference_provider_nnapi">NNAPI（ハードウェアアクセラレーション）</string>
     <string name="inference_provider_title">推論プロバイダ</string>
     <string name="interrupted_run_notifications_description">アプリの再起動で中断された処理を、次回起動時に終了したときに通知を表示します。</string>
+    <string name="notifications_permission_grant_hint">通知がオフです。タップしてアプリの設定を開き、有効にしてください。完了した文字起こしは通知で届きます。</string>
     <string name="interrupted_run_notifications_title">中断された処理の通知</string>
     <string name="interrupted_runs_title">中断された文字起こし</string>
     <string name="label_ai_gallery_name">AI Gallery名</string>
@@ -748,6 +774,7 @@
     <string name="share_target_external">Anti-Vocale（外部）</string>
     <string name="share_target_gemma">Anti-Vocale（Gemma）</string>
     <string name="share_target_gigaam">Anti-Vocale（GigaAM）</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_nemotron">Anti-Vocale（Nemotron）</string>
     <string name="share_target_parakeet">Anti-Vocale（Parakeet）</string>
     <string name="share_target_qwen3">Anti-Vocale（Qwen3）</string>
@@ -871,6 +898,10 @@
     <string name="speaker_skipped_native_labels">話者ラベルをスキップしました:文字起こしに既に話者ラベルが含まれています。</string>
     <string name="speaker_skipped_memory_budget">話者ラベルをスキップしました:この録音はこの端末で解析するには長すぎます。</string>
     <string name="speaker_skipped_resumed_stint">話者ラベルをスキップしました:再開されたセッションは音声タイムラインを再構築しません。</string>
+    <string name="refinement_skipped_load_failed">精密化をスキップ：選択したモデルの読み込みに失敗したため、高速モデルのテキストを配信しました。</string>
+    <string name="refinement_skipped_inference_failed">精密化に失敗：選択したモデルがテキストを生成しなかったため、高速モデルのテキストを配信しました。</string>
+    <string name="refinement_skipped_loop">精密化をスキップ：選択したモデルがループに陥ったため、高速モデルのテキストを配信しました。</string>
+    <string name="refinement_skipped_collapse">精密化をスキップ：選択したモデルの出力が崩れたため、高速モデルのテキストを配信しました。</string>
     <string name="summary_skipped_no_model">要約をスキップしました。Gemma モデルが設定されていません。モデルタブからダウンロードすると要約を有効にできます。</string>
     <string name="summary_skipped_timeout">要約の時間が切れました。文字起こしは保持されています。</string>
     <string name="suspension_notification_text">文字起こし中にシステムがアプリを %1$s 停止したため、完了しませんでした。</string>
@@ -924,15 +955,27 @@
     <string name="tour_title_history">音声メッセージを送信</string>
     <string name="tour_title_models">モデルを取得</string>
     <string name="tour_title_welcome">Anti-Vocale へようこそ</string>
+    <string name="tour_title_reading_mode">結果をどう開きますか？</string>
+    <string name="tour_body_reading_mode">文字起こしが終わると、通知をタップして、使っていたアプリの上に半画面のシートで、浮遊バブルで、あるいはこれまでどおりアプリの一覧で文字起こしを開けます。好みのものを選んでください。設定からいつでも変更できます。</string>
+    <string name="tour_bubble_caveat">一部の端末（ColorOS）ではバブルは一度だけ展開状態で開き、その後にふきだしは残りません。</string>
     <string name="transcribe_low_memory">このモデルで文字起こしを行うには空きメモリが不足しています(空き約 %1$s、必要 %2$s)。メモリ保護が有効です。他のアプリを閉じて再試行するか、設定でメモリ保護をオフにして強制的に実行してください。</string>
     <string name="transcript_capped_autosave_hint">全文は自動保存で利用できます: 設定 → フォルダへの自動保存</string>
     <string name="transcript_capped_autosave_saved">全文をフォルダに自動保存しました</string>
     <string name="transcript_export_format_description">自動保存フォルダに保存されるファイルの形式です。タイムスタンプ付き形式は、文字起こしでタイミング情報が生成された場合にのみ書き出されます。</string>
+    <string name="auto_save_source_names_title">ソース音声のファイル名を付ける</string>
+    <string name="auto_save_source_names_description">自動保存されるファイルは、元の音声ファイルの名前を受け継ぎます（Voice-Note.opus は Voice-Note.txt、Voice-Note_timed.txt、Voice-Note.srt になります）。オフの場合は、日付と冒頭の言葉を含む現在の名前のままです。</string>
     <string name="transcript_export_format_srt">SRT 字幕(実験的)</string>
     <string name="transcript_export_format_title">自動保存ファイルの形式</string>
     <string name="transcript_export_format_txt">プレーンテキスト</string>
     <string name="transcript_export_format_txt_timed">タイムスタンプ付きテキスト(実験的)</string>
     <string name="transcript_export_format_vtt">WebVTT 字幕(実験的)</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">Markdown ファイルの内容</string>
+    <string name="markdown_export_content_transcript">文字起こしのみ</string>
+    <string name="markdown_export_content_summary">AI 要約のみ</string>
+    <string name="markdown_export_content_both">文字起こしと AI 要約</string>
+    <string name="markdown_heading_transcript">文字起こし</string>
+    <string name="markdown_heading_summary">AI 要約</string>
     <string name="transcription_complete">文字起こし完了</string>
     <string name="transcription_eta_calibrating">速度を計測中…</string>
     <string name="transcription_eta_estimating">推定中… 残り約 %1$d分 %2$d秒</string>
@@ -1115,6 +1158,8 @@
     <string name="whistle_description">約%1$dMB • 非常に高速 • %2$d 言語、自動検出</string>
     <string name="benchmark_unsupported_engine">このエンジンはベンチマークに対応していません</string>
     <string name="model_info_best_for_whistle">最速のオンボード開始: %1$d MB、%2$d 言語、即時の最初のテキスト</string>
+    <string name="model_info_best_for_cohere_transcribe">この言語でデバイス上で測定した最高品質（約%1$d MB）</string>
+    <string name="model_info_notes_cohere">自言語のみでデコードし、内蔵ランナーはクリップ全体を30秒ウィンドウで処理します；アプリのスレッド設定は適用されません</string>
     <string name="model_info_notes_whistle">イタリア語ではWhistleの単語精度はParakeetに及びません。音楽がテキストとして文字起こされる場合があります（エンジンが音を単語として扱うため）</string>
     <string name="device_tier_line">端末RAM: %1$d GB、%2$s</string>
     <string name="device_tier_constrained">エントリークラス</string>
@@ -1146,12 +1191,15 @@
     <string name="summary_preset_summary">要約</string>
     <string name="summary_preset_action_items">アクションアイテム</string>
     <string name="summary_preset_meeting_minutes">議事録</string>
+    <string name="summary_preset_clean_text">きれいなテキスト</string>
     <string name="summary_preset_custom">カスタム</string>
     <string name="summary_preset_action_items_prompt">この文字起こしからアクションアイテムを、1行に1項目の短い箇条書きで列出してください</string>
     <string name="summary_preset_meeting_minutes_prompt">この文字起こしから議事録を作成してください: 話題、決定事項、参加者からのフォローアップ</string>
+    <string name="summary_preset_clean_text_prompt">読みやすいよう清書した文字起こしを返してください：意味を加えない言い淀みや繋ぎ言葉（えーと、みたいな、つまり純粋な埋め草）を取り除いて文を滑らかにつなぎ、婉曲表現や意見（たぶん、もしかしたら、と思う）と話者の発言をすべて残し、話者の自己訂正は修正後の値だけを適用し、内容の追加、削除、翻訳はせず、文字起こしの言語のままにします。清書したテキストだけを出力してください。</string>
     <string name="share_format_srt_word">単語タイミング字幕（.srt）</string>
     <string name="share_format_txt_file_audio_name">音声の名前のテキストファイル（%1$s）</string>
     <string name="share_format_txt_file_audio_name_date">音声の名前と日付のテキストファイル（%1$s）</string>
+    <string name="share_format_txt_timed_file_audio_name">音声ファイル名のタイムスタンプ付きテキストファイル（%1$s）</string>
     <string name="share_format_original_audio">元の音声</string>
     <string name="share_audio">音声を共有</string>
     <string name="app_icon_scope_note">このバリアントはランチャーアイコンにのみ適用されます。通知と共有シートは元のままです</string>
@@ -1183,6 +1231,11 @@
     <string name="voice_note_watched_folder_card_desc">メモを読むには、他のアプリが保存するフォルダへのアクセスを一度許可してください</string>
     <string name="voice_note_watched_folder_sheet_step2">他のアプリがボイスメモを保存するフォルダを開いてください（例: Music › Signal）</string>
     <string name="voice_note_watched_folder_sheet_step3">そのフォルダを選択した状態で（開かないで）、このフォルダを使用、次に許可をタップしてください。</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">受信したボイスメモのみ</string>
+    <string name="voice_note_incoming_only_description">時計で文字起こしを読むための設定: 自分で録音して送信したボイスメモをスキップし、他の人から受信したメモだけを文字起こしします。受信したメモは通知で認識されるため、メディアの自動ダウンロードがオフのときや、そのチャットが画面で開いているとき、ミュートされたチャットから届いたメモは見逃されてスキップされることがあります。WhatsAppのメディア自動ダウンロードをオンにすると最もよく機能します。スキップされたメモは長さの測定のためだけに読み込まれ、その後破棄されます。送信者の認識と通知へのアクセスが必要です。</string>
+    <string name="voice_note_incoming_only_disabled_hint">使用するには、下にあるボイスメモの送信者認識をオンにして、通知へのアクセスを許可してください。</string>
+    <string name="voice_note_incoming_only_skipped_count">スキップした送信ボイスメモ: %1$d</string>
     <string name="word_tap_seek_title">単語タップでシーク</string>
     <string name="word_tap_seek_description">展開した文字起こしで、単語をタップすると音声再生がその単語に移動します。オフにするとタップは選択のみになります</string>
     <string name="external_bundles_pick_title">複数のバンドルが見つかりました</string>

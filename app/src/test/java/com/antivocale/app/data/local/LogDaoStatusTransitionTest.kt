@@ -49,6 +49,17 @@ class LogDaoStatusTransitionTest {
     }
 
     @Test
+    fun failedParkIsExcludedFromInterruptionSweep() = runBlocking {
+        insert("retry", "PROCESSING")
+        insert("lost", "PENDING")
+        insert("finished", "SUCCESS")
+        assertEquals(1, dao.failAllNonTerminalExcept("interrupted", listOf("retry")))
+        assertEquals("PROCESSING", dao.getByTaskId("retry")!!.status)
+        assertEquals("ERROR", dao.getByTaskId("lost")!!.status)
+        assertEquals("SUCCESS", dao.getByTaskId("finished")!!.status)
+    }
+
+    @Test
     fun `promoteToProcessing promotes QUEUED and legacy PENDING, leaves terminal rows alone`() = runBlocking {
         insert("queued", "QUEUED")
         insert("legacy", "PENDING")

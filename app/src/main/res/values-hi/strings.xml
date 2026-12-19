@@ -97,6 +97,9 @@
     <string name="tour_title_models">एक मॉडल डाउनलोड करें</string>
     <string name="tour_body_welcome">ट्रांसक्रिप्शन पूरी तरह इस फ़ोन पर होती है; आपका ऑडियो कभी इसे नहीं छोड़ता। शुरू करने से पहले तीन त्वरित संकेत।</string>
     <string name="tour_title_welcome">Anti-Vocale में आपका स्वागत है</string>
+    <string name="tour_title_reading_mode">नतीजे कैसे खुलें?</string>
+    <string name="tour_body_reading_mode">जब प्रतिलेख तैयार हो जाए, तो उसकी सूचना पर टैप करके प्रतिलेख को आपके इस्तेमाल किए ऐप के ऊपर आधी स्क्रीन की शीट में, तैरती बबल में, या पहले की तरह ऐप की सूची में खोला जा सकता है। अपनी पसंद चुनें; आप इसे कभी भी सेटिंस में बदल सकते हैं।</string>
+    <string name="tour_bubble_caveat">कुछ फ़ोन (ColorOS) पर बबल एक बार खुले रूप में खुलती है और बाद में कोई तैरती बबल नहीं छोड़ती।</string>
     <string name="voice_message_duration">वॉइस मैसेज</string>
     <string name="source_was_video">स्रोत: वीडियो फ़ाइल</string>
     <string name="processed_in">%1$s में प्रोसेस हुआ</string>
@@ -135,6 +138,8 @@
     <!-- Whisper model -->
     <string name="whisper_title">Whisper</string>
     <string name="whisper_description">बहुभाषी स्पीच रिकग्निशन</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • बहुभाषी ASR • डिवाइस पर सर्वश्रेष्ठ गुणवत्ता</string>
     <string name="whisper_small_title">Whisper Small</string>
     <string name="whisper_small_description">~%1$dMB • कम सटीकता, ख़ासकर शोर वाले ऑडियो पर • भाषा की अपने आप पहचान अविश्वसनीय (डिफ़ॉल्ट रूप से ऐप भाषा) • सिर्फ़ कम शक्ति वाले डिवाइस के लिए</string>
     <string name="whisper_turbo_title">Whisper Turbo</string>
@@ -367,6 +372,20 @@
     <string name="add_in_settings">सेटिंग में जोड़ें</string>
     <string name="recommended">अनुशंसित</string>
     <string name="best_italian_badge">सबसे बेहतर इतालवी</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">सटीकता</string>
+    <string name="metric_speed_label">गति</string>
+    <string name="metric_awards_provenance">पुरस्कार की रैंकिंग ऐप के मापे गए मॉडल तुलना से आती है।</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">बहुत कम</string>
+    <string name="metric_speed_level_2">कम</string>
+    <string name="metric_speed_level_3">मध्यम</string>
+    <string name="metric_speed_level_4">अधिक</string>
+    <string name="metric_speed_level_5">बहुत अधिक</string>
+    <string name="metric_award_accuracy">सबसे सटीक</string>
+    <string name="metric_award_speed">सबसे तेज़</string>
+    <string name="metric_award_compactness">सबसे कॉम्पैक्ट</string>
+    <string name="metric_award_languages">सबसे अधिक भाषाएँ</string>
     <string name="downloading">डाउनलोड हो रहा है…</string>
     <string name="connecting_to_huggingface">HuggingFace से कनेक्ट हो रहा है…</string>
     <string name="cancel_download">डाउनलोड रद्द करें</string>
@@ -498,6 +517,11 @@
     <!-- Settings Tab - Auto-Copy -->
     <string name="auto_copy_title">ऑटो-कॉपी</string>
     <string name="auto_copy_description">तैयार टेक्स्ट क्लिपबोर्ड पर कॉपी हो जाएगा। सूचना से मैन्युअल कॉपी भी उपलब्ध है।</string>
+    <string name="reading_mode_title">नोटिफ़िकेशन से नतीजे खोलें</string>
+    <string name="reading_mode_description">शीट आपके इस्तेमाल किए ऐप के ऊपर आधी स्क्रीन की परत में प्रतिलेख दिखाती है। बबल प्रतिलेख को बातचीत के ऊपर चैट बबल में दिखाती है। ऐप पहले की तरह प्रतिलेख सूची खोलता है। कुछ फ़ोन (ColorOS) पर बबल एक बार खुले रूप में खुलती है और बाद में कोई तैरती बबल नहीं छोड़ती।</string>
+    <string name="reading_mode_option_sheet">मौजूदा ऐप के ऊपर शीट</string>
+    <string name="reading_mode_option_notification">ऐप खोलें</string>
+    <string name="reading_mode_option_bubble">मौजूदा ऐप के ऊपर बबल</string>
 
     <!-- Settings Tab - Output Folder -->
     <string name="output_folder_title">फ़ोल्डर में ऑटो-सेव</string>
@@ -530,9 +554,11 @@
     <string name="summary_preset_summary">सार</string>
     <string name="summary_preset_action_items">कार्य बिंदु</string>
     <string name="summary_preset_meeting_minutes">बैठक कार्यवाही</string>
+    <string name="summary_preset_clean_text">साफ़ पाठ</string>
     <string name="summary_preset_custom">कस्टम</string>
     <string name="summary_preset_action_items_prompt">इस प्रतिलिपि के कार्य बिंदुओं को छोटी सूची के रूप में लिखें, प्रत्येक पंक्ति में एक मद, प्रतिलिपि की भाषा में। बताए गए हों तो ज़िम्मेदार और समय-सीमा शामिल करें। केवल सूची ही लिखें।</string>
     <string name="summary_preset_meeting_minutes_prompt">इस प्रतिलिपि से बैठक कार्यवाही लिखें: चर्चित विषय, लिए गए निर्णय और ज़िम्मेदारों सहित कार्य बिंदु, प्रतिलिपि की भाषा में। नाम और संख्याएँ बनाए रखें। केवल कार्यवाही लिखें।</string>
+    <string name="summary_preset_clean_text_prompt">प्रतिलेख को पढ़ने योग्य रूप में साफ़ करके लौटाएँ: बिना मतलब की हिचकिचाहट और भराव शब्द हटाएँ (हूँ, मतलब, यानी जब निरर्थक हों) और वाक्य जोड़ते जाएँ, सावधानी भरे शब्द और राय बनाए रखें (शायद, हो सकता है, मुझे लगता है) और वक्ता का हर कथन रखें, वक्ता के आत्म-सुधार लागू करें और केवल सुधारा हुआ मान रखें। सामग्री जोड़ें, हटाएँ या अनुवाद न करें; प्रतिलेख की भाषा में रहें। केवल साफ़ पाठ लौटाएँ।</string>
 
     <string name="punctuation_default_prompt">इस ट्रांसक्रिप्शन में विराम चिह्न और बड़े अक्षर जोड़ें। हर शब्द बिल्कुल वैसा ही रखें जैसा लिखा है; कुछ भी ठीक न करें, अनुवाद न करें, जोड़ें नहीं या हटाएँ नहीं। केवल सुधारी हुई ट्रांसक्रिप्शन ही लिखें।</string>
     <!-- Settings Tab - Smart Summary (TASK-121.4) -->
@@ -561,6 +587,7 @@
     <string name="share_format_no_cues">इस प्रविष्टि में कोई टाइमस्टैम्प संग्रहीत नहीं है; समय-संबंधी विकल्प सादा पाठ साझा करेंगे।</string>
     <string name="share_format_txt_file_audio_name">ऑडियो फ़ाइल के नाम वाली टेक्स्ट फ़ाइल (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">ऑडियो फ़ाइल के नाम और तारीख़ वाली टेक्स्ट फ़ाइल (%1$s)</string>
+    <string name="share_format_txt_timed_file_audio_name">स्रोत ऑडियो के नाम वाली टाइमस्टैम्प वाली टेक्स्ट फ़ाइल (%1$s)</string>
     <string name="share_format_original_audio">मूल ऑडियो</string>
     <string name="share_audio">ऑडियो साझा करें</string>
 
@@ -890,6 +917,7 @@
     </plurals>
     <string name="interrupted_run_notifications_title">बाधित ट्रांसक्रिप्शन की सूचनाएँ</string>
     <string name="interrupted_run_notifications_description">जब ऐप के रीस्टार्ट से बाधित ट्रांसक्रिप्शन अगली बार शुरू होने पर बंद किए जाते हैं तो सूचना दिखाएँ।</string>
+    <string name="notifications_permission_grant_hint">सूचनाएँ बंद हैं। ऐप सेटिंग्स खोलकर सक्षम करने के लिए टैप करें; पूरी हुई ट्रांसक्रिप्शन सूचना के रूप में आती हैं।</string>
     <string name="action_dismiss">खारिज करें</string>
 
     <!-- Model Info Overlay -->
@@ -930,6 +958,8 @@
     <string name="model_info_best_for_nemotron">लंबे ऑडियो के लिए स्ट्रीमिंग ट्रांसक्रिप्शन</string>
     <string name="model_info_notes_nemotron">कम-विलंबता वाला स्ट्रीमिंग Transducer। बहुभाषी ऑटो-डिटेक्शन, हर स्ट्रीम की भाषा विकल्प के साथ।</string>
     <string name="model_info_best_for_gemma">टेक्स्ट + ऑडियो कार्यों के लिए मल्टीमॉडल LLM</string>
+    <string name="model_info_best_for_cohere_transcribe">इस भाषा के लिए डिवाइस पर मापी गई सर्वश्रेष्ठ गुणवत्ता (~%1$d MB)</string>
+    <string name="model_info_notes_cohere">केवल अपनी भाषा में डिकोड करता है; बंडल किया गया रनर पूरे क्लिप को 30-सेकंड की विंडो में प्रोसेस करता है; ऐप की थ्रेड सेटिंग यहाँ लागू नहीं होती</string>
     <string name="model_info_notes_gemma">सिर्फ़ ASR के लिए ऑप्टिमाइज़्ड नहीं। टेक्स्ट जनरेशन के साथ ऑडियो समझ जैसी बेहतर सुविधाओं के लिए इस्तेमाल करें।</string>
     <string name="model_info_benchmark_wer">वर्ड एरर रेट (इतालवी): %.1f%%</string>
     <string name="benchmark_busy">%1$s पर एक ट्रांसक्रिप्शन चल रहा है; निष्क्रिय होने पर बेंचमार्क फिर से चलाएँ</string>
@@ -950,6 +980,7 @@
     <string name="share_target_gemma">Anti-Vocale (Gemma)</string>
     <string name="share_target_nemotron">Anti-Vocale (Nemotron)</string>
     <string name="share_target_gigaam">Anti-Vocale (GigaAM)</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_external">Anti-Vocale (External)</string>
     <string name="share_shortcut_transcribe_with">%1$s से ट्रांसक्राइब करें</string>
     <string name="external_none_imported">कोई बाहरी मॉडल इंपोर्ट नहीं हुआ</string>
@@ -962,6 +993,10 @@
     <string name="external_importing_file">%1$s इंपोर्ट हो रहा है (%2$d/%3$d)…</string>
     <string name="external_import_cancelled">डाउनलोड रद्द किया गया</string>
     <string name="external_import_failed">इंपोर्ट विफल: %1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="one">इस रिपॉज़िटरी में %1$d sherpa-onnx मॉडल फ़ोल्डर है। Hugging Face पर अपनी भाषा का फ़ोल्डर खोलें, उसका पता कॉपी करें और यहाँ पेस्ट करें।</item>
+        <item quantity="other">इस रिपॉज़िटरी में %1$d sherpa-onnx मॉडल फ़ोल्डर हैं। Hugging Face पर अपनी भाषा का फ़ोल्डर खोलें, उसका पता कॉपी करें और यहाँ पेस्ट करें।</item>
+    </plurals>
     <string name="external_imported">%1$s इंपोर्ट हुआ</string>
     <!-- TASK-924: the builtin-restore arm of the offline bundle transfer -->
     <string name="bundle_restored_builtin">%1$s पुनर्स्थापित हुआ</string>
@@ -1043,6 +1078,11 @@
     <string name="voice_note_watched_folder_card_desc">नोट पढ़ने के लिए, उस फ़ोल्डर को एक बार एक्सेस दें जिसमें आपकी दूसरी ऐप उन्हें सहेजती है (इस डिवाइस के स्टोरेज में कोई भी फ़ोल्डर):</string>
     <string name="voice_note_watched_folder_sheet_step2">वह फ़ोल्डर खोलें जिसमें आपकी दूसरी ऐप वॉयेस नोट सहेजती है (जैसे Music › Signal):</string>
     <string name="voice_note_watched_folder_sheet_step3">वह फ़ोल्डर चुनकर (खोले बिना) इस फ़ोल्डर का उपयोग करें पर, फिर अनुमति दें पर टैप करें।</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">केवल प्राप्त वॉइस नोट्स</string>
+    <string name="voice_note_incoming_only_description">घड़ी पर ट्रांसक्रिप्ट पढ़ने के लिए: आपके द्वारा खुद रिकॉर्ड करके भेजे गए वॉइस नोट्स छोड़ दिए जाते हैं, इसलिए केवल दूसरों से प्राप्त नोट्स की ट्रांसक्रिप्ट बनती है। प्राप्त नोट उसके नोटिफिकेशन से पहचाना जाता है, इसलिए मीडिया ऑटो-डाउनलोड बंद होने पर, उसकी चैट स्क्रीन पर खुली होने पर या म्यूट चैट से आने वाला नोट छूट सकता है और छोड़ा जा सकता है; यह सुविधा WhatsApp का मीडिया ऑटो-डाउनलोड चालू होने पर सबसे अच्छी काम करती है। छोड़ा गया नोट केवल उसकी अवधि मापने के लिए पढ़ा जाता है और फिर हटा दिया जाता है। इसके लिए सेंडर पहचान और नोटिफिकेशन एक्सेस आवश्यक है।</string>
+    <string name="voice_note_incoming_only_disabled_hint">इसका उपयोग करने के लिए वॉइस नोट सेंडर पहचान (नीचे) चालू करें और नोटिफिकेशन एक्सेस दें।</string>
+    <string name="voice_note_incoming_only_skipped_count">छोड़े गए भेजे गए वॉइस नोट्स: %1$d</string>
     <string name="share_targets_description">हर डाउनलोड किया मॉडल सिस्टम मेन्यू में अलग विकल्प के रूप में दिखेगा। ऑडियो चुने गए मॉडल से प्रोसेस होगा।</string>
     <string name="advanced_sharing_toggle">डाउनलोड किए मॉडल दिखाएं</string>
     <string name="share_targets_models_info">हर डाउनलोड किया मॉडल शेयर मेन्यू में अलग एंट्री के रूप में दिखेगा। मॉडल मिटाने पर वह मेन्यू से हट जाएगा।</string>
@@ -1141,6 +1181,10 @@
     <string name="speaker_skipped_native_labels">वक्ता लेबल छोड़े गए: ट्रांसक्रिप्शन में पहले से वक्ता लेबल मौजूद हैं।</string>
     <string name="speaker_skipped_memory_budget">वक्ता लेबल छोड़े गए: यह रिकॉर्डिंग इस डिवाइस पर विश्लेषण के लिए बहुत लंबी है।</string>
     <string name="speaker_skipped_resumed_stint">वक्ता लेबल छोड़े गए: फिर से शुरू हुआ रन वॉइस टाइमलाइन फिर से नहीं बनाता।</string>
+    <string name="refinement_skipped_load_failed">परिशोधन छोड़ा गया: चुना गया मॉडल लोड नहीं हुआ; तेज़ मॉडल का पाठ वितरित किया गया।</string>
+    <string name="refinement_skipped_inference_failed">परिशोधन विफल: चुना गया मॉडल कोई पाठ नहीं बना पाया; तेज़ मॉडल का पाठ वितरित किया गया।</string>
+    <string name="refinement_skipped_loop">परिशोधन छोड़ा गया: चुना गया मॉडल लूप में फंस गया; तेज़ मॉडल का पाठ वितरित किया गया।</string>
+    <string name="refinement_skipped_collapse">परिशोधन छोड़ा गया: चुने गए मॉडल का आउटपुट ध्रष्ट हुआ; तेज़ मॉडल का पाठ वितरित किया गया।</string>
     <string name="summary_partial_note">(ट्रांसक्रिप्ट के कुछ हिस्सों को सारांशित नहीं किया जा सका)</string>
     <string name="copy_summary">सारांश कॉपी करें</string>
     <string name="copy_original">मूल कॉपी करें</string>
@@ -1174,11 +1218,20 @@
     <string name="subtitle_timeout_description">सबटाइटल वाले वीडियो की चयन सूचना कितनी देर प्रतीक्षा करती है और खुद ट्रांसक्रिप्ट शुरू करती है।</string>
     <string name="transcript_export_format_title">ऑटो-सेव फ़ाइल प्रारूप</string>
     <string name="transcript_export_format_description">ऑटो-सेव फ़ोल्डर में सहेजी गई फ़ाइलों का प्रारूप। टाइमस्टैम्प वाले प्रारूप केवल तभी लिखे जाते हैं जब ट्रांसक्रिप्शन से समय संबंधी डेटा मिला हो।</string>
+    <string name="auto_save_source_names_title">फ़ाइलों को स्रोत ऑडियो के नाम पर रखें</string>
+    <string name="auto_save_source_names_description">स्वतः सहेजी गई फ़ाइलें स्रोत ऑडियो फ़ाइल का नाम लेती हैं (Voice-Note.opus बन जाता है Voice-Note.txt, Voice-Note_timed.txt, Voice-Note.srt)। बंद रखने पर तारीख और पहले शब्दों वाला मौजूदा नाम रहता है।</string>
     <string name="transcript_export_format_txt">सादा टेक्स्ट</string>
     <string name="transcript_export_format_txt_timed">टाइमस्टैम्प वाला टेक्स्ट (प्रायोगिक)</string>
     <string name="transcript_export_format_srt">SRT सबटाइटल (प्रायोगिक)</string>
     <string name="transcript_export_format_srt_word">शब्द समय के साथ SRT सबटाइटल (प्रायोगिक)</string>
     <string name="transcript_export_format_vtt">WebVTT सबटाइटल (प्रायोगिक)</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">Markdown फ़ाइल की सामग्री</string>
+    <string name="markdown_export_content_transcript">केवल ट्रांसक्रिप्शन</string>
+    <string name="markdown_export_content_summary">केवल AI सारांश</string>
+    <string name="markdown_export_content_both">ट्रांसक्रिप्शन और AI सारांश</string>
+    <string name="markdown_heading_transcript">ट्रांसक्रिप्शन</string>
+    <string name="markdown_heading_summary">AI सारांश</string>
     <string name="settings_search_hint">सेटिंग्स खोजें…</string>
     <plurals name="settings_search_matches">
         <item quantity="one">%1$d परिणाम</item>

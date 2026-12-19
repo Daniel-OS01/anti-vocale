@@ -24,6 +24,8 @@ object SubtitleFormatter {
      * The auto-save file format. [extension] and [mime] drive the SAF file name
      * and type; the four non-TXT entries need honest cue data, and the
      * resolveExport fail-safe degrades them to plain txt when it is missing.
+     * MD is untimed like TXT (GH #211): it never enters the fail-safe, its
+     * body is assembled by [MarkdownExport] instead of the cue renderers.
      */
     enum class Format(val extension: String, val mime: String) {
         TXT("txt", "text/plain"),
@@ -31,7 +33,8 @@ object SubtitleFormatter {
         SRT("srt", MIME_SUBRIP),
         /** TASK-928: the karaoke variant, sentence cues carrying per-word tags. */
         SRT_WORD("srt", MIME_SUBRIP),
-        VTT("vtt", MIME_VTT);
+        VTT("vtt", MIME_VTT),
+        MD("md", "text/markdown");
 
         companion object {
             /** Unknown stored values fall back to the TXT default. */
@@ -42,6 +45,25 @@ object SubtitleFormatter {
 
     /** The effective write: [format] after the fail-safe, plus the file content. */
     data class ExportDecision(val format: Format, val content: String)
+
+    /**
+     * The format half of the fail-safe gate, WITHOUT rendering: a timed
+     * format without usable cues, or with failed chunks (gaps the cues
+     * cannot represent), resolves to plain .txt so no subtitle file is ever
+     * written with bogus timing. [resolveExport] writes with this; the
+     * share picker's name previews resolve with it too (GH #223, so a
+     * previewed name and the delivered file can never disagree about the
+     * degradation).
+     */
+    fun resolvedFormat(
+        selected: Format,
+        segments: List<TimedSegment>,
+        failedChunkCount: Int,
+    ): Format = when {
+        selected == Format.TXT -> Format.TXT
+        segments.isEmpty() || failedChunkCount > 0 -> Format.TXT
+        else -> selected
+    }
 
     /**
      * The fail-safe gate: a timed format without usable cues, or with failed
@@ -58,18 +80,26 @@ object SubtitleFormatter {
         failedChunkCount: Int,
     ): ExportDecision {
         val plainTxt = annotatedOrStored(transcript, segments)
-        if (selected == Format.TXT) return ExportDecision(Format.TXT, plainTxt)
-        if (segments.isEmpty() || failedChunkCount > 0) {
-            val content = if (failedChunkCount > 0) {
+        val resolved = resolvedFormat(selected, segments, failedChunkCount)
+        if (resolved == Format.TXT) {
+            // The failure note rides only a DEGRADED timed request: a
+            // selected TXT never gains the timestamps-omitted line.
+            val content = if (selected != Format.TXT && failedChunkCount > 0) {
                 "$plainTxt\n[$failedChunkCount chunks failed; timestamps omitted]"
             } else plainTxt
             return ExportDecision(Format.TXT, content)
         }
-        return ExportDecision(selected, when (selected) {
+        return ExportDecision(resolved, when (resolved) {
             Format.TXT_TIMED -> timedTxt(segments)
             Format.SRT -> srt(segments)
             Format.SRT_WORD -> srtWordTimed(segments)
-            else -> vtt(segments)
+            Format.VTT -> vtt(segments)
+            // MD never reaches here (saveAuto routes it to MarkdownExport
+            // before the fail-safe); the arm exists so the compiler, not a
+            // comment, enforces that a future caller cannot get a VTT body
+            // labeled .md.
+            Format.MD -> throw IllegalStateException(
+                "MD is assembled by MarkdownExport, never by resolveExport")
         })
     }
 

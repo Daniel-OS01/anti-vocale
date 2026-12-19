@@ -116,6 +116,10 @@
     <string name="speaker_skipped_native_labels">Pominięto etykiety mówców: transkrypcja zawiera już etykiety mówców.</string>
     <string name="speaker_skipped_memory_budget">Pominięto etykiety mówców: to nagranie jest zbyt długie, by przeanalizować je na tym urządzeniu.</string>
     <string name="speaker_skipped_resumed_stint">Pominięto etykiety mówców: wznowienie nie odbudowuje osi czasu mowy.</string>
+    <string name="refinement_skipped_load_failed">Pominięto dopracowanie: wybrany model nie załadował się; dostarczono tekst szybkiego modelu.</string>
+    <string name="refinement_skipped_inference_failed">Dopracowanie nie powiodło się: wybrany model nie wygenerował tekstu; dostarczono tekst szybkiego modelu.</string>
+    <string name="refinement_skipped_loop">Pominięto dopracowanie: wybrany model wpadł w pętlę; dostarczono tekst szybkiego modelu.</string>
+    <string name="refinement_skipped_collapse">Pominięto dopracowanie: wynik wybranego modelu się zawalił; dostarczono tekst szybkiego modelu.</string>
     <string name="summary_partial_note">(niektórych części transkrypcji nie udało się podsumować)</string>
     <string name="copy_summary">Kopiuj podsumowanie</string>
     <string name="copy_original">Kopiuj oryginał</string>
@@ -138,6 +142,9 @@
     <string name="tour_title_models">Pobierz model</string>
     <string name="tour_body_welcome">Transkrypcja działa w całości na tym telefonie; audio nigdy go nie opuszcza. Trzy krótkie wskazówki na start.</string>
     <string name="tour_title_welcome">Witamy w Anti-Vocale</string>
+    <string name="tour_title_reading_mode">Jak mają otwierać się wyniki?</string>
+    <string name="tour_body_reading_mode">Gdy transkrypcja się skończy, dotknięcie powiadomienia może otworzyć tekst w karcie na pół ekranu nad aplikacją, z której korzystasz, w pływającym dymku albo jak wcześniej na liście w aplikacji. Wybierz, co wolisz; możesz to zmienić w każdej chwili w ustawieniach.</string>
+    <string name="tour_bubble_caveat">Na niektórych telefonach (ColorOS) dymek otwiera się raz rozwinięty i nie zostawia po sobie pływającego dymku.</string>
     <string name="voice_message_duration">wiadomość głosowa</string>
     <string name="source_was_video">Źródło: plik wideo</string>
     <string name="processed_in">Przetworzono w %1$s</string>
@@ -176,6 +183,8 @@
     <!-- Whisper model -->
     <string name="whisper_title">Whisper</string>
     <string name="whisper_description">Wielojęzyczne rozpoznawanie mowy</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • Wielojęzyczne ASR • najlepsza jakość na urządzeniu</string>
     <string name="whisper_small_title">Whisper Small</string>
     <string name="whisper_small_description">~%1$dMB • Niższa dokładność, zwłaszcza na zaszumionym audio • Niewiarygodna automatyczna detekcja języka (domyślnie język aplikacji) • Tylko dla słabszych urządzeń</string>
     <string name="whisper_turbo_title">Whisper Turbo</string>
@@ -419,6 +428,20 @@
     <string name="add_in_settings">Dodaj w Ustawieniach</string>
     <string name="recommended">Zalecany</string>
     <string name="best_italian_badge">Najlepszy włoski</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">Dokładność</string>
+    <string name="metric_speed_label">Szybkość</string>
+    <string name="metric_awards_provenance">Rankingi wyróżnień pochodzą z mierzonego porównania modeli w aplikacji.</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">Bardzo niska</string>
+    <string name="metric_speed_level_2">Niska</string>
+    <string name="metric_speed_level_3">Średnia</string>
+    <string name="metric_speed_level_4">Wysoka</string>
+    <string name="metric_speed_level_5">Bardzo wysoka</string>
+    <string name="metric_award_accuracy">Najdokładniejszy</string>
+    <string name="metric_award_speed">Najszybszy</string>
+    <string name="metric_award_compactness">Najbardziej zwarty</string>
+    <string name="metric_award_languages">Najwięcej języków</string>
     <string name="downloading">Pobieranie…</string>
     <string name="connecting_to_huggingface">Łączenie z HuggingFace…</string>
     <string name="cancel_download">Anuluj pobieranie</string>
@@ -556,6 +579,11 @@
     <!-- Settings Tab - Auto-Copy -->
     <string name="auto_copy_title">Automatyczne kopiowanie</string>
     <string name="auto_copy_description">Kopiuje gotowy tekst do schowka. Ręczne kopiowanie z powiadomienia nadal dostępne.</string>
+    <string name="reading_mode_title">Otwieranie wyników z powiadomień</string>
+    <string name="reading_mode_description">Karta pokazuje transkrypcję w nakładce na pół ekranu nad aplikacją, z której korzystasz. Dymek pokazuje transkrypcję jako dymek czatu nad rozmową. Aplikacja otwiera listę transkrypcji jak wcześniej. Na niektórych telefonach (ColorOS) dymek otwiera się raz rozwinięty i nie zostawia po sobie pływającego dymku.</string>
+    <string name="reading_mode_option_sheet">Karta nad bieżącą aplikacją</string>
+    <string name="reading_mode_option_notification">Otwórz aplikację</string>
+    <string name="reading_mode_option_bubble">Dymek nad bieżącą aplikacją</string>
 
     <!-- Settings Tab - Output Folder -->
     <string name="output_folder_title">Automatyczny zapis do folderu</string>
@@ -588,9 +616,11 @@
     <string name="summary_preset_summary">Streszczenie</string>
     <string name="summary_preset_action_items">Punkty działania</string>
     <string name="summary_preset_meeting_minutes">Notatka ze spotkania</string>
+    <string name="summary_preset_clean_text">Czysty tekst</string>
     <string name="summary_preset_custom">Własne</string>
     <string name="summary_preset_action_items_prompt">Wymień punkty działania z tej transkrypcji jako krótką listę, po jednej linii na punkt, w języku transkrypcji. Uwzględnij wykonawców i terminy, gdy są podane. Zwróć tylko listę.</string>
     <string name="summary_preset_meeting_minutes_prompt">Sporządź notatkę ze spotkania na podstawie tej transkrypcji: omówione tematy, podjęte decyzje i punkty działania z wykonawcami, w języku transkrypcji. Zachowaj imiona i liczby. Zwróć tylko notatkę.</string>
+    <string name="summary_preset_clean_text_prompt">Zwróć transkrypcję oczyszczoną do czytania: usuń wahania i słowa-wypełniacze, które nic nie wnoszą (yyy, no, znaczy jako czyste wypełniacze), łącząc zdania płynnie, zachowaj ograniczniki i opinie (prawdopodobnie, może, myślę) i każdą wypowiedź mówiącego, zastosuj autocorrections mówiącego, zachowując tylko poprawioną wartość. Nie dodawaj, nie usuwaj ani nie tłumacz treści; pozostań w języku transkrypcji. Zwróć tylko oczyszczony tekst.</string>
 
     <string name="punctuation_default_prompt">Dodaj interpunkcję i wielkie litery do tej transkrypcji. Zachowaj każde słowo dokładnie jak napisane; niczego nie poprawiaj, nie tłumacz, nie dodawaj ani nie usuwaj. Zwróć tylko poprawioną transkrypcję.</string>
     <!-- Settings Tab - Smart Summary (TASK-121.4) -->
@@ -619,6 +649,7 @@
     <string name="share_format_no_cues">Ten wpis nie ma zapisanych znaczników czasu; opcje czasowe udostępnią zwykły tekst.</string>
     <string name="share_format_txt_file_audio_name">Plik tekstowy z nazwą pliku audio (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Plik tekstowy z nazwą pliku audio, z datą (%1$s)</string>
+    <string name="share_format_txt_timed_file_audio_name">Plik tekstowy ze znacznikami czasu nazwany jak audio (%1$s)</string>
     <string name="share_format_original_audio">Oryginalne nagranie</string>
     <string name="share_audio">Udostępnij audio</string>
 
@@ -962,6 +993,7 @@
     </plurals>
     <string name="interrupted_run_notifications_title">Powiadomienia o przerwanych transkrypcjach</string>
     <string name="interrupted_run_notifications_description">Pokazuje powiadomienie, gdy przerwane przez ponowne uruchomienie aplikacji transkrypcje są zamykane przy następnym uruchomieniu.</string>
+    <string name="notifications_permission_grant_hint">Powiadomienia są wyłączone. Dotknij, aby otworzyć ustawienia aplikacji i je włączyć; ukończone transkrypcje przychodzą jako powiadomienia.</string>
     <string name="action_dismiss">Odrzuć</string>
 
     <!-- Model Info Overlay -->
@@ -1014,6 +1046,8 @@
 <string name="model_info_best_for_nemotron">Transkrypcja strumieniowa dla długiego audio</string>
 <string name="model_info_notes_nemotron">Transducer strumieniowy o niskich opóźnieniach. Wielojęzyczna autodetekcja z opcją języka dla strumienia.</string>
     <string name="model_info_best_for_gemma">Multimodalny LLM do zadań tekst + audio</string>
+    <string name="model_info_best_for_cohere_transcribe">Najlepsza zmierzona jakość na urządzeniu dla tego języka (~%1$d MB)</string>
+    <string name="model_info_notes_cohere">Dekoduje tylko we własnym języku; dołączony runner przetwarza cały klip w oknach 30-sekundowych; ustawienie wątków aplikacji nie ma tu zastosowania</string>
     <string name="model_info_notes_gemma">Nie zoptymalizowany pod czyste ASR. Użyj do zaawansowanych funkcji, takich jak rozumienie audio połączone z generowaniem tekstu.</string>
     <string name="model_info_benchmark_wer">Word Error Rate (włoski): %.1f%%</string>
     <string name="benchmark_busy">Na %1$s trwa transkrypcja; uruchom ponownie benchmark, gdy model będzie bezczynny</string>
@@ -1034,6 +1068,7 @@
     <string name="share_target_gemma">Anti-Vocale (Gemma)</string>
     <string name="share_target_nemotron">Anti-Vocale (Nemotron)</string>
     <string name="share_target_gigaam">Anti-Vocale (GigaAM)</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_external">Anti-Vocale (External)</string>
     <string name="share_shortcut_transcribe_with">Przepisz za pomocą %1$s</string>
     <string name="external_none_imported">Brak zaimportowanych modeli zewnętrznych</string>
@@ -1046,6 +1081,12 @@
     <string name="external_importing_file">Importowanie %1$s (%2$d z %3$d)…</string>
     <string name="external_import_cancelled">Pobieranie anulowane</string>
     <string name="external_import_failed">Import nie powiódł się: %1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="one">To repozytorium zawiera %1$d folder modeli sherpa-onnx. Otwórz na Hugging Face folder wybranego języka, skopiuj jego adres i wklej go tutaj.</item>
+        <item quantity="few">To repozytorium zawiera %1$d foldery modeli sherpa-onnx. Otwórz na Hugging Face folder wybranego języka, skopiuj jego adres i wklej go tutaj.</item>
+        <item quantity="many">To repozytorium zawiera %1$d folderów modeli sherpa-onnx. Otwórz na Hugging Face folder wybranego języka, skopiuj jego adres i wklej go tutaj.</item>
+        <item quantity="other">To repozytorium zawiera %1$d folderów modeli sherpa-onnx. Otwórz na Hugging Face folder wybranego języka, skopiuj jego adres i wklej go tutaj.</item>
+    </plurals>
     <string name="external_imported">Zaimportowano %1$s</string>
     <!-- TASK-924: the builtin-restore arm of the offline bundle transfer -->
     <string name="bundle_restored_builtin">Przywrócono %1$s</string>
@@ -1127,6 +1168,11 @@
     <string name="voice_note_watched_folder_card_desc">Aby odczytać notatki, przyznaj raz dostęp do folderu, w którym zapisuje je inna aplikacja (dowolny folder w pamięci urządzenia):</string>
     <string name="voice_note_watched_folder_sheet_step2">Otwórz folder, do którego inna aplikacja zapisuje notatki głosowe (np. Music › Signal):</string>
     <string name="voice_note_watched_folder_sheet_step3">Z zaznaczonym folderem (bez otwierania) dotknij UŻYJ TEGO FOLDERU, a potem ZEZWÓL.</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">Tylko otrzymane notatki głosowe</string>
+    <string name="voice_note_incoming_only_description">Do czytania transkrypcji na zegarku: pomija notatki głosowe, które sam nagrywasz i wysyłasz, więc transkrybowane są tylko notatki otrzymane od innych osób. Otrzymana notatka jest rozpoznawana po swoim powiadomieniu, więc notatka, która przychodzi przy wyłączonym automatycznym pobieraniu multimediów, gdy jej czat jest otwarty na ekranie lub z wyciszonego czatu, może zostać przeoczona i pominięta; najlepiej działa przy włączonym automatycznym pobieraniu multimediów w WhatsApp. Pominięta notatka jest czytana tylko po to, by zmierzyć jej długość, a potem jest usuwana. Wymaga rozpoznawania nadawców i dostępu do powiadomień.</string>
+    <string name="voice_note_incoming_only_disabled_hint">Aby tego użyć, włącz rozpoznawanie nadawców notatek głosowych (niżej) i przyznaj dostęp do powiadomień.</string>
+    <string name="voice_note_incoming_only_skipped_count">Pominięte wysłane notatki głosowe: %1$d</string>
     <string name="share_targets_description">Każdy pobrany model pojawia się jako osobna pozycja w menu systemowym. Audio przetwarza wybrany model.</string>
     <string name="advanced_sharing_toggle">Pokazuj pobrane modele</string>
     <string name="share_targets_models_info">Każdy pobrany model pojawi się jako pozycja w menu udostępniania. Usunięcie modelu usuwa go z menu.</string>
@@ -1203,11 +1249,20 @@
     <string name="subtitle_timeout_description">Jak długo powiadomienie z wyborem dla filmu z napisami czeka, zanim samo rozpocznie transkrypcję.</string>
     <string name="transcript_export_format_title">Format autozapisu</string>
     <string name="transcript_export_format_description">Format plików zapisywanych w folderze autozapisu. Formaty ze znacznikami czasu są zapisywane tylko wtedy, gdy transkrypcja wygenerowała dane czasowe.</string>
+    <string name="auto_save_source_names_title">Nazywaj pliki jak plik audio źródłowy</string>
+    <string name="auto_save_source_names_description">Pliki zapisywane automatycznie przyjmują nazwę pliku audio źródłowego (Voice-Note.opus staje się plikiem Voice-Note.txt, Voice-Note_timed.txt, Voice-Note.srt). Wyłączenie zachowuje obecną nazwę z datą i pierwszymi słowami.</string>
     <string name="transcript_export_format_txt">Zwykły tekst</string>
     <string name="transcript_export_format_txt_timed">Tekst ze znacznikami czasu (eksperymentalny)</string>
     <string name="transcript_export_format_srt">Napisy SRT (eksperymentalne)</string>
     <string name="transcript_export_format_srt_word">Napisy SRT z czasami słów (eksperymentalne)</string>
     <string name="transcript_export_format_vtt">Napisy WebVTT (eksperymentalne)</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">Zawartość pliku Markdown</string>
+    <string name="markdown_export_content_transcript">Tylko transkrypcja</string>
+    <string name="markdown_export_content_summary">Tylko podsumowanie AI</string>
+    <string name="markdown_export_content_both">Transkrypcja i podsumowanie AI</string>
+    <string name="markdown_heading_transcript">Transkrypcja</string>
+    <string name="markdown_heading_summary">Podsumowanie AI</string>
     <string name="settings_search_hint">Szukaj w ustawieniach…</string>
     <plurals name="settings_search_matches">
         <item quantity="one">%1$d dopasowanie</item>

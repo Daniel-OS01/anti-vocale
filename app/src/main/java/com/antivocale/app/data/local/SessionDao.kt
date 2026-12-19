@@ -17,6 +17,43 @@ interface SessionDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertSession(session: TranscriptionSessionEntity)
 
+    @Query("SELECT EXISTS(SELECT 1 FROM logs WHERE taskId = :taskId AND status = 'PROCESSING')")
+    suspend fun isProcessingHistory(taskId: String): Boolean
+
+    @Query("UPDATE logs SET status = 'PAUSED', errorMessage = :errorMessage " +
+        "WHERE taskId = :taskId AND status = 'PROCESSING'")
+    suspend fun pauseProcessingHistory(taskId: String, errorMessage: String?): Int
+
+    /** Serialize the liveness check with the write so a clear cannot resurrect work. */
+    @Transaction
+    suspend fun createIfLive(session: TranscriptionSessionEntity): Boolean {
+        if (!isProcessingHistory(session.taskId)) return false
+        upsertSession(session)
+        return true
+    }
+
+    @Transaction
+    suspend fun updateIfLive(session: TranscriptionSessionEntity): Boolean {
+        if (getSession(session.taskId) == null) return false
+        return createIfLive(session)
+    }
+
+    @Transaction
+    suspend fun checkpointIfLive(session: TranscriptionSessionEntity, chunk: SessionChunkEntity): Boolean {
+        require(session.taskId == chunk.taskId)
+        if (!updateIfLive(session)) return false
+        insertChunk(chunk)
+        return true
+    }
+
+    @Transaction
+    suspend fun parkIfLive(session: TranscriptionSessionEntity, errorMessage: String?): Boolean {
+        if (getSession(session.taskId) == null) return false
+        if (pauseProcessingHistory(session.taskId, errorMessage) == 0) return false
+        upsertSession(session)
+        return true
+    }
+
     @Query("SELECT * FROM transcription_sessions WHERE taskId = :taskId")
     suspend fun getSession(taskId: String): TranscriptionSessionEntity?
 
@@ -30,12 +67,12 @@ interface SessionDao {
     suspend fun getActiveSessions(): List<TranscriptionSessionEntity>
 
     /**
-     * TASK-1037 phase 3: every parked session (either pause flavor), the
+     * TASK-1037 phase 3: every parked session, the
      * paused-notification's input. The SQL literals mirror the two
      * STATE_PAUSED_* constants by convention (Room @Query strings cannot
      * reference constants).
      */
-    @Query("SELECT * FROM transcription_sessions WHERE state IN ('PAUSED_USER', 'PAUSED_SYSTEM')")
+    @Query("SELECT * FROM transcription_sessions WHERE state IN ('PAUSED_USER', 'PAUSED_SYSTEM', 'PAUSED_COMPLETING')")
     suspend fun getPausedSessions(): List<TranscriptionSessionEntity>
 
     /**

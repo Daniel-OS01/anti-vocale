@@ -2,6 +2,7 @@ package com.antivocale.app.ui.tabs
 
 import com.antivocale.app.service.ResultNotificationFactory
 import com.antivocale.app.util.launchDocumentPick
+import com.antivocale.app.ui.TestTags
 import com.antivocale.app.ui.components.TranscriptWordTaps
 import com.antivocale.app.util.SubtitleFormatter
 import androidx.compose.animation.animateColorAsState
@@ -46,6 +47,7 @@ import android.os.Build
 import androidx.annotation.StringRes
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -62,6 +64,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import com.antivocale.app.MainActivity
 import com.antivocale.app.R
 import com.antivocale.app.ui.onboarding.tourRevealable
+import com.antivocale.app.transcription.DualRefinementPolicy
 import com.antivocale.app.transcription.SummaryPolicy
 import com.antivocale.app.transcription.TranscriptionLanguagePolicy
 import com.antivocale.app.transcription.diarization.SpeakerTimeline
@@ -353,7 +356,7 @@ private fun resumeTask(context: Context, taskId: String) {
 private fun shareTranscription(context: Context, text: String) {
     // TASK-650 F5: sharing is an exit surface here too.
     val sig = com.antivocale.app.util.TranscriptSignature.lastResolved
-    sharePlainText(
+    com.antivocale.app.util.ShareText.plainText(
         context,
         com.antivocale.app.util.TranscriptSignature.apply(text, sig.text, sig.position))
 }
@@ -383,6 +386,12 @@ private fun shareInFormat(
     segmentsJson: String?,
     failedChunkCount: Int,
     outputFileName: String? = null,
+    /** GH #223 (TASK-1195): the row's audio path; when it carries a REAL
+     *  display name, the timed FILE arms are named after its stem (the
+     *  suffix follows the RESOLVED format, so a degraded TXT_TIMED is not
+     *  named _timed). A plain-txt resolution still shares inline, exactly
+     *  as before. */
+    audioStemSourcePath: String? = null,
 ) {
     scope.launch(kotlinx.coroutines.Dispatchers.IO) {
         // Review F1: parse + render + sign ALL run off-main (a streamed
@@ -401,15 +410,49 @@ private fun shareInFormat(
             val timedFile = decision.format == com.antivocale.app.util.SubtitleFormatter.Format.SRT ||
                 decision.format == com.antivocale.app.util.SubtitleFormatter.Format.SRT_WORD ||
                 decision.format == com.antivocale.app.util.SubtitleFormatter.Format.VTT
-            if (outputFileName == null && !timedFile) {
+            // GH #223: the audio-stem name applies to the RESOLVED timed
+            // SUBTITLE arms only; a degraded plain-txt resolution keeps
+            // today's inline share, and sandbox-named rows keep null here.
+            val stemName = audioStemSourcePath
+                ?.let { com.antivocale.app.util.ExportFileNamer.shareStemFileName(it, decision.format) }
+                ?.takeIf { timedFile }
+            if (outputFileName == null && stemName == null && !timedFile) {
                 return@runCatching ShareOutcome.Inline(signed)
             }
-            val shareDir = java.io.File(context.cacheDir, "share").apply { mkdirs() }
+            // GH #223 (d): every share write stages in its OWN subdirectory,
+            // so a second share can never replace a staged file a receiving
+            // app may still be reading (stem-named files collide by design;
+            // the FileProvider cache-path entry covers subdirectories).
+            // Simplify review: the subdirs are stage-once artifacts, so
+            // prune stale entries at next use (the OS reclaims cacheDir only
+            // under storage pressure, which many OEM setups never trigger).
+            // Seven days: far beyond any live handoff (a chooser or a
+            // deferred client read is minutes-to-hours, never a week), yet
+            // tighter than the old layout only by design; the floor cannot
+            // race a live handoff, the fresh entry is always younger than
+            // the cutoff, and a prune failure never blocks the share. The
+            // sweep takes stale FILES too: SharedAudioHandler's share-out
+            // staging still writes flat files into this same directory, and
+            // pre-subdir leftovers would otherwise never age out.
+            runCatching {
+                val cutoff = System.currentTimeMillis() - 7 * 24 * 60 * 60 * 1000L
+                java.io.File(context.cacheDir, "share").listFiles()
+                    ?.forEach { stale ->
+                        if (stale.lastModified() < cutoff) {
+                            if (stale.isDirectory) stale.deleteRecursively() else stale.delete()
+                        }
+                    }
+            }
+            val shareDir = java.io.File(
+                java.io.File(context.cacheDir, "share"),
+                java.util.UUID.randomUUID().toString()).apply { mkdirs() }
             val file = if (outputFileName != null) {
                 // GH #185: the audio-derived name the user picked; the
-                // receiving app sees exactly it. The share dir is staging:
-                // a re-share of the same name replaces the staged copy.
+                // receiving app sees exactly it.
                 java.io.File(shareDir, outputFileName)
+            } else if (stemName != null) {
+                // GH #223: the audio-stem name (unique per subdirectory).
+                java.io.File(shareDir, stemName)
             } else {
                 // Review F2: real uniqueness (createTempFile), not a
                 // second-granularity stamp two fast shares would share.
@@ -463,16 +506,6 @@ private fun ShareFormatOption(label: String, enabled: Boolean = true, onClick: (
     TextButton(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
         Text(label)
     }
-}
-
-private fun sharePlainText(context: Context, content: String) {
-    val sendIntent = Intent().apply {
-        action = Intent.ACTION_SEND
-        putExtra(Intent.EXTRA_TEXT, content)
-        type = "text/plain"
-    }
-    context.startActivity(
-        Intent.createChooser(sendIntent, context.getString(R.string.share_transcription)))
 }
 
 /**
@@ -538,6 +571,9 @@ private fun RowScope.PlaybackControls(
             },
         )
     }
+    // TASK-1159: the block emits its buttons straight into the actions Row
+    // (no container to tag), so the tag rides the play/pause button, the
+    // anchor that is present whenever the block renders.
     ResultActionButton(
         compact = compact,
         enabled = true,
@@ -548,6 +584,7 @@ private fun RowScope.PlaybackControls(
         icon = if (mine && now?.playing == true) Icons.Default.Pause else Icons.Default.PlayArrow,
         labelRes = if (mine && now?.playing == true) R.string.result_pause_audio
         else R.string.result_play_audio,
+        modifier = Modifier.testTag(TestTags.historyPlayback(taskId)),
     )
     if (mine && skippable) {
         // TASK-841: a Switch-role toggle (the TASK-384 pattern: color alone
@@ -562,7 +599,8 @@ private fun RowScope.PlaybackControls(
                     value = skipSilences,
                     role = Role.Switch,
                     onValueChange = { playback.toggleSkipSilences() },
-                ),
+                )
+                .testTag(TestTags.historySkip(taskId)),
             tint = if (skipSilences) MaterialTheme.colorScheme.primary
             else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -577,7 +615,10 @@ private fun RowScope.PlaybackControls(
             1.5f -> "1.5x"
             else -> "1x"
         }
-        IconButton(onClick = { playback.cycleSpeed() }) {
+        IconButton(
+            onClick = { playback.cycleSpeed() },
+            modifier = Modifier.testTag(TestTags.historySpeed(taskId)),
+        ) {
             Icon(
                 Icons.Default.Speed,
                 contentDescription = stringResource(R.string.result_playback_speed, rate),
@@ -628,10 +669,11 @@ private fun RowScope.ResultActionButton(
     // the labeled text (the speed button shows the CURRENT rate, not the
     // long localized phrase).
     enabled: Boolean = true,
+    modifier: Modifier = Modifier,
 ) {
     if (compact) {
         // TASK-381: no explicit size, IconButton defaults to 48dp touch target
-        IconButton(onClick = onClick, enabled = enabled) {
+        IconButton(onClick = onClick, enabled = enabled, modifier = modifier) {
             Icon(
                 icon,
                 contentDescription = stringResource(contentDescriptionRes),
@@ -642,7 +684,7 @@ private fun RowScope.ResultActionButton(
     } else {
         TextButton(
             onClick = onClick,
-            modifier = Modifier.weight(1f),
+            modifier = modifier.weight(1f),
             enabled = enabled,
         ) {
             Icon(
@@ -807,7 +849,7 @@ private fun buildSwipeActions(
             label = deleteLabel,
             tint = colors.onErrorContainer,
             background = colors.errorContainer,
-            onClick = { onDeleted(log); viewModel.deleteLog(log.id) }
+            onClick = { onDeleted(log) }
         )
     )
 
@@ -832,7 +874,12 @@ fun HistoryTab(
     // (the preference/dataStore streams stay on plain collectAsState: they
     // are in-memory StateFlows, no background work to pause).
     val logs by viewModel.logs.collectAsStateWithLifecycle()
-    val filteredLogs by viewModel.filteredLogs.collectAsStateWithLifecycle()
+    var recentlyDeletedEntry by remember { mutableStateOf<LogEntry?>(null) }
+    val matchingLogs by viewModel.filteredLogs.collectAsStateWithLifecycle()
+    val filteredLogs = remember(matchingLogs, recentlyDeletedEntry) {
+        val hiddenId = recentlyDeletedEntry?.id
+        if (hiddenId == null) matchingLogs else matchingLogs.filterNot { it.id == hiddenId }
+    }
     val searchQuery by viewModel.searchQuery.collectAsState()
     val searchMode by viewModel.searchMode.collectAsState()
     val context = LocalContext.current
@@ -967,7 +1014,6 @@ fun HistoryTab(
             },
         )
     }
-    var recentlyDeletedEntry by remember { mutableStateOf<LogEntry?>(null) }
     var retranscribeTarget by remember { mutableStateOf<LogEntry?>(null) }
     val pendingLongAudioWarning by viewModel.pendingLongAudioWarning.collectAsState()
     val showRetranscribeButton by viewModel.showRetranscribeButton.collectAsState()
@@ -1093,15 +1139,19 @@ fun HistoryTab(
     val currentUndoLabel by rememberUpdatedState(undoLabel)
     LaunchedEffect(recentlyDeletedEntry) {
         val entry = recentlyDeletedEntry ?: return@LaunchedEffect
-        val result = snackbarHostState.showSnackbar(
-            message = currentEntryDeletedMessage,
-            actionLabel = currentUndoLabel,
-            duration = SnackbarDuration.Short
-        )
-        if (result == SnackbarResult.ActionPerformed) {
-            viewModel.addLog(entry)
+        // A list row cannot restore a session or a transcript stored in parts.
+        // Hide it immediately but leave the original intact throughout Undo.
+        var undo = false
+        try {
+            undo = snackbarHostState.showSnackbar(
+                message = currentEntryDeletedMessage,
+                actionLabel = currentUndoLabel,
+                duration = SnackbarDuration.Short
+            ) == SnackbarResult.ActionPerformed
+        } finally {
+            if (!undo) viewModel.deleteLog(entry.id)
+            if (recentlyDeletedEntry?.id == entry.id) recentlyDeletedEntry = null
         }
-        recentlyDeletedEntry = null
     }
     // Bulk delete outcome: the deleted count, plus the in-flight rows the
     // delete skipped. The counts are only known at result time, so the
@@ -1343,7 +1393,8 @@ fun HistoryTab(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 32.dp),
+                        .padding(horizontal = 32.dp)
+                        .testTag(TestTags.HISTORY_EMPTY_STATE),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1351,7 +1402,7 @@ fun HistoryTab(
                             Icons.Default.History,
                             contentDescription = null,
                             modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
@@ -1393,7 +1444,7 @@ fun HistoryTab(
                         OutlinedTextField(
                             value = searchQuery,
                             onValueChange = { viewModel.onSearchQueryChanged(it) },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).testTag(TestTags.HISTORY_SEARCH_FIELD),
                             placeholder = { Text(stringResource(R.string.logs_search_placeholder)) },
                             leadingIcon = {
                                 Icon(Icons.Default.Search, contentDescription = null)
@@ -1483,7 +1534,7 @@ fun HistoryTab(
                             Icons.Default.SearchOff,
                             contentDescription = null,
                             modifier = Modifier.size(64.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
                         )
                         Spacer(modifier = Modifier.height(16.dp))
                         Text(
@@ -1539,7 +1590,6 @@ fun HistoryTab(
                         },
                         onSwipeCollapse = { collapseAndScrollTo(log.taskId) },
                         onDeleted = { entry -> recentlyDeletedEntry = entry },
-                        onDeleteLog = { id -> viewModel.deleteLog(id) },
                         viewModel = viewModel,
                         playback = playbackController,
                         onRetranscribe = if (showRetranscribeButton && log.type == LogEntry.Type.AUDIO && log.filePath != null) {{ retranscribeTarget = log }} else null,
@@ -2080,6 +2130,20 @@ private fun PartialTranscriptionBanner(failedChunkCount: Int) {
     }
 }
 
+/**
+ * Stable ids for uiautomator (TASK-1159): localized text must never be an
+ * addressing key; the literals are pinned by TestTagContractTest, rename
+ * only with a deprecation note in the task.
+ *
+ * The row Card always carries history_row_<taskId>. The expanded card's
+ * blocks are CONDITIONAL and a script must not assume them on every row:
+ * history_transcript_<taskId> and history_summary_<taskId> exist only on
+ * SUCCESS rows (summary additionally only when a summary was produced);
+ * history_playback_/history_skip_/history_speed_<taskId> exist only when
+ * the playback block renders (an AUDIO row with readable result audio).
+ * Tab-level tags outside this function: history_search_field and
+ * history_empty_state.
+ */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun LogEntryItem(
@@ -2194,7 +2258,8 @@ fun LogEntryItem(
             .combinedClickable(
                 onClick = { if (selectionMode) onSelectToggle() else onExpandChange(!expanded) },
                 onLongClick = { if (selectionMode) onSelectToggle() else onEnterSelection() }
-            ),
+            )
+            .testTag(TestTags.historyRow(log.taskId)),
         // TASK-564: the Models-tab container idiom (the app-wide style
         // reference); matches SectionCard and the curated model cards.
         // A selected row takes the secondary container so the pick reads
@@ -2566,28 +2631,36 @@ fun LogEntryItem(
                                 }
                             }
                         }
-                        CappedTranscriptText(
-                            text = displayResult,
-                            searchQuery = searchQuery,
-                            container = MaterialTheme.colorScheme.primaryContainer,
-                            onAutoSaveHintClick = onNavigateToSettings,
-                            wordTaps = wordTaps,
-                            onWordTap = if (wordTapSeek) playback?.let { controller ->
-                                { startMs: Long -> controller.seekTo(log.taskId, log.filePath, startMs) }
-                            } else null,
-                        )
+                        // TASK-1159: the tag container (CappedTranscriptText
+                        // takes no modifier and may emit multiple roots).
+                        Column(modifier = Modifier.testTag(TestTags.historyTranscript(log.taskId))) {
+                            CappedTranscriptText(
+                                text = displayResult,
+                                searchQuery = searchQuery,
+                                container = MaterialTheme.colorScheme.primaryContainer,
+                                onAutoSaveHintClick = onNavigateToSettings,
+                                wordTaps = wordTaps,
+                                onWordTap = if (wordTapSeek) playback?.let { controller ->
+                                    { startMs: Long -> controller.seekTo(log.taskId, log.filePath, startMs) }
+                                } else null,
+                            )
+                        }
 
                         // TASK-121.4: the AI summary of a long transcript, when the
                         // pass produced one. Metadata only: the result box above stays
                         // the delivered transcript. Shown above the original block
                         // (summary before provenance).
                         log.summary?.let { summary ->
-                            LabeledTranscriptBlock(
-                                label = stringResource(R.string.logs_summary_label),
-                                copyLabelRes = R.string.copy_summary,
-                                text = summary,
-                                searchQuery = searchQuery,
-                            )
+                            // TASK-1159: the tag container (the block emits
+                            // several roots; same reasoning as the transcript).
+                            Column(modifier = Modifier.testTag(TestTags.historySummary(log.taskId))) {
+                                LabeledTranscriptBlock(
+                                    label = stringResource(R.string.logs_summary_label),
+                                    copyLabelRes = R.string.copy_summary,
+                                    text = summary,
+                                    searchQuery = searchQuery,
+                                )
+                            }
                         }
 
                         // TASK-494: an attended summary attempt that produced
@@ -2604,6 +2677,21 @@ fun LogEntryItem(
                         // ran"; the caption names the real cause. One mapping
                         // for every token, like the summary captions above.
                         speakerSkipCaptionRes(log.speakerSkipReason)?.let { captionRes ->
+                            SkipCaption(captionRes)
+                        }
+
+                        // TASK-1148 (1102 residue): a two-pass run whose
+                        // refinement FAILED and delivered the fast pass's
+                        // text. F8 already renames these rows to the FAST
+                        // model's display name; the caption explains WHY
+                        // the refinement was not applied. Row-only by
+                        // precedent: the speaker and summary captions never
+                        // reached the result notification.
+                        val refinementSkipReason = remember(log.processingContext) {
+                            ProcessingContextConverter
+                                .fromJson(log.processingContext)?.refinementSkipReason
+                        }
+                        refinementSkipCaptionRes(refinementSkipReason)?.let { captionRes ->
                             SkipCaption(captionRes)
                         }
 
@@ -2960,13 +3048,18 @@ fun LogEntryItem(
                                                     // projection keeps log.segments null.
                                                     !(rowSegmentsJson ?: log.segments).isNullOrBlank()
                                                 }
+                                                // GH #223 (TASK-1195): the timed
+                                                // subtitle arms carry the row's
+                                                // audio path so a real-named row
+                                                // shares under the audio stem
+                                                // (no new entries for them).
                                                 listOf(
-                                                    R.string.share_format_txt to com.antivocale.app.util.SubtitleFormatter.Format.TXT,
-                                                    R.string.share_format_timed to com.antivocale.app.util.SubtitleFormatter.Format.TXT_TIMED,
-                                                    R.string.share_format_srt to com.antivocale.app.util.SubtitleFormatter.Format.SRT,
-                                                    R.string.share_format_srt_word to com.antivocale.app.util.SubtitleFormatter.Format.SRT_WORD,
-                                                    R.string.share_format_vtt to com.antivocale.app.util.SubtitleFormatter.Format.VTT,
-                                                ).forEach { (labelRes, fmt) ->
+                                                    Triple(R.string.share_format_txt, com.antivocale.app.util.SubtitleFormatter.Format.TXT, false),
+                                                    Triple(R.string.share_format_timed, com.antivocale.app.util.SubtitleFormatter.Format.TXT_TIMED, false),
+                                                    Triple(R.string.share_format_srt, com.antivocale.app.util.SubtitleFormatter.Format.SRT, true),
+                                                    Triple(R.string.share_format_srt_word, com.antivocale.app.util.SubtitleFormatter.Format.SRT_WORD, true),
+                                                    Triple(R.string.share_format_vtt, com.antivocale.app.util.SubtitleFormatter.Format.VTT, true),
+                                                ).forEach { (labelRes, fmt, stemNaming) ->
                                                     ShareFormatOption(
                                                         label = stringResource(labelRes),
                                                     ) {
@@ -2977,7 +3070,8 @@ fun LogEntryItem(
                                                         shareInFormat(
                                                             rowScope, context, fmt,
                                                             { resolveFullText(null) },
-                                                            rowSegmentsJson ?: log.segments, log.failedChunkCount)
+                                                            rowSegmentsJson ?: log.segments, log.failedChunkCount,
+                                                            audioStemSourcePath = if (stemNaming) log.filePath else null)
                                                     }
                                                 }
                                                 // GH #185: the audio-derived txt file names,
@@ -3008,6 +3102,58 @@ fun LogEntryItem(
                                                                 rowSegmentsJson ?: log.segments, log.failedChunkCount,
                                                                 outputFileName = fileName)
                                                         }
+                                                    }
+                                                }
+                                                // GH #223 (TASK-1195): the timed-text
+                                                // FILE arm the reporter asked for.
+                                                // The preview resolves through
+                                                // SubtitleFormatter.resolvedFormat on
+                                                // the PARSED cue list (the same input
+                                                // the dispatch parses), off-main like
+                                                // the readability probe below: a
+                                                // previewed name and the delivered
+                                                // file cannot disagree about the
+                                                // degradation, and a huge cue list
+                                                // never parses on main. The option
+                                                // stands only where the row's audio
+                                                // has a real name.
+                                                var timedPreviewName by remember { mutableStateOf<String?>(null) }
+                                                LaunchedEffect(
+                                                    shareFormatOpen, log.filePath,
+                                                    rowSegmentsJson, log.segments, log.failedChunkCount
+                                                ) {
+                                                    if (!shareFormatOpen) return@LaunchedEffect
+                                                    timedPreviewName =
+                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                            val segments = com.antivocale.app.data.local.TimedSegmentsConverter.fromJson(
+                                                                rowSegmentsJson ?: log.segments)
+                                                            val resolved = com.antivocale.app.util.SubtitleFormatter.resolvedFormat(
+                                                                com.antivocale.app.util.SubtitleFormatter.Format.TXT_TIMED,
+                                                                segments, log.failedChunkCount)
+                                                            com.antivocale.app.util.ExportFileNamer.shareStemFileName(
+                                                                log.filePath, resolved)
+                                                        }
+                                                }
+                                                timedPreviewName?.let { timedFileName ->
+                                                    ShareFormatOption(
+                                                        label = stringResource(
+                                                            R.string.share_format_txt_timed_file_audio_name,
+                                                            timedFileName),
+                                                    ) {
+                                                        shareFormatOpen = false
+                                                        // The EXPLICIT name arm (like the
+                                                        // GH#185 options above): the user
+                                                        // picked a file, so the previewed
+                                                        // name ships as-is even when the
+                                                        // fail-safe degrades the body to
+                                                        // plain text (the preview already
+                                                        // accounted for that degradation).
+                                                        shareInFormat(
+                                                            rowScope, context,
+                                                            com.antivocale.app.util.SubtitleFormatter.Format.TXT_TIMED,
+                                                            { resolveFullText(null) },
+                                                            rowSegmentsJson ?: log.segments, log.failedChunkCount,
+                                                            outputFileName = timedFileName)
                                                     }
                                                 }
                                                 // TASK-1114 (GH #194): the
@@ -3291,7 +3437,6 @@ private fun LogEntryWithSwipe(
     onExpandChange: (Boolean) -> Unit,
     onSwipeCollapse: () -> Unit = {},
     onDeleted: (LogEntry) -> Unit,
-    onDeleteLog: (String) -> Unit,
     viewModel: LogsViewModel,
     playback: ResultPlaybackController? = null,
     onRetranscribe: (() -> Unit)? = null,
@@ -3392,7 +3537,7 @@ private fun LogEntryWithSwipe(
             playback = playback,
             onRetranscribe = onRetranscribe,
             onCancel = { cancelTask(context, log.taskId) },
-            onDelete = { onDeleted(log); onDeleteLog(log.id) },
+            onDelete = { onDeleted(log) },
             compactActions = compactActions,
             advancedShareFormats = advancedShareFormats,
             onNavigateToSettings = onNavigateToSettings,
@@ -3482,7 +3627,7 @@ private fun LogEntryWithSwipe(
                 onResume = if (log.status == LogEntry.Status.PAUSED) {
                     { resumeTask(context, log.taskId) }
                 } else null,
-                onDelete = { onDeleted(log); viewModel.deleteLog(log.id) },
+                onDelete = { onDeleted(log) },
                 compactActions = compactActions,
                 advancedShareFormats = advancedShareFormats,
                 onNavigateToSettings = onNavigateToSettings,
@@ -3511,7 +3656,6 @@ private fun LogEntryWithSwipe(
             confirmValueChange = {
                 if (it == SwipeToDismissBoxValue.EndToStart) {
                     onDeleted(log)
-                    onDeleteLog(log.id)
                     true
                 } else false
             }
@@ -3563,7 +3707,7 @@ private fun LogEntryWithSwipe(
                 onResume = if (log.status == LogEntry.Status.PAUSED) {
                     { resumeTask(context, log.taskId) }
                 } else null,
-                onDelete = { onDeleted(log); onDeleteLog(log.id) },
+                onDelete = { onDeleted(log) },
                 compactActions = compactActions,
                 advancedShareFormats = advancedShareFormats,
                 onNavigateToSettings = onNavigateToSettings,
@@ -3895,6 +4039,18 @@ private fun speakerSkipCaptionRes(reason: String?): Int? = when (reason) {
     SpeakerTimeline.SKIP_MEMORY_BUDGET -> R.string.speaker_skipped_memory_budget
     SpeakerTimeline.SKIP_RESUMED_STINT -> R.string.speaker_skipped_resumed_stint
     SpeakerTimeline.SKIP_PASS_FAILED -> R.string.speaker_skipped_pass_failed
+    else -> null
+}
+
+/** TASK-1148: the refinement-skip twin of the 1058 rule. The dual-refinement
+ *  lane persists one stable token per failure shape; every token maps to a
+ *  caption, so a new token cannot render silently as nothing (and the
+ *  fast-pass delivery is never presented as the selected model's work). */
+internal fun refinementSkipCaptionRes(reason: String?): Int? = when (reason) {
+    DualRefinementPolicy.SKIP_REFINE_LOAD_FAILED -> R.string.refinement_skipped_load_failed
+    DualRefinementPolicy.SKIP_REFINE_INFERENCE_FAILED -> R.string.refinement_skipped_inference_failed
+    DualRefinementPolicy.SKIP_REFINE_LOOP -> R.string.refinement_skipped_loop
+    DualRefinementPolicy.SKIP_REFINE_COLLAPSED -> R.string.refinement_skipped_collapse
     else -> null
 }
 

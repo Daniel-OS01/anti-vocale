@@ -76,6 +76,7 @@ data class TranscriptionSessionEntity(
         const val STATE_ACTIVE = "ACTIVE"
         const val STATE_PAUSED_USER = "PAUSED_USER"
         const val STATE_PAUSED_SYSTEM = "PAUSED_SYSTEM"
+        const val STATE_PAUSED_COMPLETING = "PAUSED_COMPLETING"
         const val STATE_COMPLETING = "COMPLETING"
     }
 }

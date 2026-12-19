@@ -87,8 +87,9 @@ class BridgeApplication : Application(), Configuration.Provider {
             val exempt = runCatching {
                 sessionDao.getLiveSourcePaths().toSet()
             }.getOrElse { e ->
-                android.util.Log.w("BridgeApplication", "session source read failed; cleanup unexempted", e)
-                emptySet()
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w("BridgeApplication", "Session source read failed; skipping cleanup", e)
+                return@launch
             }
             runCatching {
                 com.antivocale.app.util.SharedAudioHandler.cleanupOldFiles(

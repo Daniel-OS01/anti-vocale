@@ -22,6 +22,7 @@ import com.antivocale.app.data.TranscriptionCalibrator
 import com.antivocale.app.data.local.LogDao
 import com.antivocale.app.receiver.TaskerRequestReceiver
 import com.antivocale.app.transcription.BackendRetention
+import com.antivocale.app.ui.ReadingMode
 import com.antivocale.app.transcription.DualRefinementPolicy
 import com.antivocale.app.transcription.RequestOverrides
 import com.antivocale.app.transcription.TimedSegment
@@ -31,7 +32,9 @@ import com.antivocale.app.util.CrashReporter
 import com.antivocale.app.util.ClipboardWriter
 import com.antivocale.app.util.ProgressThrottler
 import com.antivocale.app.util.SubtitleFormatter
+import com.antivocale.app.util.MarkdownExport
 import com.antivocale.app.util.TranscriptFileSaver
+import com.antivocale.app.util.ExportFileNamer
 import com.antivocale.app.util.formatProcessingTime
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
@@ -79,6 +82,14 @@ class InferenceService : Service(), TranscriptionListener {
         private const val RC_NAV_PREV = 10
         private const val RC_NAV_NEXT = 11
         private const val RC_PAUSE_TASK = 12
+
+        /** TASK-1203: the progressive interim's per-task Cancel. A FIXED
+         * code is correct, not a band: the drain runs one task at a time,
+         * so at most one progressive interim is ever live, and
+         * FLAG_UPDATE_CURRENT re-points the cached intent at each task's
+         * run. The result notification carries no Cancel, so no other
+         * notification shares this code on this component. */
+        private const val RC_CANCEL_TASK_PROGRESSIVE = 13
 
         // TaskId-hash request codes live above the small-constant band: a raw
         // hash can land on a constant's value, and PendingIntent matching
@@ -258,6 +269,29 @@ class InferenceService : Service(), TranscriptionListener {
 
         private val _isTranscribing = MutableStateFlow(false)
         val isTranscribing: kotlinx.coroutines.flow.StateFlow<Boolean> = _isTranscribing.asStateFlow()
+
+        /** Maintainer decision 2026-12-18: the PiP-eligible fact, distinct
+         *  from [isTranscribing] (which keeps meaning "a model is busy"
+         *  for the unload gate and friends). Only a run the LOCAL user
+         *  started from a foreground gesture may take the screen when they
+         *  leave the app; automation origins transcribe silently in the
+         *  background and must never hijack the screen the user moved to
+         *  (the WhatsApp-detection cadence keeps a voice-note run in
+         *  flight almost continuously, so the old global flag popped the
+         *  Transcribing window on nearly every app switch). */
+        private val _pipEligibleTranscribing = MutableStateFlow(false)
+        val pipEligibleTranscribing: kotlinx.coroutines.flow.StateFlow<Boolean> =
+            _pipEligibleTranscribing.asStateFlow()
+
+        /** The PiP gate's source truth table: the user-gesture origins
+         *  only. null is the Tasker/broadcast shape, voice_note and
+         *  folder_watch are automations, opentranscribe serves another
+         *  app's user (their reading happens in their app). */
+        private val PIP_ELIGIBLE_SOURCES = setOf(
+            SOURCE_SHARE, SOURCE_BROWSE, SOURCE_RETRANSCRIBE, SOURCE_BENCHMARK,
+        )
+
+        internal fun mayPip(source: String?): Boolean = source in PIP_ELIGIBLE_SOURCES
     }
 
     private val serviceScope = CoroutineScope(Dispatchers.IO + SupervisorJob() + CrashReporter.handler)
@@ -273,12 +307,13 @@ class InferenceService : Service(), TranscriptionListener {
     private var currentProcessingJob: Job? = null
     /** taskId currently being processed (null while idle); per-task cancel targets this. */
     @Volatile private var currentTaskId: String? = null
-    /** TASK-1045: per-task Cancels that arrived while their target was
-     *  neither current nor queued, i.e. inside the dispatch window (the
-     *  request is already polled out of the queue, currentTaskId has not
-     *  taken it yet; the resume hydration is the long stretch). The drain
-     *  consumes the marker before launching the run. */
-    private val pendingUserCancels = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    // Publish the task id and its cancellable job together. A cancel
+    // during hydration belongs only to the request currently being dispatched.
+    private val dispatchLock = Any()
+    private var dispatchingRequest: PendingRequest? = null
+    internal var onDispatch: ((String) -> Unit)? = null
+    private var dispatchCancelled = false
+    private val queuedWrites = ConcurrentHashMap<String, Job>()
     /** Child job running the current task's processRequest; per-task cancel target. */
     @Volatile private var currentTaskJob: Job? = null
     @Volatile private var transcriptionStartTime: Long = 0
@@ -310,6 +345,51 @@ class InferenceService : Service(), TranscriptionListener {
     // Null outside a multi-chunk progressive job; created on the first interim chunk result
     // and cleared when the next job starts. Single-chunk jobs never create one (nav is a no-op).
     @Volatile private var chunkNavState: ChunkNavState? = null
+
+    /**
+     * TASK-1203: the current task's progressive-reading context, resolved
+     * ONCE per task in the drain coroutine (a suspend preference read; the
+     * chunk callback below is synchronous and must not block on DataStore).
+     * Null when the reading mode is NOTIFICATION or the request never
+     * posts a result notification, the two shapes with no preview to grow.
+     */
+    @Volatile private var readingInterim: ReadingInterimContext? = null
+
+    /**
+     * TASK-1203: the result notification id the current task's progressive
+     * preview posts on. The FIRST multi-chunk preview draws it from the
+     * same allocator the result uses, so the completed result re-posts
+     * that exact id and the system replaces the growing preview in place.
+     * A single field, not a map: the drain serializes tasks, so at most
+     * one preview is ever live (the same invariant the fixed cancel
+     * request code leans on). Consumed by [onSuccess] (handed to
+     * postResult); every path that ends a task without a result (error,
+     * cancel, the per-task finally's belt) goes through
+     * [cancelProgressiveReading].
+     */
+    @Volatile private var progressivePreviewId: Int? = null
+
+    /** TASK-1203: the per-task facts the progressive preview needs. */
+    private data class ReadingInterimContext(
+        val taskId: String,
+        val readingMode: ReadingMode,
+        /** The conversation identity facts, derived exactly as onSuccess
+         *  derives them so the interim and the result are one conversation. */
+        val senderName: String?,
+        val sourcePackage: String?,
+        /** Built ONCE per task: the cancel action's intent is constant for
+         *  the whole run, and a per-chunk rebuild was one binder round trip
+         *  per chunk for nothing. */
+        val cancelIntent: android.app.PendingIntent,
+    )
+
+    /** TASK-1203/736: the voice-note sender label, ONE derivation shared by
+     *  the progressive preview and the result post so the two surfaces name
+     *  the same person (a labeled note reads like the message it
+     *  transcribes; every other origin has no label). */
+    private fun PendingRequest.voiceNoteSender(): String? =
+        senderName.takeIf { source == SOURCE_VOICE_NOTE }
+
     // Latest progress tick cached so renderChunkNavNotification() can refresh ETA/queue subtext
     // without wiping the user's pinned chunk view on a progress-bar update.
     @Volatile private var latestEtaText = ""
@@ -615,8 +695,6 @@ class InferenceService : Service(), TranscriptionListener {
             originTimestampMs = intent?.getLongExtra(EXTRA_ORIGIN_TIMESTAMP_MS, 0L)
                 ?.takeIf { it > 0L },
         )
-        rememberRequester(request)
-
         // Dedup by taskId: drop a duplicate before it enters the queue. This covers both the
         // queued case (a request with the same taskId is waiting) and the in-flight case (a
         // request with the same taskId is currently being processed). `inFlightTaskIds.add`
@@ -625,29 +703,6 @@ class InferenceService : Service(), TranscriptionListener {
             return START_NOT_STICKY
         }
         val queueSize = pendingCount.get()
-
-        // GH #51: make the request visible in the Logs tab from enqueue time.
-        // processRequest's markProcessing promotes the entry once work starts.
-        serviceScope.launch {
-            // TASK-899: the sweep gate is awaited inside logQueued (the
-            // single insert point), so this launch needs no await of its own.
-            runCatching {
-                orchestrator.logQueued(
-                    taskId = request.taskId,
-                    requestType = request.requestType,
-                    prompt = request.prompt,
-                    filePath = request.filePath,
-                    sourcePackageName = request.sourcePackage,
-                    senderName = request.senderName,
-                    contentHash = request.contentHash,
-                    sourceKind = request.sourceKind,
-                    sourceFolderKey = request.sourceFolderKey,
-                    sourceFolderName = request.sourceFolderName,
-                    sourceSubPath = request.sourceSubPath,
-                    originTimestampMs = request.originTimestampMs,
-                )
-            }.onFailure { Log.w(TAG, "Failed to log queued request ${request.taskId}", it) }
-        }
 
         if (_isTranscribing.value && queueSize > 1) {
             updateNotificationQueueHint(queueSize)
@@ -729,8 +784,8 @@ class InferenceService : Service(), TranscriptionListener {
      * normal intake arm and the resume arm. Returns false when the task id
      * was already queued or in flight (the duplicate is dropped and the
      * drain re-kicked, exactly the old inline behavior; the plan's
-     * double-tap idempotence). The caller owns everything arm-specific
-     * (logQueued, the queue-size hint, the drain-time resume hydration).
+     * double-tap idempotence). Publish the queued write before the request
+     * so a concurrent drain can always order processing or cancellation after it.
      */
     private fun enqueueRequest(request: PendingRequest, label: String = "Request enqueued"): Boolean {
         if (!inFlightTaskIds.add(request.taskId)) {
@@ -738,10 +793,41 @@ class InferenceService : Service(), TranscriptionListener {
             processQueue()
             return false
         }
-        requestQueue.add(request)
+        if (!request.resumeSession) {
+            rememberRequester(request)
+            val write = logQueuedRequest(request)
+            queuedWrites[request.taskId] = write
+            write.invokeOnCompletion { queuedWrites.remove(request.taskId, write) }
+        }
         pendingCount.incrementAndGet()
+        requestQueue.add(request)
         Log.i(TAG, "$label: source=${request.source}, queueSize=${pendingCount.get()}")
         return true
+    }
+
+    private fun logQueuedRequest(request: PendingRequest): Job {
+        // GH #51: make the request visible in the Logs tab from enqueue time.
+        // processRequest's markProcessing promotes the entry once work starts.
+        return serviceScope.launch {
+            // TASK-899: the sweep gate is awaited inside logQueued (the
+            // single insert point), so this launch needs no await of its own.
+            runCatching {
+                orchestrator.logQueued(
+                    taskId = request.taskId,
+                    requestType = request.requestType,
+                    prompt = request.prompt,
+                    filePath = request.filePath,
+                    sourcePackageName = request.sourcePackage,
+                    senderName = request.senderName,
+                    contentHash = request.contentHash,
+                    sourceKind = request.sourceKind,
+                    sourceFolderKey = request.sourceFolderKey,
+                    sourceFolderName = request.sourceFolderName,
+                    sourceSubPath = request.sourceSubPath,
+                    originTimestampMs = request.originTimestampMs,
+                )
+            }.onFailure { Log.w(TAG, "Failed to log queued request ${request.taskId}", it) }
+        }
     }
 
     private fun processQueue() {
@@ -779,8 +865,16 @@ class InferenceService : Service(), TranscriptionListener {
                 if (preferencesManager.freezeProtectionEnabled.first()) silentKeepalive.start()
 
                 while (requestQueue.isNotEmpty()) {
-                    var request = requestQueue.poll() ?: continue
-                    pendingCount.decrementAndGet()
+                    var request = synchronized(dispatchLock) {
+                        requestQueue.poll()?.also {
+                            dispatchingRequest = it
+                            dispatchCancelled = false
+                            pendingCount.decrementAndGet()
+                        }
+                    } ?: continue
+                    onDispatch?.invoke(request.taskId)
+                    // A close must not overtake the asynchronous QUEUED insert.
+                    queuedWrites[request.taskId]?.join()
 
                     // TASK-1037: the resume hydration, BEFORE the task's
                     // bookkeeping so a refused resume never claims a drain
@@ -822,30 +916,21 @@ class InferenceService : Service(), TranscriptionListener {
                             is TranscriptionOrchestrator.SessionResumePlan.Closed -> {
                                 Log.w(TAG, "Resume refused for ${request.taskId}: ${plan.reason}")
                                 settlePausedNotification()
+                                synchronized(dispatchLock) { dispatchingRequest = null }
                                 inFlightTaskIds.remove(request.taskId)
                                 continue
                             }
                             TranscriptionOrchestrator.SessionResumePlan.NoSession -> {
                                 Log.i(TAG, "Resume dropped for ${request.taskId}: no session (already terminal)")
+                                synchronized(dispatchLock) { dispatchingRequest = null }
                                 inFlightTaskIds.remove(request.taskId)
                                 continue
                             }
                         }
                     }
 
-                    // TASK-1045: a Cancel that raced this dispatch (the
-                    // request was polled out of the queue and currentTaskId
-                    // had not taken it yet) recorded itself; the cancel's
-                    // own arm already closed the row and the parked
-                    // session, so here the run is dropped, never started.
-                    if (pendingUserCancels.remove(request.taskId)) {
-                        Log.i(TAG, "Per-task cancel raced the dispatch for ${request.taskId}; dropping the run")
-                        inFlightTaskIds.remove(request.taskId)
-                        continue
-                    }
-
                     currentIndex++
-                    currentTaskId = request.taskId
+                    _pipEligibleTranscribing.value = mayPip(request.source)
 
                     try {
                         // Show queue-aware initial notification
@@ -859,6 +944,15 @@ class InferenceService : Service(), TranscriptionListener {
                         transcriptionStartTime = System.currentTimeMillis()
                         // Reset chunk-nav state for the new job (TASK-242).
                         chunkNavState = null
+                        // TASK-1203: resolve this task's progressive-reading
+                        // context once, on the drain coroutine (the suspend
+                        // read cannot sit in the synchronous chunk callback).
+                        // Null on NOTIFICATION mode, on requests that never
+                        // post a result, and on a preference-read failure (a
+                        // failed resolution must not kill the run: the
+                        // preview is an enhancement, never a requirement).
+                        readingInterim = resolveReadingInterim(request)
+                        progressivePreviewId = null
                         latestEtaText = ""
                         latestDurationSeconds = 0
                         latestQueuedCount = 0
@@ -875,7 +969,7 @@ class InferenceService : Service(), TranscriptionListener {
                         // survives via join() and keeps processing the queue. A batch
                         // ACTION_CANCEL instead cancels the drain job itself, and join()
                         // rethrows, reaching the batch catch below.
-                        val taskJob = launch {
+                        val taskJob = launch(start = CoroutineStart.LAZY) {
                             // TASK-684 (GH #109): the phase-blind liveness heartbeat.
                             // Seeds immediately and ticks for the whole task lifetime
                             // (decode, summary, diarization alike), so the cold-start
@@ -927,17 +1021,36 @@ class InferenceService : Service(), TranscriptionListener {
                             } finally {
                                 heartbeat.cancel()
                                 RunHeartbeat.clear(applicationContext, request.taskId)
-                                // Always release the taskId so a future request with the
-                                // same id is accepted. Runs on success, error, cancel.
-                                inFlightTaskIds.remove(request.taskId)
                             }
                         }
-                        currentTaskJob = taskJob
+                        val cancelled = synchronized(dispatchLock) {
+                            dispatchingRequest = null
+                            if (!dispatchCancelled) {
+                                currentTaskId = request.taskId
+                                currentTaskJob = taskJob
+                            }
+                            dispatchCancelled
+                        }
+                        if (cancelled) {
+                            taskJob.cancel()
+                            forgetRequester(request.taskId)
+                            continue
+                        }
                         taskJob.join()
-                        currentTaskJob = null
                     } finally {
-                        // Belt for the case where we never launched (notification etc.)
-                        inFlightTaskIds.remove(request.taskId)
+                        synchronized(dispatchLock) {
+                            currentTaskId = null
+                            currentTaskJob = null
+                            dispatchingRequest = null
+                            inFlightTaskIds.remove(request.taskId)
+                        }
+                        // TASK-1203: the progressive preview must never
+                        // outlive its task. onSuccess and onError consume
+                        // the id on their own paths; this is the belt for
+                        // every other exit (a cancelled run unwinds past
+                        // the orchestrator's no-Room catch with no listener
+                        // terminal call at all).
+                        cancelProgressiveReading()
                     }
                 }
             } catch (e: CancellationException) {
@@ -958,9 +1071,17 @@ class InferenceService : Service(), TranscriptionListener {
                 }
                 pendingCount.set(0)
             } finally {
-                currentTaskId = null
-                currentTaskJob = null
+                synchronized(dispatchLock) {
+                    dispatchingRequest?.taskId?.let {
+                        inFlightTaskIds.remove(it)
+                        forgetRequester(it)
+                    }
+                    dispatchingRequest = null
+                    currentTaskId = null
+                    currentTaskJob = null
+                }
                 _isTranscribing.value = false
+                _pipEligibleTranscribing.value = false
                 // Code-review round (TASK-978 F6): retire the chunk-nav view
                 // when the BATCH ends, not only when the next task starts.
                 // Between the two, a delivery promoting with the nav shape
@@ -968,6 +1089,7 @@ class InferenceService : Service(), TranscriptionListener {
                 // that promotion falls back to the bare notification for the
                 // brief moment before the idle stop.
                 chunkNavState = null
+                readingInterim = null
                 lastNavSignature = null
                 lastForegroundNotification = null
                 drainEntered.set(false)
@@ -1043,15 +1165,18 @@ class InferenceService : Service(), TranscriptionListener {
         // contract). The whole settle rides withContext(NonCancellable)
         // inside the orchestrator, so an onDestroy racing the join cannot
         // abort it (the TASK-1138 abort class).
-        val cancelledId = currentTaskId
-        val inFlight = currentTaskJob
-        if (cancelledId != null) {
-            launchTrackedSettle(cancelledId, inFlight)
+        synchronized(dispatchLock) {
+            currentTaskId?.let { launchTrackedSettle(it, currentTaskJob) }
+            dispatchingRequest?.let { handleCancelTask(it.taskId) }
+            currentProcessingJob?.cancel()
+            failQueuedLogs("Cancelled")
+            while (true) {
+                val queued = requestQueue.poll() ?: break
+                inFlightTaskIds.remove(queued.taskId)
+                forgetRequester(queued.taskId)
+            }
+            pendingCount.set(0)
         }
-        currentProcessingJob?.cancel()
-        failQueuedLogs("Cancelled")
-        requestQueue.clear()
-        pendingCount.set(0)
         // TASK-820/TASK-336: the shared retire owns the join-then-stop
         // discipline (a completed task's auto-save write must not die to
         // the teardown's scope cancel; the simplify round folded this
@@ -1090,7 +1215,7 @@ class InferenceService : Service(), TranscriptionListener {
      * failNonTerminal only touches non-terminal rows, so a racing terminal write
      * by the orchestrator makes the close a harmless no-op.
      */
-    private fun handleCancelTask(taskId: String) {
+    private fun handleCancelTask(taskId: String): Unit = synchronized(dispatchLock) {
         val isCurrent = taskId == currentTaskId
         if (isCurrent) {
             Log.i(TAG, "Per-task cancel for in-flight $taskId")
@@ -1106,17 +1231,21 @@ class InferenceService : Service(), TranscriptionListener {
             // LAZY + start closes the launch/add race (TASK-1138's
             // pattern); the NonCancellable inside settleUserCancel keeps
             // the settle alive through an onDestroy racing the join.
+            currentTaskJob?.cancel()
             launchTrackedSettle(taskId, currentTaskJob)
         } else {
             val waiting = requestQueue.firstOrNull { it.taskId == taskId }
             val removed = waiting != null && requestQueue.removeIf { it.taskId == taskId }
             if (!removed) {
-                // TASK-1045: the task may be inside the dispatch window
-                // (polled, not yet current): record the cancel so the drain
-                // drops the run instead of starting cancelled work. The
-                // marker is consumed at dispatch; ids are unique per
-                // request, so an unconsumed marker is a stale tap's leftover.
-                pendingUserCancels.add(taskId)
+                if (taskId == dispatchingRequest?.taskId) {
+                    if (dispatchCancelled) return@synchronized
+                    dispatchCancelled = true
+                    if (dispatchingRequest?.resumeSession == false) {
+                        forgetRequester(taskId)
+                        closeQueuedRequest(taskId)
+                        return@synchronized
+                    }
+                }
                 // Code review: a PAUSED History row's Cancel lands here (the
                 // session is neither in-flight nor queued). cancelSessionTask
                 // is a safe probe: it no-ops when no session exists for the
@@ -1146,10 +1275,11 @@ class InferenceService : Service(), TranscriptionListener {
                 // pre-promotion code leaked a background service instead,
                 // which the system reaps on its own).
                 retireIfIdle()
-                return
+                return@synchronized
             }
             pendingCount.decrementAndGet()
             inFlightTaskIds.remove(taskId)
+            forgetRequester(taskId)
             Log.i(TAG, "Per-task cancel removed queued $taskId")
             // TASK-1037: a cancelled queued RESUME leaves the session
             // parked (only the dispatch was cancelled, not the session):
@@ -1161,7 +1291,7 @@ class InferenceService : Service(), TranscriptionListener {
             // orchestrator's entry points (the simplify round: the service
             // probed the session store directly here).
             if (waiting.resumeSession) {
-                serviceScope.launch {
+                launchTracked {
                     runCatching { orchestrator.settlePausedNotification(applicationContext) }
                 }
             } else {
@@ -1183,7 +1313,15 @@ class InferenceService : Service(), TranscriptionListener {
             // Tracked like its siblings (the untracked launch is the
             // onDestroy-cancels-first abort class): LAZY + start, in the
             // list before it can run.
-            launchTracked { orchestrator.abandonRun(taskId, "Cancelled", 0) }
+            closeQueuedRequest(taskId)
+        }
+    }
+
+    private fun closeQueuedRequest(taskId: String) {
+        val queuedWrite = queuedWrites[taskId]
+        launchTracked {
+            queuedWrite?.join()
+            orchestrator.abandonRun(taskId, "Cancelled", 0)
         }
     }
 
@@ -1304,7 +1442,9 @@ class InferenceService : Service(), TranscriptionListener {
     private fun failQueuedLogs(reason: String) {
         val waiting = requestQueue.map { it.taskId }
         if (waiting.isEmpty()) return
-        serviceScope.launch {
+        val writes = waiting.mapNotNull { queuedWrites[it] }
+        launchTracked {
+            writes.joinAll()
             runCatching { logDao.failNonTerminalForTaskIds(waiting, reason) }
                 .onFailure { Log.w(TAG, "Failed to close queued log rows", it) }
         }
@@ -1358,6 +1498,11 @@ class InferenceService : Service(), TranscriptionListener {
                 ?: ChunkNavState(totalChunks).also { chunkNavState = it }
             active.onChunkCompleted(chunkIndex, chunkText)
             renderChunkNavNotification()
+            // TASK-1203: the reading-mode preview grows on the same
+            // per-chunk cadence (never per token: this callback IS the
+            // chunk boundary). Single-chunk jobs never reach this arm, so a
+            // short note's first notification stays the result itself.
+            postProgressiveReadingPreview(active)
         } else {
             // Single-chunk / non-chunk interim: legacy behavior, no navigation.
             updateNotification(
@@ -1385,6 +1530,87 @@ class InferenceService : Service(), TranscriptionListener {
             startTimeMillis = transcriptionStartTime
         )
     }
+
+    /**
+     * TASK-1203: resolves the per-task progressive-reading context. The
+     * result-notification predicate is derived from the SAME facts
+     * [onSuccess] derives its own from (the orchestrator's
+     * isShareRequest is exactly source == SOURCE_SHARE), so a preview and
+     * its result can never disagree about whether a result follows. A
+     * preference-read failure degrades to the enum's own default (SHEET):
+     * the preview is an enhancement, and unlike postResult's unprotected
+     * read a failed one must never kill the run. (postResult keeps its
+     * own pre-existing behavior there; an interim orphaned by a failed
+     * result post is retired by the builder's stale timeout, the same
+     * backstop that covers a process death.)
+     */
+    private suspend fun resolveReadingInterim(request: PendingRequest): ReadingInterimContext? {
+        if (!postsResultNotification(
+                isShareRequest = request.source == SOURCE_SHARE,
+                source = request.source,
+                catchup = request.catchup)) {
+            return null
+        }
+        val mode = ReadingMode.fromName(
+            runCatching { preferencesManager.readingMode.first() }.getOrNull())
+        if (mode == ReadingMode.NOTIFICATION) return null
+        return ReadingInterimContext(
+            taskId = request.taskId,
+            readingMode = mode,
+            senderName = request.voiceNoteSender(),
+            sourcePackage = request.sourcePackage,
+            cancelIntent = cancelTaskProgressivePendingIntent(request.taskId),
+        )
+    }
+
+    /**
+     * TASK-1203: one progressive-reading preview post per completed chunk.
+     * The id is allocated from the result allocator on the FIRST preview
+     * and reused for every later post, and the result notification re-posts
+     * the same id at completion: one notification slot from first text to
+     * final text, no flicker, no stacking.
+     */
+    private fun postProgressiveReadingPreview(state: ChunkNavState) {
+        val ctx = readingInterim ?: return
+        val partial = state.accumulatedText()
+        if (partial.isBlank()) return
+        val snap = state.snapshot()
+        val id = progressivePreviewId ?: ResultNotificationFactory.nextNotificationId()
+            .also { progressivePreviewId = it }
+        resultNotificationFactory.postProgressiveReading(
+            id = id,
+            readingMode = ctx.readingMode,
+            partialText = partial,
+            taskId = ctx.taskId,
+            senderName = ctx.senderName,
+            sourcePackage = ctx.sourcePackage,
+            completedChunks = snap.liveIndex + 1,
+            totalChunks = snap.totalChunks,
+            firstPostedAt = transcriptionStartTime,
+            cancelIntent = ctx.cancelIntent,
+        )
+    }
+
+    /** TASK-1203: drops the live progressive preview (error, cancel, and the per-task belt). */
+    private fun cancelProgressiveReading() {
+        progressivePreviewId?.let(notificationManager::cancel)
+        progressivePreviewId = null
+    }
+
+    /**
+     * TASK-1203: the progressive interim's Cancel action, built once per
+     * task (see ReadingInterimContext). The FIXED request code re-uses one
+     * cached PendingIntent across tasks: FLAG_UPDATE_CURRENT re-points it
+     * at each task's run, and at most one preview is ever live; see
+     * RC_CANCEL_TASK_PROGRESSIVE.
+     */
+    private fun cancelTaskProgressivePendingIntent(taskId: String) =
+        android.app.PendingIntent.getService(
+            this,
+            RC_CANCEL_TASK_PROGRESSIVE,
+            AudioRequestIntent.cancelTask(this, taskId),
+            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        )
 
     private fun handleChunkNavAction(action: String) {
         val state = chunkNavState ?: return
@@ -1545,6 +1771,12 @@ class InferenceService : Service(), TranscriptionListener {
         val fromVoiceNote = request?.source == SOURCE_VOICE_NOTE
         sendSuccessReply(taskId, annotatedResult)
         forgetRequester(taskId)
+        // TASK-1203: hand the progressive preview's id to the result post.
+        // Consumed HERE, synchronously inside the run, so the per-task
+        // finally's cancel belt (which runs once processRequest returns)
+        // can never race this coroutine's later post.
+        val progressiveNotificationId = progressivePreviewId
+        progressivePreviewId = null
         // Every completed task moves the model-recency source: re-derive the
         // launcher's dynamic share shortcuts. Metadata-only side effect on the
         // service scope (IO), must never reach the result path.
@@ -1570,7 +1802,9 @@ class InferenceService : Service(), TranscriptionListener {
             // exactly as before.
             val saveResult =
                 if (isShareRequest || !isPartial) {
-                    saveTranscriptToFileIfEnabled(resultText, sourcePackage, segments, failedChunkCount, request?.originTimestampMs)
+                    saveTranscriptToFileIfEnabled(taskId, resultText, sourcePackage, segments, failedChunkCount,
+                        originTimestampMs = request?.originTimestampMs,
+                        audioFilePath = request?.filePath)
                 } else {
                     TranscriptFileSaver.SaveResult.NotConfigured
                 }
@@ -1608,7 +1842,8 @@ class InferenceService : Service(), TranscriptionListener {
                     repetitionSuspected = repetitionSuspected,
                     originTag = "InferenceService",
                     fromVoiceNote = fromVoiceNote,
-                    senderName = request?.senderName.takeIf { fromVoiceNote },
+                    senderName = request?.voiceNoteSender(),
+                    notificationId = progressiveNotificationId,
                 )
             }
         }
@@ -1627,6 +1862,10 @@ class InferenceService : Service(), TranscriptionListener {
     ) {
         sendErrorReply(taskId, errorCode, errorMessage)
         forgetRequester(taskId)
+        // TASK-1203: the error notification posts on its own id; a failed
+        // run's half-grown preview must not linger beside it (the per-task
+        // finally repeats this; both are cancel-and-clear, so idempotent).
+        cancelProgressiveReading()
         // TASK-307: in-app failures get the same notification as share failures.
         // The Logs row records the error either way, but a user actively waiting on
         // an in-app transcription had no immediate signal unless they expanded the row.
@@ -1732,6 +1971,7 @@ class InferenceService : Service(), TranscriptionListener {
      *  notification (TASK-722's failure reason and GH #128's destination
      *  folder ride it). */
     private suspend fun saveTranscriptToFileIfEnabled(
+        taskId: String,
         text: String,
         sourcePackage: String?,
         segments: List<TimedSegment>,
@@ -1739,12 +1979,28 @@ class InferenceService : Service(), TranscriptionListener {
         /** TASK-1040: stamps the auto-save filename with the original
          *  message moment when the source carried one. */
         originTimestampMs: Long? = null,
+        /** GH #223 (TASK-1195): the request's audio path; named after its
+         *  stem only when the source-name preference is on AND the path
+         *  carries a real display name ([ExportFileNamer.realSourceName]
+         *  rejects the app-generated staging shapes). */
+        audioFilePath: String? = null,
     ): TranscriptFileSaver.SaveResult {
         return withContext(Dispatchers.IO) {
             // ONE resolution: two reads could pair a fresh signature text
             // with a stale position when a preference edit lands between them.
             val sig = TranscriptSignature.effectiveSpec(
                 preferencesManager, getString(R.string.signature_default_text))
+            // GH #223: the naming gate rides the same read block; OFF (the
+            // default) keeps today's names byte-for-byte.
+            val sourceFileName = if (preferencesManager.autoSaveSourceNames.first()) {
+                ExportFileNamer.realSourceName(audioFilePath)
+            } else null
+            // GH #211: the Markdown spec only materializes when the format
+            // is MD; specFor reads the summary column only when a summary
+            // can reach the file, so TXT saves cost no database read.
+            val markdown = MarkdownExport.specFor(this@InferenceService, preferencesManager) {
+                logDao.summaryByTaskId(taskId)
+            }
             TranscriptFileSaver.saveAuto(
                 this@InferenceService,
                 preferencesManager.outputFolderUri.first(),
@@ -1753,6 +2009,8 @@ class InferenceService : Service(), TranscriptionListener {
                 originTimestampMs = originTimestampMs,
                 signature = sig.text,
                 signaturePosition = sig.position,
+                markdown = markdown,
+                sourceFileName = sourceFileName,
             )
         }
     }

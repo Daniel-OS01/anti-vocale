@@ -85,18 +85,31 @@ class VoiceNoteTreeGrantResolveUriTest {
     }
 
     @Test
-    fun `a watched-folder note resolves and dedups under its own sandbox name`() = runBlocking {
-        // The namespaced sandbox copy (watched_ prefix) answers for the
-        // watched source's note: same file name, never either WhatsApp
-        // client's copy (the existing-copy shortcut, pinned per source).
-        val copy = sandboxCopy("voicenote_watched_note.m4a")
-        val watchedTree = android.provider.DocumentsContract.buildTreeDocumentUri(
-            com.antivocale.app.util.TreeUris.EXTERNAL_STORAGE_AUTHORITY, "primary:Music/Signal").toString()
+    fun watchedRecopyStagesFreshBytesWithoutOverwritingPreviousArrival() = runBlocking {
+        val previous = sandboxCopy("voicenote_watched_note.m4a")
         val grant = treeGrant(FakePreferencesManager())
-        assertEquals(
-            VoiceNoteTreeGrant.ResolveOutcome.Resolved(copy.absolutePath),
-            grant.resolve(watchedTree, "/storage/emulated/0/Music/Signal/note.m4a",
-                VoiceNoteSource.WATCHED_FOLDER, preCopyGate = null))
+        io.mockk.mockkObject(SharedAudioHandler)
+        try {
+            every { SharedAudioHandler.copyToAppStorage(any(), any(), any(), any(), any()) } answers {
+                val target = java.io.File(previous.parentFile, arg<String>(3))
+                target.writeText("new")
+                SharedAudioHandler.CopyResult.Success(target.absolutePath)
+            }
+            val paths = List(2) {
+                val result = grant.resolve(tree, "/Music/note.m4a", VoiceNoteSource.WATCHED_FOLDER, preCopyGate = null)
+                (result as VoiceNoteTreeGrant.ResolveOutcome.Resolved).path
+            }
+            assertNotEquals(paths.first(), paths.last())
+            assertEquals("opus", previous.readText())
+            assertEquals("new", java.io.File(paths.last()).readText())
+        } finally {
+            io.mockk.unmockkObject(SharedAudioHandler)
+        }
+    }
+
+    @Test
+    fun oversizedWatchedNamesUseRandomStorage() {
+        assertEquals(null, VoiceNoteTreeGrant.watchedCopyName("ä".repeat(120) + ".m4a"))
     }
 
     private val tree = android.provider.DocumentsContract.buildTreeDocumentUri(

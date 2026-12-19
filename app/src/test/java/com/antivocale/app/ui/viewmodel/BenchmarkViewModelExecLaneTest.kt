@@ -1,0 +1,338 @@
+package com.antivocale.app.ui.viewmodel
+
+import android.content.Context
+import com.antivocale.app.benchmark.BenchmarkManager
+import com.antivocale.app.benchmark.BenchmarkResult
+import com.antivocale.app.data.ExternalModelStore
+import com.antivocale.app.data.PreferencesManager
+import com.antivocale.app.manager.LlmManager
+import com.antivocale.app.transcription.BackendConfig
+import com.antivocale.app.transcription.TranscriptionBackend
+import com.antivocale.app.transcription.TranscriptionBackendManager
+import io.mockk.coEvery
+import io.mockk.every
+import io.mockk.just
+import io.mockk.mockk
+import io.mockk.runs
+import io.mockk.verify
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+/**
+ * TASK-1176: the Cohere card's benchmark drives the exec lane. The VM must
+ * route the cohere-transcribe entry id to the llm backend instance with a
+ * LiteRTConfig over the resolved litertlm bundle FILE (not the variant dir
+ * the click passes), key the result under the ENTRY id (never the shared
+ * llm backend id, or a Cohere run would overwrite the Gemma card's cached
+ * result), and cancel through LlmManager.cancelRunner (the runner's
+ * blocking waitFor only unblocks when the PROCESS is destroyed).
+ *
+ * TASK-912: the engine now lives in BenchmarkCoordinator (the VM is a thin
+ * relay so the test SPI's benchmark op drives the same run). These tests
+ * still drive the VM's public surface, pinning the extraction; the
+ * ownerCleared tests below drive the coordinator directly.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class BenchmarkViewModelExecLaneTest : ViewModelTeardownTest() {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val benchmarkManager = mockk<BenchmarkManager>(relaxed = true)
+    private val backendManager = mockk<TranscriptionBackendManager>()
+    private val preferencesManager = mockk<PreferencesManager>(relaxed = true)
+    private val externalModelStore = mockk<ExternalModelStore>(relaxed = true)
+    private val llmManager = mockk<LlmManager>(relaxed = true)
+    private val appContext = mockk<Context>(relaxed = true)
+
+    /** The llm backend instance the route must resolve (relaxed: id only). */
+    private val llmBackend = mockk<TranscriptionBackend>(relaxed = true) {
+        every { id } returns "llm"
+    }
+
+    private val capturedConfigs =
+        java.util.concurrent.ConcurrentLinkedQueue<Pair<BackendConfig, String?>>()
+
+    @Before
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+        every { backendManager.getBackend("cohere-transcribe") } returns llmBackend
+        every { backendManager.getBackend("llm") } returns llmBackend
+        coEvery {
+            benchmarkManager.runBenchmark(any(), any(), any(), any())
+        } answers {
+            capturedConfigs.add(secondArg<BackendConfig>() to arg<String>(3))
+            Result.success(BenchmarkResult(
+                modelId = "cohere-transcribe", inferenceTimeMs = 1,
+                audioDurationSeconds = 10f, peakMemoryMb = 1f))
+        }
+    }
+
+    private fun coordinator(): com.antivocale.app.benchmark.BenchmarkCoordinator =
+        com.antivocale.app.benchmark.BenchmarkCoordinator(
+            benchmarkManager, backendManager, preferencesManager,
+            externalModelStore, appContext, llmManager)
+
+    private fun vm(): BenchmarkViewModel = register(BenchmarkViewModel(coordinator()))
+
+    private suspend fun awaitRun() {
+        io.mockk.coVerify(timeout = 10_000) {
+            benchmarkManager.runBenchmark(any(), any(), any(), any())
+        }
+    }
+
+    @Test
+    @kotlinx.coroutines.ExperimentalCoroutinesApi
+    fun `cohere entry routes to the llm backend with a LiteRTConfig over the bundle file`() = kotlinx.coroutines.test.runTest {
+        val dir = tmp.newFolder("cohere-transcribe-nano-it")
+        File(dir, "cohere-transcribe-2.0-nano_it_int8.litertlm").writeText("x")
+
+        val vm = vm()
+        vm.startBenchmark("cohere-transcribe", dir.absolutePath, "Cohere nano it")
+        awaitRun()
+
+        val (config, resultModelId) = capturedConfigs.peek()
+        assertEquals(dir.resolve("cohere-transcribe-2.0-nano_it_int8.litertlm").absolutePath,
+            (config as BackendConfig.LiteRTConfig).modelPath)
+        assertEquals("cohere-transcribe", resultModelId)
+    }
+
+    @Test
+    fun `a missing bundle file fails into the existing folder-missing state`() = kotlinx.coroutines.test.runTest {
+        val dir = tmp.newFolder("cohere-transcribe-nano-empty")
+        every {
+            appContext.getString(com.antivocale.app.R.string.benchmark_model_folder_missing,
+                "cohere-transcribe")
+        } returns "missing cohere-transcribe"
+
+        val vm = vm()
+        vm.startBenchmark("cohere-transcribe", dir.absolutePath, "Cohere")
+        // Routing (and the dir walk) happens on IO; await the error state.
+        val state = kotlinx.coroutines.withTimeout(10_000) {
+            vm.benchmarkState.first {
+                it is com.antivocale.app.benchmark.BenchmarkState.Error
+            } as com.antivocale.app.benchmark.BenchmarkState.Error
+        }
+        assertEquals("missing cohere-transcribe", state.message)
+        assertNull(capturedConfigs.peek())
+    }
+
+    /**
+     * Code-review round: cancelRunner fires only while the benchmark's own
+     * run is genuinely in flight, so this test HOLDS the run open (the
+     * manager answer blocks on a latch) and cancels mid-flight; a completed
+     * run must answer cancel without touching the lane (the next test).
+     */
+    @Test
+    @kotlinx.coroutines.ExperimentalCoroutinesApi
+    // Review F5: the real-time latches below race runTest's default 10s
+    // dispatch timeout, so this test carries its own generous timeout.
+    fun `cancel destroys the runner subprocess through cancelRunner`() = kotlinx.coroutines.test.runTest(timeout = 60.seconds) {
+        val dir = tmp.newFolder("cohere-transcribe-nano-en")
+        File(dir, "cohere.litertlm").writeText("x")
+
+        val runStarted = java.util.concurrent.CountDownLatch(1)
+        val runHold = java.util.concurrent.CountDownLatch(1)
+        coEvery { benchmarkManager.runBenchmark(any(), any(), any(), any()) } answers {
+            runStarted.countDown()
+            runHold.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            capturedConfigs.add(secondArg<BackendConfig>() to arg<String>(3))
+            Result.success(BenchmarkResult(
+                modelId = "cohere-transcribe", inferenceTimeMs = 1,
+                audioDurationSeconds = 10f, peakMemoryMb = 1f))
+        }
+
+        val vm = vm()
+        vm.startBenchmark("cohere-transcribe", dir.absolutePath, "Cohere nano en")
+        check(runStarted.await(5, java.util.concurrent.TimeUnit.SECONDS)) { "run never started" }
+        // Review R3: the cancel's Boolean is computed in the same critical
+        // section as the cancel itself.
+        assertTrue(vm.cancelBenchmark())
+        runHold.countDown()
+
+        verify(exactly = 1) { llmManager.cancelRunner() }
+    }
+
+    /**
+     * Code-review round: cancelRunner fires ONLY while the benchmark's own
+     * run is in flight, so an idle dialog must not touch the lane.
+     */
+    @Test
+    fun `cancel with no run in flight never touches the runner`() {
+        assertEquals(false, vm().cancelBenchmark())
+
+        verify(exactly = 0) { llmManager.cancelRunner() }
+    }
+
+
+
+    @Test
+    fun `resolveBundleFile finds the litertlm file under the variant dir`() {
+        val dir = tmp.newFolder("cohere-transcribe-nano-en")
+        val nested = File(dir, "nested").apply { mkdirs() }
+        File(dir, "notes.txt").writeText("x")
+        val bundle = File(nested, "cohere-transcribe-2.0-nano_en_int8.litertlm").apply { writeText("x") }
+
+        val coordinator = coordinator()
+        assertEquals(bundle.absolutePath, coordinator.resolveBundleFile(dir.absolutePath)?.absolutePath)
+        assertNull(coordinator.resolveBundleFile(tmp.root.absolutePath + "/does-not-exist"))
+    }
+
+    /**
+     * TASK-912: a cleared owner (the dialog's ViewModel going away) cancels
+     * ONLY its own scope's run and kills the exec-lane runner for it; an
+     * async-lane run the SPI started must survive the tab navigation.
+     */
+    @Test
+    // Review F5's timeout rationale: real-time latches race runTest's
+    // default dispatch timeout.
+    fun `ownerCleared cancels its own run but not another scope's`() = kotlinx.coroutines.test.runTest(timeout = 60.seconds) {
+        val dir = tmp.newFolder("cohere-transcribe-nano-it")
+        File(dir, "cohere.litertlm").writeText("x")
+
+        val runStarted = java.util.concurrent.CountDownLatch(1)
+        val runHold = java.util.concurrent.CountDownLatch(1)
+        coEvery { benchmarkManager.runBenchmark(any(), any(), any(), any()) } answers {
+            runStarted.countDown()
+            runHold.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            Result.success(BenchmarkResult(
+                modelId = "cohere-transcribe", inferenceTimeMs = 1,
+                audioDurationSeconds = 10f, peakMemoryMb = 1f))
+        }
+
+        // The SPI-style owner: its own scope, NOT the ViewModel's.
+        val asyncLane = register(kotlinx.coroutines.CoroutineScope(
+            Dispatchers.IO + kotlinx.coroutines.SupervisorJob()))
+        val coordinator = coordinator()
+        coordinator.startBenchmark("cohere-transcribe", dir.absolutePath, "Cohere", asyncLane)
+        check(runStarted.await(5, java.util.concurrent.TimeUnit.SECONDS)) { "run never started" }
+
+        // A different scope clearing (the dialog going away) must leave the
+        // async-lane run untouched: no runner kill while it is in flight.
+        val dialogScope = register(kotlinx.coroutines.CoroutineScope(
+            Dispatchers.Unconfined + kotlinx.coroutines.SupervisorJob()))
+        coordinator.ownerCleared(dialogScope)
+        verify(exactly = 0) { llmManager.cancelRunner() }
+
+        // The run's own owner clearing cancels it and destroys the runner.
+        coordinator.ownerCleared(asyncLane)
+        runHold.countDown()
+        verify(exactly = 1) { llmManager.cancelRunner() }
+    }
+
+    /**
+     * TASK-912: with nothing left in flight, a cleared owner resets the
+     * presentation state, exactly as the per-ViewModel state flow died with
+     * the ViewModel before the extraction (the next dialog composes fresh).
+     */
+    @Test
+    fun `ownerCleared with an idle run clears the presentation state`() = kotlinx.coroutines.test.runTest(timeout = 60.seconds) {
+        val dir = tmp.newFolder("cohere-transcribe-nano-idle")
+        File(dir, "cohere.litertlm").writeText("x")
+
+        val coordinator = coordinator()
+        val dialogScope = register(kotlinx.coroutines.CoroutineScope(
+            Dispatchers.Unconfined + kotlinx.coroutines.SupervisorJob()))
+        coordinator.startBenchmark("cohere-transcribe", dir.absolutePath, "Cohere", dialogScope)
+        // The setUp mock answers success immediately; the launch rides IO
+        // (REAL time), so a virtual-time withTimeout inside runTest would
+        // expire before the state ever lands. Poll on the wall clock.
+        val deadline = System.currentTimeMillis() + 10_000
+        while (coordinator.state.value !is com.antivocale.app.benchmark.BenchmarkState.Complete) {
+            check(System.currentTimeMillis() < deadline) { "run never completed" }
+            Thread.sleep(50)
+        }
+        assertEquals("Cohere", coordinator.targetName.value)
+
+        coordinator.ownerCleared(dialogScope)
+        assertTrue(coordinator.state.value is com.antivocale.app.benchmark.BenchmarkState.Idle)
+        assertEquals("", coordinator.targetName.value)
+    }
+
+    /**
+     * Review R2: closing the dialog (dismiss) must not wipe the
+     * presentation under a FOREIGN in-flight run (an SPI-lane benchmark
+     * would read idle until its next progress write); the owner's dismiss
+     * still resets.
+     */
+    @Test
+    fun `dismiss keeps a foreign in-flight run visible and resets for its owner`() = kotlinx.coroutines.test.runTest(timeout = 60.seconds) {
+        val dir = tmp.newFolder("cohere-transcribe-nano-dismiss")
+        File(dir, "cohere.litertlm").writeText("x")
+
+        val runStarted = java.util.concurrent.CountDownLatch(1)
+        val runHold = java.util.concurrent.CountDownLatch(1)
+        coEvery { benchmarkManager.runBenchmark(any(), any(), any(), any()) } answers {
+            // Write Running(0.5) synchronously inside the run, like the
+            // production onProgress path does, then hold.
+            thirdArg<(Float) -> Unit>().invoke(0.5f)
+            runStarted.countDown()
+            runHold.await(5, java.util.concurrent.TimeUnit.SECONDS)
+            Result.success(BenchmarkResult(
+                modelId = "cohere-transcribe", inferenceTimeMs = 1,
+                audioDurationSeconds = 10f, peakMemoryMb = 1f))
+        }
+
+        val asyncLane = register(kotlinx.coroutines.CoroutineScope(
+            Dispatchers.IO + kotlinx.coroutines.SupervisorJob()))
+        val dialogScope = register(kotlinx.coroutines.CoroutineScope(
+            Dispatchers.Unconfined + kotlinx.coroutines.SupervisorJob()))
+        val coordinator = coordinator()
+        coordinator.startBenchmark("cohere-transcribe", dir.absolutePath, "Cohere", asyncLane)
+        check(runStarted.await(5, java.util.concurrent.TimeUnit.SECONDS)) { "run never started" }
+
+        // Foreign dismiss: the Running state survives untouched.
+        coordinator.dismissBenchmark(dialogScope)
+        val running = coordinator.state.value as com.antivocale.app.benchmark.BenchmarkState.Running
+        assertEquals(0.5f, running.progress, 0.001f)
+
+        // The owner's clear cancels and resets.
+        coordinator.ownerCleared(asyncLane)
+        runHold.countDown()
+        assertTrue(coordinator.state.value is com.antivocale.app.benchmark.BenchmarkState.Idle)
+    }
+
+    /**
+     * Review R4: a non-owner clear (an unrelated tab navigation) must not
+     * erase the rerun target of a finished SPI run - the dialog's Retry
+     * button keeps working.
+     */
+    @Test
+    fun `a non-owner clear keeps the rerun target alive`() = kotlinx.coroutines.test.runTest(timeout = 60.seconds) {
+        val dir = tmp.newFolder("cohere-transcribe-nano-rerun")
+        File(dir, "cohere.litertlm").writeText("x")
+
+        val asyncLane = register(kotlinx.coroutines.CoroutineScope(
+            Dispatchers.IO + kotlinx.coroutines.SupervisorJob()))
+        val dialogScope = register(kotlinx.coroutines.CoroutineScope(
+            Dispatchers.Unconfined + kotlinx.coroutines.SupervisorJob()))
+        val coordinator = coordinator()
+        coordinator.startBenchmark("cohere-transcribe", dir.absolutePath, "Cohere", asyncLane)
+        val deadline = System.currentTimeMillis() + 10_000
+        while (coordinator.state.value !is com.antivocale.app.benchmark.BenchmarkState.Complete) {
+            check(System.currentTimeMillis() < deadline) { "run never completed" }
+            Thread.sleep(50)
+        }
+
+        coordinator.ownerCleared(dialogScope)
+        coordinator.rerunBenchmark(dialogScope)
+        // The rerun target survived the non-owner clear: a SECOND run fires.
+        io.mockk.coVerify(timeout = 10_000, exactly = 2) {
+            benchmarkManager.runBenchmark(any(), any(), any(), any())
+        }
+    }
+}

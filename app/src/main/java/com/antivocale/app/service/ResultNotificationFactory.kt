@@ -24,6 +24,10 @@ import com.antivocale.app.util.TranscriptSignature
 import com.antivocale.app.util.AppNotificationChannel
 import com.antivocale.app.util.LanguageNames
 import com.antivocale.app.ui.AppNavigation
+import com.antivocale.app.ui.BubbleActivity
+import com.antivocale.app.ui.ReadingMode
+import com.antivocale.app.ui.TranscriptSheetActivity
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Everything needed to (re)build one result notification (TASK-327). */
@@ -436,6 +440,14 @@ class ResultNotificationFactory(private val context: Context) {
         originTag: String,
         fromVoiceNote: Boolean = false,
         senderName: String? = null,
+        /**
+         * TASK-1203: the id a progressive interim already posted on (the
+         * service pre-allocated it from the same allocator at the first
+         * multi-chunk preview). Null (every other caller) allocates as
+         * before; the pre-allocated handoff makes the final notification
+         * replace the growing preview in place, one shade slot end to end.
+         */
+        notificationId: Int? = null,
     ) {
         // TASK-598 F5 + TASK-757 review: the caller passes the ALREADY
         // annotated form (it derives it for the auto-copy arm); re-running
@@ -446,7 +458,10 @@ class ResultNotificationFactory(private val context: Context) {
         val prefs = perAppPreferencesManager.prefsOrDefault(sourcePackage)
         val sig = TranscriptSignature.effectiveSpec(
             preferencesManager, context.getString(R.string.signature_default_text))
-        val id = nextNotificationId()
+        // TASK-1200: the reading-mode routing resolves at post time (the
+        // sheet only exists for a task the row will name).
+        val readingMode = ReadingMode.fromName(preferencesManager.readingMode.first())
+        val id = notificationId ?: nextNotificationId()
         val spec = ResultNotificationSpec(
             transcriptionText = text,
             signatureText = sig.text,
@@ -470,8 +485,102 @@ class ResultNotificationFactory(private val context: Context) {
             fromVoiceNote = fromVoiceNote,
             senderName = senderName,
         )
-        postIfPermitted(id, build(spec, prefs))
+        postIfPermitted(id, build(spec, prefs, readingMode))
         Log.i(originTag, "Showed result notification (${text.length} chars), source=$sourcePackage, showShare=${prefs.showShareAction} (id=$id)")
+    }
+
+    /**
+     * TASK-1203: posts one progressive-reading interim on [id] (the SAME id
+     * the completed result will re-post, so the system replaces the growing
+     * preview with the final text instead of stacking a second slot). The
+     * caller owns the cadence (one post per completed chunk, never per
+     * token) and the id's lifetime (cancel it when no result will follow).
+     *
+     * [readingMode] must not be NOTIFICATION: the plain mode keeps today's
+     * behavior (the interim PROCESSING notification only, no preview).
+     */
+    fun postProgressiveReading(
+        id: Int,
+        readingMode: ReadingMode,
+        partialText: String,
+        taskId: String,
+        senderName: String?,
+        sourcePackage: String?,
+        completedChunks: Int,
+        totalChunks: Int,
+        firstPostedAt: Long,
+        cancelIntent: PendingIntent,
+    ) {
+        postIfPermitted(id, progressiveReadingNotification(
+            readingMode, partialText, taskId, senderName, sourcePackage,
+            completedChunks, totalChunks, firstPostedAt, cancelIntent))
+        Log.i(TAG, "Progressive reading preview: chunk $completedChunks/$totalChunks, ${partialText.length} chars (id=$id, mode=$readingMode)")
+    }
+
+    /**
+     * TASK-1203: the progressive interim's builder. The two reading modes
+     * preview the same accumulated text: SHEET as BigTextStyle (readable
+     * expanded in the shade), BUBBLE as the conversation skin's single
+     * message (each chunk re-post grows the preview the bubble shows).
+     * Every post is silent and alert-once (progress must not ring per
+     * chunk); the completed result keeps its own first-post alert. The
+     * preview shows the TAIL of the accumulated text capped at
+     * [INTERIM_PREVIEW_CHAR_LIMIT]: the newest words are the changing
+     * content, so a saturated head would read as frozen, while any run
+     * short enough to fit shows its whole text.
+     *
+     * The bubble message's OWN timestamp is the post time, deliberately
+     * unlike [ResultNotificationSpec.firstPostedAt] (and setWhen): a
+     * growing preview whose message time ticks forward reads live, while a
+     * frozen run-start time reads stale; the result's static message keeps
+     * firstPostedAt as before.
+     *
+     * Not [android.app.Notification.FLAG_ONGOING] and not auto-cancel: a
+     * swipe mid-run may be overridden by the next chunk's post (the text
+     * grew), but a process death mid-run (the OEM-freezer class this app
+     * documents) must never leave an undismissable notification behind.
+     * The same death class is why the interim carries
+     * [INTERIM_STALE_TIMEOUT_MS]: no finally ever runs for a killed
+     * process, so the timeout is the one backstop that retires an
+     * abandoned preview without a sweep. Every chunk post resets it (a
+     * re-post restarts the clock), and the completed result replaces the
+     * interim long before it can fire on a live run; the bound comfortably
+     * exceeds the longest legal transcription (the 2h streaming ceiling).
+     */
+    fun progressiveReadingNotification(
+        readingMode: ReadingMode,
+        partialText: String,
+        taskId: String,
+        senderName: String?,
+        sourcePackage: String?,
+        completedChunks: Int,
+        totalChunks: Int,
+        firstPostedAt: Long,
+        cancelIntent: PendingIntent,
+    ): Notification {
+        val preview = tailPreview(partialText)
+        val builder = NotificationCompat.Builder(context, AppNotificationChannel.TRANSCRIPTION_RESULT.id)
+            .setContentTitle(context.getString(R.string.app_name))
+            .setContentText(preview)
+            .setSmallIcon(android.R.drawable.ic_menu_manage)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setSilent(true)
+            .setOnlyAlertOnce(true)
+            .setWhen(firstPostedAt)
+            .setSubText(context.getString(R.string.chunk_nav_live_subtext, completedChunks, totalChunks))
+            .setContentIntent(buildLaunchPendingIntent(taskId,
+                if (readingMode == ReadingMode.BUBBLE) ReadingMode.SHEET else readingMode))
+            .setTimeoutAfter(INTERIM_STALE_TIMEOUT_MS)
+        if (readingMode == ReadingMode.BUBBLE) {
+            applyConversationSkin(builder, taskId, senderName, sourcePackage, preview, System.currentTimeMillis())
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(preview))
+        }
+        builder.addAction(
+            android.R.drawable.ic_menu_close_clear_cancel,
+            context.getString(R.string.action_cancel),
+            cancelIntent)
+        return builder.build()
     }
 
     /**
@@ -503,7 +612,21 @@ class ResultNotificationFactory(private val context: Context) {
         }
     }
 
-    fun build(spec: ResultNotificationSpec, prefs: AppNotificationPreferences): Notification {
+    /**
+     * [readingMode] (TASK-1200) picks the content-intent target: SHEET
+     * routes the tap to the translucent transcript sheet over the source
+     * app, NOTIFICATION keeps the pre-1200 main-app launch. BUBBLE
+     * (TASK-1201) re-skins the notification as a conversation the system
+     * floats as an Android Bubble; below the bubble gates it routes like
+     * SHEET. No default: every builder decides (a forgotten parameter must
+     * not silently pin an arm when the arms are the whole point of the
+     * setting).
+     */
+    fun build(
+        spec: ResultNotificationSpec,
+        prefs: AppNotificationPreferences,
+        readingMode: ReadingMode,
+    ): Notification {
         val text = spec.transcriptionText
         // One split pass: skip it entirely for unpageable oversized texts.
         val oversized = text.length > TranscriptPager.MAX_PAGED_LENGTH
@@ -528,13 +651,24 @@ class ResultNotificationFactory(private val context: Context) {
         val displayed = if (paged) pages[pageIndex] else text
         val contentText = if (!paged && oversized) text.take(CHAR_PREVIEW_LIMIT) + "…" else displayed
 
+        // TASK-1201: the bubble needs a task id (the expanded
+        // BubbleActivity's whole content address). The API gate lives in
+        // ReadingMode.fromName: below it a stored BUBBLE resolves to SHEET
+        // before it ever reaches the builder, and the system-wide bubble
+        // toggle itself just renders the conversation notification in the
+        // shade (no crash, tap still reads in place).
+        val bubble = readingMode == ReadingMode.BUBBLE && spec.taskId != null
+        // The shade tap under BUBBLE keeps the sheet arm: the bubble's own
+        // expansion rides the BubbleMetadata intent, and a bubble-less
+        // render of the conversation notification still reads in place.
+        val routedMode = if (readingMode == ReadingMode.BUBBLE) ReadingMode.SHEET else readingMode
+
         val builder = NotificationCompat.Builder(context, AppNotificationChannel.TRANSCRIPTION_RESULT.id)
             .setContentTitle(title)
             .setContentText(contentText)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(displayed))
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setContentIntent(buildLaunchPendingIntent(spec.taskId))
+            .setContentIntent(buildLaunchPendingIntent(spec.taskId, routedMode))
             .setWhen(spec.firstPostedAt)
             .setOnlyAlertOnce(spec.repost)
             .setAutoCancel(true)
@@ -543,6 +677,12 @@ class ResultNotificationFactory(private val context: Context) {
                 context.getString(R.string.copy),
                 copyPendingIntent(text, spec)
             )
+
+        if (bubble) {
+            spec.taskId?.let { applyConversationSkin(builder, spec, it, displayed) }
+        } else {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText(displayed))
+        }
 
         // On-device finding (TASK-327 Task 8, Realme RMX3853 / Android 16): the shade
         // renders at most three action buttons, collapsed AND expanded. On middle
@@ -723,7 +863,25 @@ class ResultNotificationFactory(private val context: Context) {
         )
     }
 
-    private fun buildLaunchPendingIntent(highlightTaskId: String?): PendingIntent {
+    private fun buildLaunchPendingIntent(highlightTaskId: String?, readingMode: ReadingMode): PendingIntent {
+        // TASK-1200: the sheet arm. The task id is the sheet's whole
+        // content address (it reloads the row from the database); without
+        // one there is nothing to read in place, so the tap keeps the
+        // legacy main-app launch. The request code stays per-taskId like
+        // the main-app arm: the components differ, so the two arms' cached
+        // PendingIntents never collide, while distinct tasks stay distinct.
+        if (readingMode == ReadingMode.SHEET && highlightTaskId != null) {
+            // The ONE builder (TASK-1207 reuse review): the sheet arm and the
+            // debug SPI's op=sheet_open share launchIntent, so the flags (the
+            // CLEAR_TOP anti-stacking fix) and extras have one owner.
+            val sheetIntent = TranscriptSheetActivity.launchIntent(context, highlightTaskId)
+            return PendingIntent.getActivity(
+                context,
+                highlightTaskId.hashCode(),
+                sheetIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
         val openIntent = Intent(context, MainActivity::class.java).apply {
             if (highlightTaskId != null) {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -739,6 +897,79 @@ class ResultNotificationFactory(private val context: Context) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
     }
+
+    /**
+     * TASK-1201: the bubble arm's notification skin. The proven mechanism
+     * (OP_BUBBLE_SPIKE, device 2026-12-10): MessagingStyle with a Person,
+     * a published long-lived conversation shortcut the metadata
+     * references, and BubbleMetadata whose expanded activity is
+     * BubbleActivity. The transcript preview rides the style's last (only)
+     * message; everything else about the notification (actions, subtext,
+     * paging) is unchanged. Publishing happens here so every post and
+     * repost path satisfies the shortcut-before-notification ordering by
+     * construction.
+     */
+    private fun applyConversationSkin(
+        builder: NotificationCompat.Builder,
+        spec: ResultNotificationSpec,
+        taskId: String,
+        preview: String,
+    ) = applyConversationSkin(
+        builder, taskId, spec.senderName, spec.sourcePackage, preview, spec.firstPostedAt)
+
+    /**
+     * TASK-1203: the skin's minimal parameter set, shared by the result arm
+     * above and the progressive interim below. [senderName] follows the
+     * result derivation (a voice-note label only); the interim MUST derive
+     * the same conversation identity or the system treats the growing
+     * preview and the final result as two conversations.
+     */
+    private fun applyConversationSkin(
+        builder: NotificationCompat.Builder,
+        taskId: String,
+        senderName: String?,
+        sourcePackage: String?,
+        preview: String,
+        timestamp: Long,
+    ) {
+        val conversation = BubbleConversations.forResult(context, senderName, sourcePackage, taskId)
+        BubbleConversations.publish(context, conversation)
+        val self = androidx.core.app.Person.Builder()
+            .setName(context.getString(R.string.app_name))
+            .build()
+        builder.setStyle(
+            NotificationCompat.MessagingStyle(self)
+                .addMessage(preview, timestamp, conversation.person))
+            .setShortcutId(conversation.shortcutId)
+            .addPerson(conversation.person)
+            .setBubbleMetadata(bubbleMetadata(taskId, conversation))
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+    }
+
+    /**
+     * FLAG_MUTABLE is not optional: the system attaches bubble launch
+     * extras to this PendingIntent and rejects an immutable one with "Not
+     * posted. PendingIntents attached to bubbles must be mutable" (device
+     * evidence, RMX3853, 2026-12-10). desiredHeight is the maintainer's
+     * spike pick (BubbleConversations owns the formula). autoExpandBubble
+     * is set although the system ignores it for background posts (the
+     * docs restrict it to user-action contexts); where honored, the
+     * bubble opens at the chosen height.
+     */
+    private fun bubbleMetadata(taskId: String, conversation: BubbleConversation) =
+        NotificationCompat.BubbleMetadata.Builder(
+            PendingIntent.getActivity(
+                context,
+                taskId.hashCode(),
+                Intent(context, BubbleActivity::class.java)
+                    .putExtra(BubbleActivity.EXTRA_TASK_ID, taskId),
+                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            ),
+            BubbleConversations.bubbleIcon(context, conversation),
+        )
+            .setDesiredHeight(BubbleConversations.bubbleDesiredHeightDp(context))
+            .setAutoExpandBubble(true)
+            .build()
 
     /** TASK-820: the message cases [saveOutcomeMessage] decides between. */
     sealed interface SaveOutcomeMessage {
@@ -805,6 +1036,30 @@ class ResultNotificationFactory(private val context: Context) {
 
         /** Preview truncation for the non-pageable oversized path, unchanged from the previous implementations. */
         const val CHAR_PREVIEW_LIMIT = 100
+
+        /** TASK-1203: the progressive interim's preview cap (binder-safe by
+         *  two orders of magnitude; the full text still arrives with the
+         *  result, whose own paging handles any length). */
+        const val INTERIM_PREVIEW_CHAR_LIMIT = 4_000
+
+        /**
+         * TASK-1203: how long an un-refreshed interim may live (the
+         * freezer-kill backstop; see progressiveReadingNotification).
+         * Four hours: twice the 2h streaming ceiling, so no live run can
+         * ever see its preview time out between chunks.
+         */
+        const val INTERIM_STALE_TIMEOUT_MS = 4L * 60L * 60L * 1000L
+
+        /**
+         * TASK-1203: the interim's preview window. The newest words are
+         * the changing content, so a saturated HEAD would read as frozen;
+         * the window shows the tail, ellipsized at the head only when the
+         * accumulated text outgrows [limit]. Any run short enough to fit
+         * shows its whole text. Pure: the cap is unit-testable here,
+         * outside the notification shadow's own text handling.
+         */
+        fun tailPreview(text: String, limit: Int = INTERIM_PREVIEW_CHAR_LIMIT): String =
+            if (text.length <= limit) text else "…" + text.takeLast(limit)
 
         private const val CONFIDENCE_MEDIUM_THRESHOLD = 0.5f
 

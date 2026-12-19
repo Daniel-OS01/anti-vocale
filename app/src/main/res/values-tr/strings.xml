@@ -110,6 +110,10 @@
     <string name="speaker_skipped_native_labels">Konuşmacı etiketleri atlandı: transkripsiyon zaten konuşmacı etiketleri içeriyor.</string>
     <string name="speaker_skipped_memory_budget">Konuşmacı etiketleri atlandı: bu kayıt bu cihazda çözümlemek için çok uzun.</string>
     <string name="speaker_skipped_resumed_stint">Konuşmacı etiketleri atlandı: sürdürülen bir çalışma konuşma zaman çizelgesini yeniden oluşturmaz.</string>
+    <string name="refinement_skipped_load_failed">İnceltme atlandı: seçilen model yüklenemedi; hızlı modelin metni teslim edildi.</string>
+    <string name="refinement_skipped_inference_failed">İnceltme başarısız: seçilen model metin üretmedi; hızlı modelin metni teslim edildi.</string>
+    <string name="refinement_skipped_loop">İnceltme atlandı: seçilen model döngüye girdi; hızlı modelin metni teslim edildi.</string>
+    <string name="refinement_skipped_collapse">İnceltme atlandı: seçilen modelin çıktısı çöktü; hızlı modelin metni teslim edildi.</string>
     <string name="summary_partial_note">(transkriptin bazı bölümleri özetlenemedi)</string>
     <string name="copy_summary">Özeti kopyala</string>
     <string name="copy_original">Orijinali kopyala</string>
@@ -132,6 +136,9 @@
     <string name="tour_title_models">Bir model indirin</string>
     <string name="tour_body_welcome">Transkripsiyon tamamen bu telefonda çalışır; sesiniz asla telefonu terk etmez. Başlamadan önce üç kısa işaret.</string>
     <string name="tour_title_welcome">Anti-Vocale\'e hoş geldiniz</string>
+    <string name="tour_title_reading_mode">Sonuçlar nasıl açılsın?</string>
+    <string name="tour_body_reading_mode">Bir transkript bittiğinde, bildirimine dokunmak metni kullandığın uygulamanın üzerinde yarım ekran bir panoda, yüzen bir baloncukta ya da eskisi gibi uygulamanın listesinde açabilir. Ne istediğini seç; bunu istediğin zaman ayarlardan değiştirebilirsin.</string>
+    <string name="tour_bubble_caveat">Bazı telefonlarda (ColorOS) baloncuk bir kez genişletilmiş olarak açılır ve sonrasında yüzen bir baloncuk bırakmaz.</string>
     <string name="voice_message_duration">sesli mesaj</string>
     <string name="source_was_video">Kaynak: video dosyası</string>
     <string name="processed_in">%1$s içinde işlendi</string>
@@ -170,6 +177,8 @@
     <!-- Whisper model -->
     <string name="whisper_title">Whisper</string>
     <string name="whisper_description">Çok dilli konuşma tanıma</string>
+    <string name="cohere_transcribe_name">Cohere Transcribe 2 Nano</string>
+    <string name="cohere_transcribe_description">~%1$dMB • Çok dilli ASR • cihazda en iyi kalite</string>
     <string name="whisper_small_title">Whisper Small</string>
     <string name="whisper_small_description">~%1$dMB • Daha düşük doğruluk, özellikle gürültülü seste • Dil otomatik algılaması güvenilmez (varsayılan: uygulama dili) • Yalnızca düşük özellikli cihazlar için</string>
     <string name="whisper_turbo_title">Whisper Turbo</string>
@@ -409,6 +418,20 @@
     <string name="add_in_settings">Ayarlar\'da ekle</string>
     <string name="recommended">Önerilen</string>
     <string name="best_italian_badge">En İyi İtalyanca</string>
+    <!-- TASK-1179: metric card strings; the comparison block itself was removed in TASK-1197 -->
+    <string name="metric_accuracy_label">Doğruluk</string>
+    <string name="metric_speed_label">Hız</string>
+    <string name="metric_awards_provenance">Ödül sıralamaları uygulamanın ölçümlü model karşılaştırmasından gelir.</string>
+    <string name="metric_value_accuracy_percent">%1$s%%</string>
+    <string name="metric_speed_level_1">Çok düşük</string>
+    <string name="metric_speed_level_2">Düşük</string>
+    <string name="metric_speed_level_3">Orta</string>
+    <string name="metric_speed_level_4">Yüksek</string>
+    <string name="metric_speed_level_5">Çok yüksek</string>
+    <string name="metric_award_accuracy">En doğru</string>
+    <string name="metric_award_speed">En hızlı</string>
+    <string name="metric_award_compactness">En kompakt</string>
+    <string name="metric_award_languages">En çok dil</string>
     <string name="downloading">İndiriliyor…</string>
     <string name="connecting_to_huggingface">HuggingFace\'e bağlanılıyor…</string>
     <string name="cancel_download">İndirmeyi İptal Et</string>
@@ -544,6 +567,11 @@
     <!-- Settings Tab - Auto-Copy -->
     <string name="auto_copy_title">Otomatik Kopyalama</string>
     <string name="auto_copy_description">Hazır metni panoya kopyalar. Bildirimden manuel kopyalama da mümkündür.</string>
+    <string name="reading_mode_title">Bildirimlerden sonuçları açma</string>
+    <string name="reading_mode_description">Pano, transkripti kullandığın uygulamanın üzerinde yarım ekran katman olarak gösterir. Baloncuk, transkripti sohbetin üzerinde yüzen bir sohbet baloncuğunda gösterir. Uygulama, eskisi gibi transkript listesini açar. Bazı telefonlarda (ColorOS) baloncuk bir kez genişletilmiş olarak açılır ve sonrasında yüzen bir baloncuk bırakmaz.</string>
+    <string name="reading_mode_option_sheet">Geçerli uygulamanın üzerinde pano</string>
+    <string name="reading_mode_option_notification">Uygulamayı aç</string>
+    <string name="reading_mode_option_bubble">Geçerli uygulamanın üzerinde baloncuk</string>
 
     <!-- Settings Tab - Output Folder -->
     <string name="output_folder_title">Klasöre otomatik kaydetme</string>
@@ -576,9 +604,11 @@
     <string name="summary_preset_summary">Özet</string>
     <string name="summary_preset_action_items">Yapılacaklar</string>
     <string name="summary_preset_meeting_minutes">Toplantı tutanağı</string>
+    <string name="summary_preset_clean_text">Temiz metin</string>
     <string name="summary_preset_custom">Özel</string>
     <string name="summary_preset_action_items_prompt">Bu transkripsiyondaki yapılacakları her satıra bir madde düşecek şekilde kısa bir liste olarak yaz, transkripsiyonun dilinde. Belirtildiyse sorumluları ve süreleri dahil et. Sadece listeyi yaz.</string>
     <string name="summary_preset_meeting_minutes_prompt">Bu transkripsiyondan toplantı tutanağı yaz: konuşulan konular, alınan kararlar ve sorumlularıyla yapılacaklar, transkripsiyonun dilinde. İsimleri ve sayıları koru. Sadece tutanağı yaz.</string>
+    <string name="summary_preset_clean_text_prompt">Transkripti okunabilir şekilde temizleyerek döndür: hiçbir şey katmayan duraklamaları ve dolgu sözcüklerini (ııı, yani, yani ben derken salt dolgu) cümleleri akıcı bağlayarak kaldır, çekinceleri ve görüşleri (muhtemelen, belki, sanırım) ve konuşmacının her ifadesini koru, konuşmacının kendi düzeltmelerini yalnızca düzeltilmiş değeri tutarak uygula. İçerik ekleme, çıkarma veya çevirme; transkriptin dilinde kal. Yalnızca temiz metni döndür.</string>
 
     <string name="punctuation_default_prompt">Bu transkripte noktalama ve büyük harfler ekle. Her kelimeyi tam yazıldığı gibi koru; hiçbir şeyi düzeltme, çevirme, ekleme veya çıkarma. Yalnızca düzeltilmiş transkripti yaz.</string>
     <!-- Settings Tab - Smart Summary (TASK-121.4) -->
@@ -607,6 +637,7 @@
     <string name="share_format_no_cues">Bu kayıtta saklı zaman damgası yok; zaman damgalı seçenekler düz metin paylaşacak.</string>
     <string name="share_format_txt_file_audio_name">Ses dosyasının adını taşıyan metin dosyası (%1$s)</string>
     <string name="share_format_txt_file_audio_name_date">Ses dosyasının adını ve tarihi taşıyan metin dosyası (%1$s)</string>
+    <string name="share_format_txt_timed_file_audio_name">Sese göre adlandırılmış zaman damgalı metin dosyası (%1$s)</string>
     <string name="share_format_original_audio">Orijinal ses</string>
     <string name="share_audio">Sesi paylaş</string>
 
@@ -940,6 +971,7 @@
     </plurals>
     <string name="interrupted_run_notifications_title">Kesilen metin çıkarma bildirimleri</string>
     <string name="interrupted_run_notifications_description">Uygulamanın yeniden başlatılmasıyla kesilen metin çıkarmalarının sonraki açılışta kapatılması durumunda bildirim göster.</string>
+    <string name="notifications_permission_grant_hint">Bildirimler kapalı. Uygulama ayarlarını açıp etkinleştirmek için dokunun; tamamlanan transkripsiyonlar bildirim olarak gelir.</string>
     <string name="action_dismiss">Kapat</string>
 
     <!-- Model Info Overlay -->
@@ -988,6 +1020,8 @@
 <string name="model_info_best_for_nemotron">Uzun sesler için akışlı metin çıkarma</string>
 <string name="model_info_notes_nemotron">Düşük gecikmeli akış transdüseri. Akış başına dil seçeneğiyle çok dilli otomatik algılama.</string>
     <string name="model_info_best_for_gemma">Metin + ses görevleri için çok kipli LLM</string>
+    <string name="model_info_best_for_cohere_transcribe">Bu dil için cihazda ölçülen en iyi kalite (~%1$d MB)</string>
+    <string name="model_info_notes_cohere">Yalnızca kendi dilinde kod çözür; yerleşik çalıştırıcı tüm klibi 30 saniyelik pencerelerle işler; uygulamanın iş parçacığı ayarı burada geçerli değil</string>
     <string name="model_info_notes_gemma">Saf ASR için optimize değil. Metin üretimiyle birleşik ses anlama gibi gelişmiş özellikler için kullanın.</string>
     <string name="model_info_benchmark_wer">Sözcük Hata Oranı (İtalyanca): %.1f%%</string>
     <string name="benchmark_busy">%1$s üzerinde bir transkripsiyon çalışıyor; model boşta olduğunda kıyaslamayı tekrar çalıştır</string>
@@ -1008,6 +1042,7 @@
     <string name="share_target_gemma">Anti-Vocale (Gemma)</string>
     <string name="share_target_nemotron">Anti-Vocale (Nemotron)</string>
     <string name="share_target_gigaam">Anti-Vocale (GigaAM)</string>
+    <string name="share_target_cohere">Anti-Vocale (Cohere Transcribe)</string>
     <string name="share_target_external">Anti-Vocale (External)</string>
     <string name="share_shortcut_transcribe_with">%1$s ile metne çıkar</string>
     <string name="external_none_imported">İçe aktarılan harici model yok</string>
@@ -1020,6 +1055,10 @@
     <string name="external_importing_file">%1$s içe aktarılıyor (%2$d/%3$d)…</string>
     <string name="external_import_cancelled">İndirme iptal edildi</string>
     <string name="external_import_failed">İçe aktarma başarısız: %1$s</string>
+    <plurals name="external_import_ambiguous_sherpa_subtree">
+        <item quantity="one">Bu depo %1$d adet sherpa-onnx model klasörü içeriyor. Hugging Face\'te istediğiniz dilin klasörünü açın, adresini kopyalayın ve buraya yapıştırın.</item>
+        <item quantity="other">Bu depo %1$d adet sherpa-onnx model klasörü içeriyor. Hugging Face\'te istediğiniz dilin klasörünü açın, adresini kopyalayın ve buraya yapıştırın.</item>
+    </plurals>
     <string name="external_imported">%1$s içe aktarıldı</string>
     <!-- TASK-924: the builtin-restore arm of the offline bundle transfer -->
     <string name="bundle_restored_builtin">%1$s geri yüklendi</string>
@@ -1101,6 +1140,11 @@
     <string name="voice_note_watched_folder_card_desc">Mesajları okumak için diğer uygulamanın kaydettiği klasöre bir kez erişim verin (bu cihazın deposundaki herhangi bir klasör):</string>
     <string name="voice_note_watched_folder_sheet_step2">Diğer uygulamanın sesli mesajları kaydettiği klasörü açın (örneğin Music › Signal):</string>
     <string name="voice_note_watched_folder_sheet_step3">Bu klasör seçiliyken (açmadan) BU KLASÖRÜ KULLAN\'a, ardından İZİN VER\'e dokunun.</string>
+    <!-- TASK-1187 (GH #222): the received-only gate, per WhatsApp client. -->
+    <string name="voice_note_incoming_only_title">Yalnızca alınan sesli notlar</string>
+    <string name="voice_note_incoming_only_description">Transkriptleri saatte okumak için: kendi kaydedip gönderdiğin sesli notları atlar, böylece yalnızca başkalarından alınan notlar yazıya dökülür. Alınan bir not, bildirimiyle tanınır; bu yüzden medya otomatik indirmesi kapalıyken, sohbeti ekranda açıkken ya da sessize alınmış bir sohbetten gelen bir not kaçabilir ve atlanabilir; bu özellik WhatsApp medya otomatik indirmesi açıkken en iyi çalışır. Atlanan bir nota yalnızca süresini ölçmek için okunur, sonra silinir. Gönderen tanıma ve bildirim erişimi gerektirir.</string>
+    <string name="voice_note_incoming_only_disabled_hint">Bunu kullanmak için aşağıdaki sesli not gönderen tanımayı açın ve bildirim erişimi verin.</string>
+    <string name="voice_note_incoming_only_skipped_count">Atlanan gönderilen sesli notlar: %1$d</string>
     <string name="share_targets_description">İndirilen her model sistem menüsünde ayrı bir seçenek olarak görünür. Sesi seçilen model işler.</string>
     <string name="advanced_sharing_toggle">İndirilen modelleri göster</string>
     <string name="share_targets_models_info">İndirilen her model paylaşım menüsünde ayrı bir öğe olarak görünür. Model silindiğinde menüden kalkar.</string>
@@ -1175,11 +1219,20 @@
     <string name="subtitle_timeout_description">Altyazılı videonun seçim bildirimi kendi kendine transkript başlamadan ne kadar bekler.</string>
     <string name="transcript_export_format_title">Otomatik kayıt dosyası biçimi</string>
     <string name="transcript_export_format_description">Otomatik kayıt klasörüne kaydedilen dosyaların biçimi. Zaman damgalı biçimler yalnızca transkripsiyon zaman verisi ürettiğinde yazılır.</string>
+    <string name="auto_save_source_names_title">Dosyaları kaynak sese göre adlandır</string>
+    <string name="auto_save_source_names_description">Otomatik kaydedilen dosyalar kaynak ses dosyasının adını alır (Voice-Note.opus, Voice-Note.txt, Voice-Note_timed.txt, Voice-Note.srt olur). Kapalıyken geçerli ad, tarih ve ilk kelimelerle korunur.</string>
     <string name="transcript_export_format_txt">Düz metin</string>
     <string name="transcript_export_format_txt_timed">Zaman damgalı metin (deneysel)</string>
     <string name="transcript_export_format_srt">SRT altyazıları (deneysel)</string>
     <string name="transcript_export_format_srt_word">Kelime zamanlı SRT altyazıları (deneysel)</string>
     <string name="transcript_export_format_vtt">WebVTT altyazıları (deneysel)</string>
+    <string name="transcript_export_format_md">Markdown (.md)</string>
+    <string name="markdown_export_content_title">Markdown dosyasının içeriği</string>
+    <string name="markdown_export_content_transcript">Sadece transkripsiyon</string>
+    <string name="markdown_export_content_summary">Sadece AI özeti</string>
+    <string name="markdown_export_content_both">Transkripsiyon ve AI özeti</string>
+    <string name="markdown_heading_transcript">Transkripsiyon</string>
+    <string name="markdown_heading_summary">AI özeti</string>
     <string name="settings_search_hint">Ayarları ara…</string>
     <plurals name="settings_search_matches">
         <item quantity="one">%1$d eşleşme</item>

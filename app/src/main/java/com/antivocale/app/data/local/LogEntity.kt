@@ -40,7 +40,9 @@ data class LogEntity(
      *  no change; null on pre-v5 rows). */
     val rawTranscript: String? = null,
     /** TASK-121.4: the AI summary of a long transcript, attached as metadata
-     *  (null when the pass never fired or degraded; null on pre-v6 rows). */
+     *  (null when the pass never fired or degraded; null on pre-v6 rows).
+     *  TASK-1165: under the CLEAN_TEXT preset this column legitimately
+     *  carries a transcript-length cleaned copy, not only a short recap. */
     val summary: String? = null,
     /** TASK-494: stable token for why an attended summary attempt produced
      *  none: guards, context limit, no model, or generation failure. Null on
@@ -137,15 +139,24 @@ data class LogEntity(
     val segmentsInParts: Boolean = false,
 )
 
+/**
+ * The ONE owner of the raw-status-column mapping (TASK-1207: the reading
+ * hosts' lean probe and [LogEntity.toLogEntry] share it). Explicit legacy
+ * alias: rows written before the QUEUED/PROCESSING split (GH #51) stored
+ * "PENDING" for both meanings. Anything else unknown throws
+ * IllegalArgumentException (code review: inside the reading refresh that
+ * throw is a retried-then-bounded failure, never an immediate loud crash;
+ * other callers still see the exception surface).
+ */
+fun parseLogStatus(raw: String): LogEntry.Status =
+    if (raw == "PENDING") LogEntry.Status.PROCESSING else LogEntry.Status.valueOf(raw)
+
 fun LogEntity.toLogEntry(): LogEntry = LogEntry(
     id = id,
     timestamp = timestamp,
     taskId = taskId,
     type = LogEntry.Type.valueOf(type),
-    // Explicit legacy alias: rows written before the QUEUED/PROCESSING split (GH #51)
-    // stored "PENDING" for both meanings. Anything else unknown fails loudly rather
-    // than silently rendering as in-progress forever.
-    status = if (status == "PENDING") LogEntry.Status.PROCESSING else LogEntry.Status.valueOf(status),
+    status = parseLogStatus(status),
     prompt = prompt,
     result = result,
     errorMessage = errorMessage,

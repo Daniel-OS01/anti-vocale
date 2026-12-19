@@ -41,6 +41,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -57,7 +58,11 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.style.TextDecoration
 import com.antivocale.app.R
+import com.antivocale.app.ui.TestTags
 import com.antivocale.app.ui.DeviceFitSuggestion
+import com.antivocale.app.ui.MetricAwards
+import com.antivocale.app.ui.variantMetricPlacementFor
+import com.antivocale.app.ui.VariantMetricPlacement
 import com.antivocale.app.ui.AppNavigation
 import com.antivocale.app.ui.DeepLinkImport
 import androidx.compose.ui.unit.dp
@@ -73,11 +78,12 @@ import com.antivocale.app.data.catalog.BundledCatalog
 import com.antivocale.app.data.catalog.CatalogDisplay
 import com.antivocale.app.data.catalog.CatalogEntry
 import com.antivocale.app.data.catalog.CatalogStringKeys
+import com.antivocale.app.ui.components.MetricAwardChip
+import com.antivocale.app.ui.components.VariantMetricLine
 import com.antivocale.app.data.download.DownloadState
 import com.antivocale.app.service.InferenceService
 import com.antivocale.app.transcription.BuiltInBackendIds
 import com.antivocale.app.transcription.CatalogVariantUi
-import com.antivocale.app.transcription.titleFormatArgs
 import com.antivocale.app.transcription.descriptionFormatArgs
 import com.antivocale.app.transcription.resourceTitlePair
 import com.antivocale.app.transcription.Language
@@ -451,7 +457,10 @@ fun ModelTab(
                         viewModel.listLitertLmModels(uiState.litertLmUrlInput)
                         showLitertLmUrlDialog = false
                     },
-                    enabled = uiState.litertLmUrlInput.isNotBlank() && !uiState.litertLmImporting
+                    enabled = uiState.litertLmUrlInput.isNotBlank() && !uiState.litertLmImporting,
+                    // 2026-12-18 sweep: the busy gate holds this disabled
+                    // through a multi-GB import.
+                    colors = com.antivocale.app.ui.components.accessibleTextButtonColors(),
                 ) {
                     Text(stringResource(android.R.string.ok))
                 }
@@ -658,6 +667,12 @@ fun ModelTab(
         // quality axis reads ModelAccuracy internally and NEVER renders
         // inline (TASK-658).
         val fitContext = LocalContext.current
+        // TASK-1161: the Cohere entry hides when the runner binary is not
+        // packaged in this build (release/nightly until the distribution
+        // decision); static for the process lifetime, so remembered bare.
+        val cohereRunnerPresent = remember(fitContext) {
+            com.antivocale.app.transcription.OmniRunnerExecutor.runnerPresent(fitContext)
+        }
         val fitTier = remember(fitContext) {
             DeviceCompatibility.ramTier(fitContext)
         }
@@ -700,18 +715,18 @@ fun ModelTab(
         // card absent from a stub build must not inflate the summary; the
         // rare orphan-cleanup card that still renders stays uncounted).
         val fitVisibleTotal = if (!fitActive) 0
-            else remember(viewModel.catalogEntries, filterLanguageCode) {
+            else remember(viewModel.catalogEntries, filterLanguageCode, cohereRunnerPresent) {
                 viewModel.catalogEntries.count { entry ->
-                    !BuiltInBackendIds.hiddenOnStubBuild(entry.id) &&
+                    !BuiltInBackendIds.hiddenOnThisBuild(entry.id, cohereRunnerPresent) &&
                         filterVariants(
                             CatalogVariantUi.forEntry(entry.id), filterLanguageCode
                         ) { it.supportedLanguageCodes }.isNotEmpty()
                 }
             }
-        val fitEligibleCount = remember(viewModel.catalogEntries, fitEligible) {
+        val fitEligibleCount = remember(viewModel.catalogEntries, fitEligible, cohereRunnerPresent) {
             if (fitEligible == null) 0
             else viewModel.catalogEntries.count {
-                !BuiltInBackendIds.hiddenOnStubBuild(it.id) && fitEligible(it).isNotEmpty()
+                !BuiltInBackendIds.hiddenOnThisBuild(it.id, cohereRunnerPresent) && fitEligible(it).isNotEmpty()
             }
         }
 
@@ -804,7 +819,7 @@ fun ModelTab(
             // orphaned dir offers Clear, never a fresh download of an
             // unloadable engine. (A corrupted dir on a FULL build still
             // hits Idle; there the re-download is loadable, so benign.)
-            if (BuiltInBackendIds.hiddenOnStubBuild(entry.id)
+            if (BuiltInBackendIds.hiddenOnThisBuild(entry.id, cohereRunnerPresent)
                 && !catalogStates[entry.id].hasCleanupWork()) return@forEach
             val visibleVariants = remember(entry.id, filterLanguageCode, fitFilterOn, fitBudgetMb) {
                 val afterLanguage = filterVariants(CatalogVariantUi.forEntry(entry.id), filterLanguageCode) { it.supportedLanguageCodes }
@@ -885,7 +900,9 @@ fun ModelTab(
                 OutlinedButton(
             onClick = { showLitertLmUrlDialog = true },
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-            enabled = !uiState.litertLmImporting
+            enabled = !uiState.litertLmImporting,
+            // 2026-12-18 sweep: a multi-GB import disables this for minutes.
+            colors = com.antivocale.app.ui.components.accessibleOutlinedButtonColors(),
                 ) {
             ImportActionLabel(Icons.Default.CloudDownload, R.string.litertlm_import_from_url)
                 }
@@ -1247,8 +1264,15 @@ private fun CuratedLanguageSection(
                     // No profile recommends whistle today; a future one
                     // inherits the hide (a curated card would offer the
                     // download, which the present-state exception above
-                    // deliberately does not extend here).
-                    if (BuiltInBackendIds.hiddenOnStubBuild(recommendation.entryId)) return@forEach
+                    // deliberately does not extend here). TASK-1161: the
+                    // same hide covers a Cohere recommendation on builds
+                    // without the runner binary.
+                    if (BuiltInBackendIds.hiddenOnThisBuild(
+                            recommendation.entryId,
+                            com.antivocale.app.transcription.OmniRunnerExecutor
+                                .runnerPresent(context),
+                        )
+                    ) return@forEach
                     val entry = BundledCatalog.byId(recommendation.entryId)
                     val variants = entry?.let {
                         CatalogVariantUi.forEntry(it.id).filter { variant ->
@@ -1466,6 +1490,8 @@ private fun CuratedCommunityCard(
                 // schema-1 name/licence/streaming transport) rides the import.
                 onClick = { viewModel.importExternalFromCatalogEntry(entry) },
                 enabled = importState !is ModelViewModel.ExternalImportState.Importing,
+                // 2026-12-18 sweep: whole-import disabled window.
+                colors = com.antivocale.app.ui.components.accessibleButtonColors(),
             ) {
                 Icon(Icons.Default.CloudDownload, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
@@ -1544,6 +1570,8 @@ private fun RemoteOmnivoiceServiceCard(
                     onClick = onUse,
                     enabled = !isTranscribing,
                     modifier = Modifier.align(Alignment.End),
+                    // 2026-12-18 sweep: disabled through whole live runs.
+                    colors = com.antivocale.app.ui.components.accessibleOutlinedButtonColors(),
                 ) {
                     Text(stringResource(R.string.use_model))
                 }
@@ -1604,7 +1632,9 @@ private fun CatalogModelSection(
             ?: CatalogVariantUi.of(entry.id).let { it.titleResId to it.titleFormatArgs }
     }
     val entryTitleResId = entryTitleResolved.first
-    val entryDescriptionResId = (entry.description as? CatalogDisplay.Resource)?.key?.let { CatalogStringKeys.resolve(it) }
+    val entryDescriptionResId = remember(entry) {
+        (entry.description as? CatalogDisplay.Resource)?.key?.let { CatalogStringKeys.resolve(it) }
+    }
     // TASK-946: catalog displays may format catalog-derived values (the
     // language count; a variant's download size) in their declared slot
     // order (see PlaceholderSlot); the args DERIVE from the catalog here
@@ -1618,6 +1648,22 @@ private fun CatalogModelSection(
     // slot-bearing title can actually exist (whistle_name), and the
     // description path renders plain when its resId is null.
     val entryDescriptionFormatArgs = remember(entry) { entry.descriptionFormatArgs() }
+    // Round 3: a pure function of the SHOWN variants; since TASK-1197 the
+    // placement gates only the per-variant metric line (the header
+    // comparison block and the chip placement gate are gone).
+    val metricPlacement = remember(entry, visibleVariants) {
+        variantMetricPlacementFor(entry, visibleVariants.mapNotNull { entry.variant(it.variantName) })
+    }
+    // Entries this BUILD hides from the Models tab (stub whistle, runner-less
+    // Cohere) cannot carry a category badge: the winners scan skips them so
+    // the badge lands on a visible card instead of vanishing.
+    val visibleEntryIds = remember(context) {
+        val runnerPresent = com.antivocale.app.transcription.OmniRunnerExecutor.runnerPresent(context)
+        BundledCatalog.entries()
+            .filter { !BuiltInBackendIds.hiddenOnThisBuild(it.id, runnerPresent) }
+            .map { it.id }
+            .toSet()
+    }
     // TASK-796: the entry title carries FLAG EMOJI for its languages when
     // it is monolingual/few-language (the shared LanguageFlags.titled;
     // multilingual entries render the title unchanged).
@@ -1667,6 +1713,23 @@ private fun CatalogModelSection(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
+                        // TASK-1197 follow-up (maintainer, 2026-12-15): the
+                        // benchmark sheet that explained the award chips is
+                        // gone with the histogram section, so the chips would
+                        // render with no source. One caption states where the
+                        // rankings come from, only when a visible variant of
+                        // this entry actually carries an award.
+                        if (remember(entry, visibleEntryIds) {
+                                visibleVariants.any {
+                                    MetricAwards.forVariant(entry.id, it.variantName, visibleEntryIds).any()
+                                }
+                            }) {
+                            Text(
+                                text = stringResource(R.string.metric_awards_provenance),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                         // GH #49: declare the audio-length capability BEFORE download
                         val entryLimit = remember(entry) { audioLimitForCatalogEntry(entry) }
                         AudioLimitLabel(entryLimit)
@@ -1701,6 +1764,10 @@ private fun CatalogModelSection(
                 val needsExtraction = state.variantsNeedingExtraction.contains(variant.variantName)
                 val isOrphaned = state.orphanedVariants.contains(variant.variantName)
                 ModelVariantCard(
+                    // TASK-1159: entry id + variant name, the pair the
+                    // download/use dialogs key on; entry id alone would
+                    // collide across a multi-variant entry's cards.
+                    modifier = Modifier.testTag(TestTags.modelCard(entry.id, variant.variantName)),
                     state = ModelVariantCardState(
                         variant = variant,
                         // The whole entry resolves to one active backend; mark the card active
@@ -1724,16 +1791,44 @@ private fun CatalogModelSection(
                             // TASK-870: on stub builds an orphaned dir
                             // must offer the clear affordance, never a
                             // fresh download of an unloadable engine (the
-                            // 866 hide-exception's residual corner).
+                            // 866 hide-exception's residual corner);
+                            // TASK-1161 extends the same corner to builds
+                            // without the Cohere runner binary.
                             isOrphaned && (needsExtraction
-                                || BuiltInBackendIds.hiddenOnStubBuild(entry.id)) -> DownloadButtonState.Orphaned
+                                || BuiltInBackendIds.hiddenOnThisBuild(
+                                    entry.id,
+                                    com.antivocale.app.transcription.OmniRunnerExecutor
+                                        .runnerPresent(context),
+                                )) -> DownloadButtonState.Orphaned
                             needsExtraction -> DownloadButtonState.NeedsExtraction
                             variantState?.partialDownload != null -> DownloadButtonState.PartiallyDownloaded
                             else -> DownloadButtonState.Idle
                         }
                     ),
                     downloadButtonTextResId = R.string.download,
+                    // Round 7: badgesPresent mirrors, as DATA, everything the
+                    // lambda below can emit (the empty-FlowRow trap: gating on
+                    // lambda nullability would leave the line's padding as a
+                    // stray gap when nothing renders).
+                    badgesPresent =
+                        MetricAwards.forVariant(entry.id, variant.variantName, visibleEntryIds)
+                            .isNotEmpty() ||
+                            !DeviceFitSuggestion.fits(variant.estimatedSizeMB, heavyFitBudgetMb) ||
+                            variant.badgeKey != null ||
+                            fitBadgeWillRender(context, variant.estimatedSizeMB),
                     extraBadges = {
+                        // TASK-1179 round 3: the variant's award chips ride
+                        // the badges line under the title (round 7: off the
+                        // title row, which the chips starved), whenever the
+                        // variant carries an award. TASK-1197 removed the
+                        // header block that used to carry the single-variant
+                        // cards' chips, so this row is now their only home;
+                        // the placement gate is gone with it (a language or
+                        // device filter that narrows a family to one variant
+                        // used to lose the chips entirely).
+                        MetricAwards.forVariant(
+                            entry.id, variant.variantName, visibleEntryIds,
+                        ).forEach { award -> MetricAwardChip(award) }
                         // TASK-1021: the advisory heavy-model badge, only when
                         // the suggestion filter is OFF (with the filter on the
                         // out-of-band card is simply not shown) and a real
@@ -1782,6 +1877,10 @@ private fun CatalogModelSection(
                     // whistle would unload the warm engine and then fail the
                     // config-type check. TASK-365: the LLM entry joins the
                     // same gate (no benchmark config builder for it either).
+                    // TASK-1176: the Cohere entry's gate is FLIPPED (the
+                    // TASK-1164 interim removed): the benchmark drives the
+                    // exec lane through the llm backend instance routed to
+                    // the omni_runner subprocess (BenchmarkViewModel).
                     onBenchmarkClick = if (BuiltInBackendIds.isWhistle(entry.id)
                         || entry.id == com.antivocale.app.transcription.LlmTranscriptionBackend.BACKEND_ID) null else {
                         {
@@ -1809,7 +1908,14 @@ private fun CatalogModelSection(
                             { hook(dir, entry, variant) }
                         }
                     },
-                    onInfoClick = { onInfoClick(variant) }
+                    onInfoClick = { onInfoClick(variant) },
+                    // Round 3: the compact strip only where the placement
+                    // function says PER_VARIANT.
+                    variantMetrics = if (metricPlacement == VariantMetricPlacement.PER_VARIANT) {
+                        entry.variant(variant.variantName)?.let { catalogVariant ->
+                            { VariantMetricLine(entry, catalogVariant) }
+                        }
+                    } else null,
                 )
                 // TASK-365: the gated-repo warning (the pre-fold bespoke
                 // section's row, generalized): a requiresAuth variant with no
@@ -1993,6 +2099,18 @@ private fun FitBadge(sizeMB: Long) {
             FitChip(R.string.model_fit_chip_no_fit, MaterialTheme.colorScheme.errorContainer, MaterialTheme.colorScheme.onErrorContainer)
         else -> {}
     }
+}
+
+/**
+ * Round 7: whether [FitBadge] would emit anything for this size, the data
+ * twin of the composable's own null/comfortable early-outs. Feeds the
+ * variant card's badgesPresent flag (an empty badges line must not leave
+ * its padding behind).
+ */
+private fun fitBadgeWillRender(context: android.content.Context, sizeMB: Long): Boolean {
+    val deviceRamBytes = com.antivocale.app.audio.MemoryReadings.totalRamBytesCached(context) ?: return false
+    val fit = DeviceCompatibility.modelFitForRam(deviceRamBytes, sizeMB) ?: return false
+    return fit != DeviceCompatibility.ModelFit.Fits
 }
 
 @Composable
@@ -2319,6 +2437,8 @@ private fun ExternalModelsSection(
                 },
                 enabled = importState !is ModelViewModel.ExternalImportState.Importing,
                 modifier = Modifier.fillMaxWidth(),
+                // 2026-12-18 sweep: whole-import disabled window.
+                colors = com.antivocale.app.ui.components.accessibleButtonColors(),
             ) {
                 ImportActionLabel(Icons.Default.Link, R.string.external_import_catalog)
             }
@@ -2330,6 +2450,8 @@ private fun ExternalModelsSection(
                 onClick = folderPicker,
                 enabled = importState !is ModelViewModel.ExternalImportState.Importing,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                // 2026-12-18 sweep: whole-import disabled window.
+                colors = com.antivocale.app.ui.components.accessibleOutlinedButtonColors(),
             ) {
                 ImportActionLabel(Icons.Default.FolderOpen, R.string.external_import_device)
             }
@@ -2620,6 +2742,10 @@ private fun ExternalModelsSection(
                     // deep link may open this dialog while an import runs.
                     enabled = (selectedEntry != null || (linkMode && linkUrl.isNotBlank())) &&
                         importState !is ModelViewModel.ExternalImportState.Importing,
+                    // 2026-12-18 sweep: TASK-995 deep links open this dialog
+                    // mid-import; the busy gate can hold it disabled for the
+                    // whole import.
+                    colors = com.antivocale.app.ui.components.accessibleTextButtonColors(),
                     onClick = {
                         val entry = selectedEntry
                         val manual = if (linkMode) linkUrl.trim().isNotBlank() else false
@@ -3220,7 +3346,9 @@ private fun WipedImportsBanner(names: List<String>, onRecover: () -> Unit, onFor
     val expandStateText = stringResource(
         if (expanded) R.string.a11y_collapse else R.string.a11y_expand)
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag(TestTags.MODEL_RECOVERY_BANNER),
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.errorContainer
         ),
