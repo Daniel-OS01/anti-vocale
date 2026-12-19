@@ -420,6 +420,14 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         // re-ensure closure and the chunk's retry rides the reloaded
         // engine. Without the seam the chunk stays failed (a text gap and
         // a paragraph break where the baseline has none).
+        // Freeze the same real directory that the mid-stint reload will use.
+        val reloadDir = java.nio.file.Files.createTempDirectory("whisper-reload")
+        reloadDir.toFile().deleteOnExit()
+        every { preferencesManager.transcriptionBackend } returns flowOf("whisper")
+        every { preferencesManager.sherpaModelPath("whisper") } returns flowOf(reloadDir.toString())
+        every { preferencesManager.threadCount } returns flowOf(4)
+        every { preferencesManager.inferenceProvider } returns flowOf("cpu")
+        every { preferencesManager.keepAliveTimeout } returns flowOf(5)
         stubStream()
         stubDecode { index ->
             if (index == 2) {
@@ -433,16 +441,6 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         sessionDao.upsertSession(parked!!.copy(state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM))
 
         stubStream()
-        // The re-ensure closure reads the same preference flows the entry
-        // load does; stub them exactly like the canonical resume test or a
-        // relaxed-mock flow's first() unwinds the collect as stream-end.
-        val reloadDir = java.nio.file.Files.createTempDirectory("whisper-reload")
-        reloadDir.toFile().deleteOnExit()
-        every { preferencesManager.transcriptionBackend } returns flowOf("whisper")
-        every { preferencesManager.sherpaModelPath("whisper") } returns flowOf(reloadDir.toString())
-        every { preferencesManager.threadCount } returns flowOf(4)
-        every { preferencesManager.inferenceProvider } returns flowOf("cpu")
-        every { preferencesManager.keepAliveTimeout } returns flowOf(5)
         // The real engine's shape: dead until a reload runs. The first
         // chunk's NotInitialized marks the unload; only setActiveBackend
         // (the reload the re-ensure performs) revives it, so the plain
@@ -474,6 +472,7 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
             }
         }
         val resumed = request()
+        io.mockk.coVerify(exactly = 1) { backendManager.setActiveBackend("whisper", any(), any()) }
         // Every remaining chunk lands: the NotInitialized chunk recovered
         // through the re-ensure retry, so the text equals the baseline.
         assertEquals((0 until chunkCount).joinToString(" ") { "w$it" }, resumed.getOrNull())
