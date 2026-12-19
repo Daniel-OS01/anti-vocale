@@ -466,36 +466,10 @@
     <string name="settings_section_transcription">Transcriptie</string>
     <string name="settings_section_appearance">Uiterlijk</string>
     <string name="settings_section_advanced">Systeem &amp; integraties</string>
-    <string name="settings_section_feedback">Feedback &amp; over</string>
-    <string name="settings_feedback_send_title">Feedback sturen / probleem melden</string>
-    <string name="settings_feedback_send_description">Opent je mail-app met de details al ingevuld</string>
-    <string name="settings_feedback_translation_title">Foute vertaling melden</string>
-    <string name="settings_feedback_translation_description">Vertelt ons welke app-taal je gebruikt</string>
     <string name="settings_feedback_source_title">Broncode</string>
     <string name="settings_feedback_license_title">Licentie</string>
     <string name="settings_feedback_license_value">Apache 2.0</string>
     <string name="settings_feedback_version_title">Versie</string>
-    <string name="settings_feedback_privacy_note">Er wordt niets verstuurd zonder jouw actie; je mail-app verstuurt deze e-mail.</string>
-    <string name="faq_section_title">Veelgestelde vragen</string>
-    <string name="faq_full_link">Lees de volledige FAQ op GitHub</string>
-    <string name="faq_card_calls_title">Kunnen gesprekken of vergaderingen worden getranscribeerd?</string>
-    <string name="faq_card_calls_body">Nee. Android blokkeert het opnemen van de oproepaudio van andere apps, en Anti-Vocale ontvangt alleen wat je met hem deelt. Neem voor vergaderingen de audio op met een willekeurige recorder en deel het bestand daarna.</string>
-    <string name="faq_card_models_title">Welk model moet ik gebruiken?</string>
-    <string name="faq_card_models_body">Parakeet is de standaard: snel en nauwkeurig bij schone spraakberichten. Kies voor andere talen een model dat de jouwe dekt op het tabblad Modellen; grotere modellen zijn trager op oudere telefoons.</string>
-    <string name="faq_card_queue_title">Hoe werkt de wachtrij?</string>
-    <string name="faq_card_queue_body">Verzoeken worden één voor één uitgevoerd in volgorde van aankomst. Deel nog een spraakbericht terwijl er een verwerkt wordt, en het wacht zijn beurt af; de melding toont de positie in de wachtrij.</string>
-    <string name="faq_card_results_title">Wat betekenen de resultaatdetails?</string>
-    <string name="faq_card_results_body">Elk item bewaart het gebruikte model, de duur en de verwerkingstijd. Houd een item lang ingedrukt om opnieuw te proberen, kopiëren, verwijderen of een slecht resultaat per e-mail te melden.</string>
-    <string name="faq_card_trouble_title">Er ging iets mis</string>
-    <string name="faq_card_trouble_body">Komt er nooit een resultaat, dan heeft de telefoonfabrikant de app mogelijk in de achtergrond bevroren: bekijk het batterij-instellingenadvies in de foutmelding. Een mislukt resultaat bewaart een rapportitem met alles wat nodig is om het te diagnosticeren.</string>
-    <string name="settings_feedback_address_copied">Geen mail-app gevonden. Adres gekopieerd naar klembord: %1$s</string>
-    <string name="settings_feedback_body_version">App-versie</string>
-    <string name="settings_feedback_body_android">Android</string>
-    <string name="settings_feedback_body_device">Apparaat</string>
-    <string name="settings_feedback_body_locale">Taal</string>
-    <string name="settings_feedback_body_model">Actief model</string>
-    <string name="settings_feedback_body_your_message">Je bericht:</string>
-    <string name="settings_feedback_body_note">Je kunt de technische details hierboven verwijderen als je dat liever hebt.</string>
     <string name="oauth_connected">OAuth verbonden</string>
 
     <!-- Settings Tab - Model status -->
@@ -1158,15 +1132,6 @@
     <string name="litertlm_url_hint">https://huggingface.co/eigenaar/repo</string>
     <string name="litertlm_pick_file">Modelbestand kiezen</string>
     <string name="litertlm_no_models">Geen .litertlm-bestand gevonden in deze repository</string>
-    <!-- TASK-374: per-transcription feedback -->
-    <string name="feedback_report_transcription">Transcriptie melden</string>
-    <string name="feedback_label_task">Taak</string>
-    <string name="feedback_label_model">Model</string>
-    <string name="feedback_label_duration">Audiolengte</string>
-    <string name="feedback_label_time">Verwerkingstijd</string>
-    <string name="feedback_label_status">Status</string>
-    <string name="feedback_label_excerpt">Uittreksel van de transcriptie</string>
-    <string name="feedback_label_truncated">afgekapt</string>
     <string name="a11y_expand">Uitvouwen</string>
     <string name="a11y_collapse">Invouwen</string>
     <string name="litertlm_importing">Importeren…</string>
@@ -1202,7 +1167,6 @@
     <!-- Curated Model-tab profiles (GH #70): per-language recommendation copy -->
     <string name="curated_section_title">Voor jouw taal</string>
     <string name="curated_browse_all">Alle talen bekijken</string>
-    <string name="curated_suggest_model">Draag een model aan voor jouw taal</string>
     <string name="curated_why_distil_it">Fijngetraind voor Italiaans: de nauwkeurigste keuze</string>
     <string name="curated_why_parakeet">Zeer snel (ongeveer 17x) en nog steeds zeer nauwkeurig</string>
     <string name="curated_why_german_whisper">Fijngetraind voor Duits: de nauwkeurigste optie</string>
@@ -1255,7 +1219,7 @@
     <string name="refinement_locked_choose_preview">Kies een voorbeeldmodel</string>
     <string name="language_chip_setting_note">Alleen de modellen Whisper en SenseVoice kunnen de taal detecteren.</string>
     <string name="technical_details_title">Technische details tonen</string>
-    <string name="technical_details_description">Toon de technische verwerkingsregel (decodepad, chunks, VAD, geheugen) onder elk transcriptie-item. Standaard uit; de details zitten altijd in feedbackrapporten.</string>
+    <string name="technical_details_description">Toon de technische verwerkingsregel (decodepad, chunks, VAD, geheugen) onder elk transcriptie-item. Standaard uit.</string>
     <string name="external_family_moonshine">Moonshine</string>
     <string name="external_family_moonshine_help">Verwacht preprocess + encode + uncached/cached decode + tokens (v1) of encoder_model.ort + decoder_model_merged.ort + tokens (v2); Engels en enkele exports uit 2026</string>
     <string name="external_family_dolphin">Dolphin</string>

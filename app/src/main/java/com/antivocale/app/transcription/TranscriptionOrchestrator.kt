@@ -4914,7 +4914,7 @@ class TranscriptionOrchestrator @Inject constructor(
         // raised inside a catch block is not caught by the sibling handler
         // and would abort the service's queue loop).
         runCatching {
-            val version = com.antivocale.app.util.FeedbackHelper.currentVersionName(context)
+            val version = com.antivocale.app.util.AppLinks.currentVersionName(context)
             val provider = runCatching {
                 InferenceProvider.resolve(preferencesManager.inferenceProvider.first())
             }.getOrNull()

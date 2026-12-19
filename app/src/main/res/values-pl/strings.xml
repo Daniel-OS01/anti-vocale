@@ -340,18 +340,6 @@
     <string name="automation_guide_copy">Skopiuj polecenie testowe</string>
     <string name="automation_guide_open">Pełny przewodnik</string>
     <string name="automation_guide_no_browser">Nie znaleziono aplikacji do otwarcia przewodnika</string>
-    <string name="faq_section_title">Częste pytania</string>
-    <string name="faq_full_link">Przeczytaj pełne FAQ na GitHubie</string>
-    <string name="faq_card_calls_title">Czy transkrybuje rozmowy lub spotkania?</string>
-    <string name="faq_card_calls_body">Nie. Android blokuje nagrywanie dźwięku rozmów innych aplikacji, a anti-vocale dostaje tylko to, czym się podzielisz. Na spotkania nagraj dźwięk i udostępnij plik.</string>
-    <string name="faq_card_models_title">Który model wybrać?</string>
-    <string name="faq_card_models_body">Parakeet jest domyślny: szybki i dokładny na czystych wiadomościach głosowych. Inne języki wybierz w zakładce Modele; duże modele są wolniejsze na starszych telefonach.</string>
-    <string name="faq_card_queue_title">Jak działa kolejka?</string>
-    <string name="faq_card_queue_body">Zadania lecą po kolei wg nadejścia; powiadomienie pokazuje pozycję.</string>
-    <string name="faq_card_results_title">Co znaczą szczegóły wyniku?</string>
-    <string name="faq_card_results_body">Każdy wpis przechowuje model, czas trwania i przetwarzania. Przytrzymaj wpis, by powtórzyć, skopiować, usunąć lub zgłosić.</string>
-    <string name="faq_card_trouble_title">Coś poszło nie tak</string>
-    <string name="faq_card_trouble_body">Gdy wynik nie nadchodzi, producent mógł zamrozić aplikację w tle: skorzystaj z porady o baterii w powiadomieniu błędu. Nieudany wynik zachowuje wpis raportu.</string>
     <string name="no_app_to_open_link">Nie znaleziono aplikacji do otwarcia linku</string>
     <string name="remote_omnivoice_name">Przekazywanie zdalne</string>
     <string name="remote_offload_title">Przekazywanie zdalne (eksperymentalne)</string>
@@ -472,24 +460,10 @@
     <string name="settings_section_transcription">Transkrypcja</string>
     <string name="settings_section_appearance">Wygląd</string>
     <string name="settings_section_advanced">System i integracje</string>
-    <string name="settings_section_feedback">Opinia &amp; Informacje</string>
-    <string name="settings_feedback_send_title">Wyślij opinię / Zgłoś problem</string>
-    <string name="settings_feedback_send_description">Otwiera aplikację pocztową z wstępnie wypełnionymi szczegółami</string>
-    <string name="settings_feedback_translation_title">Zgłoś błędne tłumaczenie</string>
-    <string name="settings_feedback_translation_description">Przekazuje nam język aplikacji, którego używasz</string>
     <string name="settings_feedback_source_title">Kod źródłowy</string>
     <string name="settings_feedback_license_title">Licencja</string>
     <string name="settings_feedback_license_value">Apache 2.0</string>
     <string name="settings_feedback_version_title">Wersja</string>
-    <string name="settings_feedback_privacy_note">Nic nie jest wysyłane bez Twojego działania; tę wiadomość wysyła Twoja aplikacja pocztowa.</string>
-    <string name="settings_feedback_address_copied">Nie znaleziono aplikacji pocztowej. Adres skopiowano do schowka: %1$s</string>
-    <string name="settings_feedback_body_version">Wersja aplikacji</string>
-    <string name="settings_feedback_body_android">Android</string>
-    <string name="settings_feedback_body_device">Urządzenie</string>
-    <string name="settings_feedback_body_locale">Język</string>
-    <string name="settings_feedback_body_model">Aktywny model</string>
-    <string name="settings_feedback_body_your_message">Twoja wiadomość:</string>
-    <string name="settings_feedback_body_note">Możesz usunąć powyższe szczegóły techniczne, jeśli wolisz.</string>
     <string name="oauth_connected">Połączono przez OAuth</string>
 
     <!-- Settings Tab - Model status -->
@@ -1185,15 +1159,6 @@
     <string name="litertlm_url_hint">https://huggingface.co/owner/repo</string>
     <string name="litertlm_pick_file">Wybierz plik modelu</string>
     <string name="litertlm_no_models">W tym repozytorium nie znaleziono pliku .litertlm</string>
-    <!-- TASK-374: per-transcription feedback -->
-    <string name="feedback_report_transcription">Zgłoś transkrypcję</string>
-    <string name="feedback_label_task">Zadanie</string>
-    <string name="feedback_label_model">Model</string>
-    <string name="feedback_label_duration">Długość audio</string>
-    <string name="feedback_label_time">Czas przetwarzania</string>
-    <string name="feedback_label_status">Status</string>
-    <string name="feedback_label_excerpt">Fragment transkrypcji</string>
-    <string name="feedback_label_truncated">skrócony</string>
     <string name="a11y_expand">rozwiń</string>
     <string name="a11y_collapse">zwiń</string>
     <string name="litertlm_importing">Importowanie…</string>
@@ -1235,7 +1200,6 @@
     <string name="language_chip_re_run">Uruchom ponownie w innym języku</string>
     <string name="curated_section_title">Dla Twojego języka</string>
     <string name="curated_browse_all">Przeglądaj wszystkie języki</string>
-    <string name="curated_suggest_model">Zaproponuj model dla swojego języka</string>
     <string name="text_size_title">Rozmiar tekstu</string>
     <string name="text_size_description">Powiększ lub zmniejsz tekst aplikacji ponad rozmiar systemowy</string>
     <string name="text_scale_system">System</string>
@@ -1283,7 +1247,7 @@
     <string name="curated_why_kroko">Streaming: tekst pojawia się podczas mówienia</string>
     <string name="language_chip_setting_note">Tylko modele Whisper i SenseVoice potrafią wykryć język.</string>
     <string name="technical_details_title">Pokaż szczegóły techniczne</string>
-    <string name="technical_details_description">Pokazuje techniczny wiersz przetwarzania (ścieżkę dekodowania, fragmenty, VAD, pamięć) we wpisach transkrypcji. Domyślnie wyłączone; szczegóły są zawsze zawarte w zgłoszeniach.</string>
+    <string name="technical_details_description">Pokazuje techniczny wiersz przetwarzania (ścieżkę dekodowania, fragmenty, VAD, pamięć) we wpisach transkrypcji. Domyślnie wyłączone.</string>
     <string name="external_family_moonshine">Moonshine</string>
     <string name="external_family_moonshine_help">Wymaga preprocess + encode + uncached/cached decode + tokens (v1) lub encoder_model.ort + decoder_model_merged.ort + tokens (v2); angielski i niektóre eksporty 2026</string>
     <string name="external_family_dolphin">Dolphin</string>

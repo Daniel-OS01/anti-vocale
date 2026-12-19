@@ -332,18 +332,6 @@
     <string name="automation_guide_copy">Test komutunu kopyala</string>
     <string name="automation_guide_open">Tam kılavuz</string>
     <string name="automation_guide_no_browser">Kılavuzu açmak için uygulama bulunamadı</string>
-    <string name="faq_section_title">Sık sorulan sorular</string>
-    <string name="faq_full_link">GitHub da tüm SSS yi okuyun</string>
-    <string name="faq_card_calls_title">Aramaları veya toplantıları yazıya dökebilir mi?</string>
-    <string name="faq_card_calls_body">Hayır. Android diğer uygulamaların arama sesini kaydetmeyi engeller; anti-vocale yalnızca paylaştığınızı alır. Toplantılar için sesi kaydedip dosyayı paylaşın.</string>
-    <string name="faq_card_models_title">Hangi modeli kullanmalıyım?</string>
-    <string name="faq_card_models_body">Parakeet varsayılan: temiz sesli mesajlarda hızlı ve doğru. Diğer diller için Modeller sekmesinden dilinizi kapsayan bir model seçin; büyük modeller eski telefonlarda yavaştır.</string>
-    <string name="faq_card_queue_title">Sıra nasıl çalışır?</string>
-    <string name="faq_card_queue_body">İstekler geliş sırasına göre tek tek işlenir; bildirim sıradaki yeri gösterir.</string>
-    <string name="faq_card_results_title">Sonuç ayrıntıları ne demek?</string>
-    <string name="faq_card_results_body">Her kayıt modeli, süreyi ve işlem zamanını tutar. Tekrar, kopyala, sil veya bildir için kayda basılı tutun.</string>
-    <string name="faq_card_trouble_title">Bir şey ters gitti</string>
-    <string name="faq_card_trouble_body">Sonuç gelmiyorsa üretici uygulamayı arka planda dondurmuş olabilir: hata bildirimindeki pil önerisini izleyin. Başarısız sonuç bir rapor kaydı tutar.</string>
     <string name="no_app_to_open_link">Bağlantıyı açmak için uygulama bulunamadı</string>
     <string name="remote_omnivoice_name">Uzak aktarım</string>
     <string name="remote_offload_title">Uzak aktarım (deneysel)</string>
@@ -462,24 +450,10 @@
     <string name="settings_section_transcription">Metin Çıkarma</string>
     <string name="settings_section_appearance">Görünüm</string>
     <string name="settings_section_advanced">Sistem ve entegrasyonlar</string>
-    <string name="settings_section_feedback">Geri Bildirim &amp; Hakkında</string>
-    <string name="settings_feedback_send_title">Geri bildirim gönder / Sorun bildir</string>
-    <string name="settings_feedback_send_description">Ayrıntıları önceden doldurulmuş olarak e-posta uygulamanızı açar</string>
-    <string name="settings_feedback_translation_title">Yanlış çeviri bildir</string>
-    <string name="settings_feedback_translation_description">Kullandığınız uygulama dilini bize bildirir</string>
     <string name="settings_feedback_source_title">Kaynak kod</string>
     <string name="settings_feedback_license_title">Lisans</string>
     <string name="settings_feedback_license_value">Apache 2.0</string>
     <string name="settings_feedback_version_title">Sürüm</string>
-    <string name="settings_feedback_privacy_note">Siz işlem yapmadan hiçbir şey gönderilmez; bu e-postayı e-posta uygulamanız gönderir.</string>
-    <string name="settings_feedback_address_copied">E-posta uygulaması bulunamadı. Adres panoya kopyalandı: %1$s</string>
-    <string name="settings_feedback_body_version">Uygulama sürümü</string>
-    <string name="settings_feedback_body_android">Android</string>
-    <string name="settings_feedback_body_device">Cihaz</string>
-    <string name="settings_feedback_body_locale">Dil</string>
-    <string name="settings_feedback_body_model">Etkin model</string>
-    <string name="settings_feedback_body_your_message">Mesajınız:</string>
-    <string name="settings_feedback_body_note">İsterseniz yukarıdaki teknik ayrıntıları kaldırabilirsiniz.</string>
     <string name="oauth_connected">OAuth Bağlandı</string>
 
     <!-- Settings Tab - Model status -->
@@ -1161,15 +1135,6 @@
     <string name="litertlm_url_hint">https://huggingface.co/owner/repo</string>
     <string name="litertlm_pick_file">Model dosyasını seç</string>
     <string name="litertlm_no_models">Bu depoda .litertlm dosyası bulunamadı</string>
-    <!-- TASK-374: per-transcription feedback -->
-    <string name="feedback_report_transcription">Transkripsiyonu bildir</string>
-    <string name="feedback_label_task">Görev</string>
-    <string name="feedback_label_model">Model</string>
-    <string name="feedback_label_duration">Ses süresi</string>
-    <string name="feedback_label_time">İşleme süresi</string>
-    <string name="feedback_label_status">Durum</string>
-    <string name="feedback_label_excerpt">Transkript alıntısı</string>
-    <string name="feedback_label_truncated">kısaltılmış</string>
     <string name="a11y_expand">genişlet</string>
     <string name="a11y_collapse">daralt</string>
     <string name="litertlm_importing">İçe aktarılıyor…</string>
@@ -1209,7 +1174,6 @@
     <string name="language_chip_re_run">Başka bir dille yeniden çalıştır</string>
     <string name="curated_section_title">Diliniz için</string>
     <string name="curated_browse_all">Tüm dilleri görüntüle</string>
-    <string name="curated_suggest_model">Diliniz için bir model önerin</string>
     <string name="text_size_title">Metin boyutu</string>
     <string name="text_size_description">Uygulama metnini sistem yazı boyutunun ötesinde büyüt veya küçült</string>
     <string name="text_scale_system">Sistem</string>
@@ -1257,7 +1221,7 @@
     <string name="curated_why_kroko">Akış: konuşurken metin görünür</string>
     <string name="language_chip_setting_note">Yalnızca Whisper ve SenseVoice modelleri dili algılayabilir.</string>
     <string name="technical_details_title">Teknik ayrıntıları göster</string>
-    <string name="technical_details_description">Transkripsiyon kayıtlarında teknik işleme satırını (çözümleme yolu, parçalar, VAD, bellek) gösterir. Varsayılan olarak kapalıdır; ayrıntılar raporlara her zaman eklenir.</string>
+    <string name="technical_details_description">Transkripsiyon kayıtlarında teknik işleme satırını (çözümleme yolu, parçalar, VAD, bellek) gösterir. Varsayılan olarak kapalıdır.</string>
     <string name="external_family_moonshine">Moonshine</string>
     <string name="external_family_moonshine_help">Preprocess + encode + uncached/cached decode + tokens (v1) ya da encoder_model.ort + decoder_model_merged.ort + tokens (v2) bekler; İngilizce ve bazı 2026 dışa aktarımları</string>
     <string name="external_family_dolphin">Dolphin</string>

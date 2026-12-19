@@ -302,18 +302,6 @@
     <string name="automation_guide_copy">टेस्ट कमांड कॉपी करें</string>
     <string name="automation_guide_open">पूरी गाइड</string>
     <string name="automation_guide_no_browser">गाइड खोलने के लिए कोई ऐप नहीं मिली</string>
-    <string name="faq_section_title">अक्सर पूछे जाने वाले प्रश्न</string>
-    <string name="faq_full_link">GitHub पर पूरा FAQ पढ़ें</string>
-    <string name="faq_card_calls_title">क्या यह कॉल या मीटिंग ट्रांसक्राइब कर सकता है?</string>
-    <string name="faq_card_calls_body">नहीं। Android दूसरे ऐप्स की कॉल ऑडियो रिकॉर्ड करना रोकता है, और anti-vocale को केवल वही मिलता है जो आप शेयर करते हैं। मीटिंग के लिए ऑडियो रिकॉर्ड करके फ़ाइल शेयर करें।</string>
-    <string name="faq_card_models_title">कौन सा मॉडल इस्तेमाल करें?</string>
-    <string name="faq_card_models_body">Parakeet डिफ़ॉल्ट है: साफ़ वॉइस मैसेज पर तेज़ और सटीक। दूसरी भाषाओं के लिए मॉडल टैब से अपनी भाषा कवर करने वाला चुनें; बड़े मॉडल पुराने फ़ोन पर धीमे हैं।</string>
-    <string name="faq_card_queue_title">क्यू कैसे काम करती है?</string>
-    <string name="faq_card_queue_body">अनुरोध आने के क्रम में एक-एक करके चलते हैं; नोटिफिकेशन क्यू में स्थान दिखाता है।</string>
-    <string name="faq_card_results_title">परिणाम के विवरण का क्या मतलब है?</string>
-    <string name="faq_card_results_body">हर प्रविष्टि मॉडल, अवधि और प्रोसेसिंग समय रखती है। दोबारा, कॉपी, हटाने या रिपोर्ट के लिए लंबा दबाएँ।</string>
-    <string name="faq_card_trouble_title">कुछ गड़बड़ हो गई</string>
-    <string name="faq_card_trouble_body">परिणाम न आए तो फ़ोन निर्माता ने ऐप को बैकग्राउंड में फ़्रीज़ किया हो सकता है: ग़लती की नोटिफिकेशन में बैटरी सलाह देखें। असफल परिणाम रिपोर्ट प्रविष्टी रखता है।</string>
     <string name="no_app_to_open_link">लिंक खोलने के लिए कोई ऐप नहीं मिला</string>
     <string name="remote_omnivoice_name">रिमोट ऑफ़लोड</string>
     <string name="remote_offload_title">रिमोट ऑफ़लोड (प्रायोगिक)</string>
@@ -426,24 +414,10 @@
     <string name="settings_section_transcription">ट्रांसक्रिप्शन</string>
     <string name="settings_section_appearance">दिखावट</string>
     <string name="settings_section_advanced">सिस्टम और एकीकरण</string>
-    <string name="settings_section_feedback">सुझाव और जानकारी</string>
-    <string name="settings_feedback_send_title">सुझाव भेजें / समस्या की रिपोर्ट करें</string>
-    <string name="settings_feedback_send_description">विवरण पहले से भरे हुए आपका मेल ऐप खोलता है</string>
-    <string name="settings_feedback_translation_title">ग़लत अनुवाद की रिपोर्ट करें</string>
-    <string name="settings_feedback_translation_description">हमें बताता है कि आप ऐप की कौन सी भाषा इस्तेमाल कर रहे हैं</string>
     <string name="settings_feedback_source_title">सोर्स कोड</string>
     <string name="settings_feedback_license_title">लाइसेंस</string>
     <string name="settings_feedback_license_value">Apache 2.0</string>
     <string name="settings_feedback_version_title">संस्करण</string>
-    <string name="settings_feedback_privacy_note">आपकी कार्रवाई के बिना कुछ नहीं भेजा जाता; यह ईमेल आपका मेल ऐप भेजता है।</string>
-    <string name="settings_feedback_address_copied">कोई मेल ऐप नहीं मिला। पता क्लिपबोर्ड पर कॉपी हुआ: %1$s</string>
-    <string name="settings_feedback_body_version">ऐप वर्ज़न</string>
-    <string name="settings_feedback_body_android">Android</string>
-    <string name="settings_feedback_body_device">डिवाइस</string>
-    <string name="settings_feedback_body_locale">भाषा</string>
-    <string name="settings_feedback_body_model">सक्रिय मॉडल</string>
-    <string name="settings_feedback_body_your_message">आपका मैसेज:</string>
-    <string name="settings_feedback_body_note">चाहें तो ऊपर दिए तकनीकी विवरण हटा सकते हैं।</string>
     <string name="oauth_connected">OAuth कनेक्टेड</string>
 
     <!-- Settings Tab - Model status -->
@@ -1160,15 +1134,6 @@
     <string name="litertlm_url_hint">https://huggingface.co/owner/repo</string>
     <string name="litertlm_pick_file">मॉडल फ़ाइल चुनें</string>
     <string name="litertlm_no_models">इस रिपॉज़िटरी में कोई .litertlm फ़ाइल नहीं मिली</string>
-    <!-- TASK-374: per-transcription feedback -->
-    <string name="feedback_report_transcription">ट्रांस्क्रिप्शन रिपोर्ट करें</string>
-    <string name="feedback_label_task">कार्य</string>
-    <string name="feedback_label_model">मॉडल</string>
-    <string name="feedback_label_duration">ऑडियो अवधि</string>
-    <string name="feedback_label_time">प्रोसेसिंग समय</string>
-    <string name="feedback_label_status">स्थिति</string>
-    <string name="feedback_label_excerpt">ट्रांस्क्रिप्ट अंश</string>
-    <string name="feedback_label_truncated">छोटा किया गया</string>
     <string name="a11y_expand">विस्तार</string>
     <string name="a11y_collapse">संकुचित</string>
     <string name="litertlm_importing">इंपोर्ट हो रहा है…</string>
@@ -1208,7 +1173,6 @@
     <string name="language_chip_re_run">किसी भाषा के साथ फिर से चलाएँ</string>
     <string name="curated_section_title">आपकी भाषा के लिए</string>
     <string name="curated_browse_all">सभी भाषाएँ देखें</string>
-    <string name="curated_suggest_model">अपनी भाषा के लिए मॉडल सुझाएँ</string>
     <string name="text_size_title">टेक्स्ट आकार</string>
     <string name="text_size_description">सिस्टम फ़ॉन्ट आकार के अलावा ऐप का टेक्स्ट बड़ा या छोटा करें</string>
     <string name="text_scale_system">सिस्टम</string>
@@ -1256,7 +1220,7 @@
     <string name="curated_why_kroko">स्ट्रीमिंग: बोलते समय टेक्स्ट दिखता है</string>
     <string name="language_chip_setting_note">केवल Whisper और SenseVoice मॉडल भाषा पहचान सकते हैं।</string>
     <string name="technical_details_title">तकनीकी विवरण दिखाएँ</string>
-    <string name="technical_details_description">प्रतिलेख प्रविष्टियों में तकनीकी प्रोसेसिंग पंक्ति (डिकोड पथ, चंक, VAD, मेमोरी) दिखाता है। डिफ़ॉल्ट रूप से बंद; विवरण रिपोर्ट में सदैव शामिल रहते हैं।</string>
+    <string name="technical_details_description">प्रतिलेख प्रविष्टियों में तकनीकी प्रोसेसिंग पंक्ति (डिकोड पथ, चंक, VAD, मेमोरी) दिखाता है। डिफ़ॉल्ट रूप से बंद.</string>
     <string name="external_family_moonshine">Moonshine</string>
     <string name="external_family_moonshine_help">को preprocess + encode + uncached/cached decode + tokens (v1) या encoder_model.ort + decoder_model_merged.ort + tokens (v2) चाहिए; अंग्रेज़ी और कुछ 2026 निर्यात</string>
     <string name="external_family_dolphin">Dolphin</string>

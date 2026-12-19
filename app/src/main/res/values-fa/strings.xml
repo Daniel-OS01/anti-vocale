@@ -329,18 +329,6 @@
     <string name="automation_guide_copy">کپی فرمان آزمایشی</string>
     <string name="automation_guide_open">راهنمای کامل</string>
     <string name="automation_guide_no_browser">برای باز کردن راهنما برنامه‌ای یافت نشد</string>
-    <string name="faq_section_title">پرسش‌های پرتکرار</string>
-    <string name="faq_full_link">خواندن پرسش‌های کامل در گیت‌هاب</string>
-    <string name="faq_card_calls_title">آیا می‌تواند تماس‌ها یا جلسات را رونویسی کند؟</string>
-    <string name="faq_card_calls_body">نه. اندروید ضبط صدای تماس دیگر اپ‌ها را مسدود می‌کند و anti-vocale فقط چیزی را می‌گیرد که به اشتراک بگذارید. برای جلسات صدا را ضبط و فایل را به اشتراک بگذارید.</string>
-    <string name="faq_card_models_title">کدام مدل را استفاده کنم؟</string>
-    <string name="faq_card_models_body">Parakeet پیش‌فرض است: سریع و دقیق روی وویس‌های تمیز. برای زبان‌های دیگر از تب مدل‌ها مدلی که زبانتان را پوشش دهد انتخاب کنید؛ مدل‌های بزرگ روی گوشی‌های قدیمی کندترند.</string>
-    <string name="faq_card_queue_title">صف چگونه کار می‌کند؟</string>
-    <string name="faq_card_queue_body">درخواست‌ها یکی‌یکی به ترتیب رسیدن اجرا می‌شوند؛ اعلان جایگاه در صف را نشان می‌دهد.</string>
-    <string name="faq_card_results_title">جزئیات نتیجه یعنی چه؟</string>
-    <string name="faq_card_results_body">هر ورودی مدل، مدت و زمان پردازش را نگه می‌دارد. لمس طولانی برای تلاش دوباره، کپی، حذف یا گزارش.</string>
-    <string name="faq_card_trouble_title">چیزی درست پیش نرفت</string>
-    <string name="faq_card_trouble_body">اگر نتیجه‌ای نمی‌رسد، سازنده گوشی ممکن است اپ را در پس‌زمینه замرده باشد: توصیه باتری در اعلان خطا را دنبال کنید. نتیجه ناموفق یک ورودی گزارش نگه می‌دارد.</string>
     <string name="no_app_to_open_link">اپلیکیشنی برای باز کردن پیوند پیدا نشد</string>
     <string name="remote_omnivoice_name">بارگذاری به سرور راه دور</string>
     <string name="remote_offload_title">بارگذاری به سرور راه دور (آزمایشی)</string>
@@ -456,24 +444,10 @@
     <string name="settings_section_transcription">رونویسی</string>
     <string name="settings_section_appearance">ظاهر</string>
     <string name="settings_section_advanced">سیستم و یکپارچه‌سازی</string>
-    <string name="settings_section_feedback">بازخورد و درباره برنامه</string>
-    <string name="settings_feedback_send_title">ارسال بازخورد / گزارش مشکل</string>
-    <string name="settings_feedback_send_description">برنامه ایمیل شما را با جزئیات از پیش پرشده باز می‌کند</string>
-    <string name="settings_feedback_translation_title">گزارش ترجمه نادرست</string>
-    <string name="settings_feedback_translation_description">زبان برنامه در حال استفاده را به ما می‌گوید</string>
     <string name="settings_feedback_source_title">کد منبع</string>
     <string name="settings_feedback_license_title">مجوز</string>
     <string name="settings_feedback_license_value">Apache 2.0</string>
     <string name="settings_feedback_version_title">نسخه</string>
-    <string name="settings_feedback_privacy_note">بدون اقدام شما چیزی ارسال نمی‌شود؛ این ایمیل را برنامه ایمیل شما می‌فرستد.</string>
-    <string name="settings_feedback_address_copied">برنامه ایمیل پیدا نشد. نشانی در کلیپ‌بورد کپی شد: %1$s</string>
-    <string name="settings_feedback_body_version">نسخه برنامه</string>
-    <string name="settings_feedback_body_android">اندروید</string>
-    <string name="settings_feedback_body_device">دستگاه</string>
-    <string name="settings_feedback_body_locale">زبان</string>
-    <string name="settings_feedback_body_model">مدل فعال</string>
-    <string name="settings_feedback_body_your_message">پیام شما:</string>
-    <string name="settings_feedback_body_note">اگر ترجیح می‌دهید می‌توانید جزئیات فنی بالا را حذف کنید.</string>
     <string name="oauth_connected">OAuth متصل است</string>
 
     <!-- Settings Tab - Model status -->
@@ -1165,15 +1139,6 @@
     <string name="litertlm_url_hint">https://huggingface.co/owner/repo</string>
     <string name="litertlm_pick_file">انتخاب فایل مدل</string>
     <string name="litertlm_no_models">هیچ فایل .litertlm در این مخزن پیدا نشد</string>
-    <!-- TASK-374: per-transcription feedback -->
-    <string name="feedback_report_transcription">گزارش رونویسی</string>
-    <string name="feedback_label_task">عملیات</string>
-    <string name="feedback_label_model">مدل</string>
-    <string name="feedback_label_duration">مدت صدا</string>
-    <string name="feedback_label_time">زمان پردازش</string>
-    <string name="feedback_label_status">وضعیت</string>
-    <string name="feedback_label_excerpt">گزیده رونویسی</string>
-    <string name="feedback_label_truncated">کوتاه‌شده</string>
     <string name="a11y_expand">باز کردن</string>
     <string name="a11y_collapse">جمع کردن</string>
     <string name="litertlm_importing">در حال وارد کردن…</string>
@@ -1214,7 +1179,6 @@
     <string name="language_chip_re_run">اجرای مجدد با یک زبان</string>
     <string name="curated_section_title">برای زبان شما</string>
     <string name="curated_browse_all">مشاهده همه زبان‌ها</string>
-    <string name="curated_suggest_model">مدلی برای زبان خود پیشنهاد دهید</string>
     <string name="text_size_title">اندازه متن</string>
     <string name="text_size_description">متن برنامه را بزرگ‌تر یا کوچک‌تر از اندازه سیستم کنید</string>
     <string name="text_scale_system">سیستم</string>
@@ -1262,7 +1226,7 @@
     <string name="curated_why_kroko">جریانی: متن همزمان با گفتار ظاهر می‌شود</string>
     <string name="language_chip_setting_note">فقط مدل‌های Whisper و SenseVoice می‌توانند زبان را تشخیص دهند.</string>
     <string name="technical_details_title">نمایش جزئیات فنی</string>
-    <string name="technical_details_description">نمایش خط فنی پردازش (مسیر رمزگشایی، قطعه‌ها، VAD، حافظه) در مدخل‌های پیاده‌سازی متن. به‌طور پیش‌فرض خاموش است؛ جزئیات همیشه در گزارش‌ها گنجانده می‌شود.</string>
+    <string name="technical_details_description">نمایش خط فنی پردازش (مسیر رمزگشایی، قطعه‌ها، VAD، حافظه) در مدخل‌های پیاده‌سازی متن. به‌طور پیش‌فرض خاموش است.</string>
     <string name="external_family_moonshine">Moonshine</string>
     <string name="external_family_moonshine_help">نیازمند preprocess + encode + uncached/cached decode + tokens (نسخه ۱) یا encoder_model.ort + decoder_model_merged.ort + tokens (نسخه ۲)؛ انگلیسی و چند صادرات ۲۰۲۶</string>
     <string name="external_family_dolphin">Dolphin</string>

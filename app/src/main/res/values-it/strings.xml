@@ -330,18 +330,6 @@
     <string name="automation_guide_copy">Copia comando di prova</string>
     <string name="automation_guide_open">Guida completa</string>
     <string name="automation_guide_no_browser">Nessuna app trovata per aprire la guida</string>
-    <string name="faq_section_title">Domande frequenti</string>
-    <string name="faq_full_link">Leggi le domande complete su GitHub</string>
-    <string name="faq_card_calls_title">Può trascrivere chiamate o riunioni?</string>
-    <string name="faq_card_calls_body">No. Android blocca la registrazione dell\'audio di chiamata di altre app, e anti-vocale riceve solo ciò che gli condividi. Per le riunioni registra l\'audio con un registratore qualsiasi, poi condividi il file.</string>
-    <string name="faq_card_models_title">Quale modello dovrei usare?</string>
-    <string name="faq_card_models_body">Parakeet è il predefinito: veloce e accurato sui vocal puliti. Per altre lingue scegli un modello che copra la tua dalla scheda Modelli; i modelli più grandi sono più lenti sui telefoni datati.</string>
-    <string name="faq_card_queue_title">Come funziona la coda?</string>
-    <string name="faq_card_queue_body">Le richieste girano una alla volta in ordine di arrivo. Condividi un altro vocale mentre uno è in lavorazione e attende il suo turno; la notifica mostra la posizione in coda.</string>
-    <string name="faq_card_results_title">Cosa significano i dettagli del risultato?</string>
-    <string name="faq_card_results_body">Ogni voce conserva il modello usato, la durata e il tempo di elaborazione. Tieni premuta una voce per riprovare, copiare, eliminare o segnalare un risultato sbagliato via email.</string>
-    <string name="faq_card_trouble_title">Qualcosa è andato storto</string>
-    <string name="faq_card_trouble_body">Se un risultato non arriva, il produttore del telefono potrebbe aver congelato l\'app in background: segui il consiglio nelle impostazioni batteria che trovi nella notifica di errore. Un risultato fallito conserva una voce di report con tutto il necessario per diagnosticarlo.</string>
     <string name="no_app_to_open_link">Nessuna app trovata per aprire il link</string>
     <string name="remote_omnivoice_name">Offload remoto</string>
     <string name="remote_offload_title">Offload remoto (sperimentale)</string>
@@ -457,24 +445,10 @@
     <string name="settings_section_transcription">Trascrizione</string>
     <string name="settings_section_appearance">Aspetto</string>
     <string name="settings_section_advanced">Sistema e integrazioni</string>
-    <string name="settings_section_feedback">Feedback e informazioni</string>
-    <string name="settings_feedback_send_title">Invia feedback / Segnala un problema</string>
-    <string name="settings_feedback_send_description">Apre la tua app email con i dettagli gia compilati</string>
-    <string name="settings_feedback_translation_title">Segnala una traduzione errata</string>
-    <string name="settings_feedback_translation_description">Ci indica la lingua dell\'app in uso</string>
     <string name="settings_feedback_source_title">Codice sorgente</string>
     <string name="settings_feedback_license_title">Licenza</string>
     <string name="settings_feedback_license_value">Apache 2.0</string>
     <string name="settings_feedback_version_title">Versione</string>
-    <string name="settings_feedback_privacy_note">Nulla viene inviato senza un tuo intervento; questa email la invia la tua app email.</string>
-    <string name="settings_feedback_address_copied">Nessuna app email trovata. Indirizzo copiato negli appunti: %1$s</string>
-    <string name="settings_feedback_body_version">Versione app</string>
-    <string name="settings_feedback_body_android">Android</string>
-    <string name="settings_feedback_body_device">Dispositivo</string>
-    <string name="settings_feedback_body_locale">Lingua</string>
-    <string name="settings_feedback_body_model">Modello attivo</string>
-    <string name="settings_feedback_body_your_message">Il tuo messaggio:</string>
-    <string name="settings_feedback_body_note">Puoi rimuovere i dettagli tecnici sopra se preferisci.</string>
     <string name="oauth_connected">OAuth connesso</string>
 
     <!-- Settings Tab - Model status -->
@@ -1166,15 +1140,6 @@
     <string name="litertlm_url_hint">https://huggingface.co/owner/repo</string>
     <string name="litertlm_pick_file">Scegli il file del modello</string>
     <string name="litertlm_no_models">Nessun file .litertlm in questo repository</string>
-    <!-- TASK-374: per-transcription feedback -->
-    <string name="feedback_report_transcription">Segnala trascrizione</string>
-    <string name="feedback_label_task">Task</string>
-    <string name="feedback_label_model">Modello</string>
-    <string name="feedback_label_duration">Durata audio</string>
-    <string name="feedback_label_time">Tempo di elaborazione</string>
-    <string name="feedback_label_status">Stato</string>
-    <string name="feedback_label_excerpt">Estratto trascrizione</string>
-    <string name="feedback_label_truncated">troncato</string>
     <string name="a11y_expand">espandi</string>
     <string name="a11y_collapse">comprimi</string>
     <string name="litertlm_importing">Importazione in corso…</string>
@@ -1215,7 +1180,6 @@
     <!-- Curated Model-tab profiles (GH #70): per-language recommendation copy -->
     <string name="curated_section_title">Per la tua lingua</string>
     <string name="curated_browse_all">Sfoglia tutte le lingue</string>
-    <string name="curated_suggest_model">Suggerisci un modello per la tua lingua</string>
     <string name="curated_why_distil_it">Ottimizzato per l\'italiano: la scelta più accurata</string>
     <string name="curated_why_parakeet">Molto veloce (circa 17 volte) e comunque molto accurato</string>
     <string name="curated_why_german_whisper">Ottimizzato per il tedesco: l\'opzione più accurata</string>
@@ -1263,7 +1227,7 @@
     <string name="refinement_locked_choose_preview">Scegli un modello di anteprima</string>
     <string name="language_chip_setting_note">Solo i modelli Whisper e SenseVoice possono rilevare la lingua.</string>
     <string name="technical_details_title">Mostra i dettagli tecnici</string>
-    <string name="technical_details_description">Mostra la riga tecnica di elaborazione (percorso di decodifica, chunk, VAD, memoria) nelle voci delle trascrizioni. Disattivo per impostazione predefinita; i dettagli sono sempre inclusi nelle segnalazioni.</string>
+    <string name="technical_details_description">Mostra la riga tecnica di elaborazione (percorso di decodifica, chunk, VAD, memoria) nelle voci delle trascrizioni. Disattivo per impostazione predefinita.</string>
     <string name="external_family_moonshine">Moonshine</string>
     <string name="external_family_moonshine_help">Richiede preprocess + encode + uncached/cached decode + token (v1) oppure encoder_model.ort + decoder_model_merged.ort + token (v2); inglese e alcune esportazioni 2026</string>
     <string name="external_family_dolphin">Dolphin</string>

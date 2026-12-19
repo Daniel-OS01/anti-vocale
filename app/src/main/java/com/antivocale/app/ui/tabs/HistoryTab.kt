@@ -94,7 +94,6 @@ import com.antivocale.app.ui.components.VadAdvisoryCard
 import com.antivocale.app.ui.components.SwipeToRevealBox
 import com.antivocale.app.ui.components.rememberSwipeToRevealState
 import com.antivocale.app.util.ToastCompat
-import com.antivocale.app.util.FeedbackHelper
 import com.antivocale.app.util.LanguageNames
 import com.antivocale.app.ui.viewmodel.LogEntry
 import com.antivocale.app.ui.onboarding.TourStep
@@ -289,52 +288,6 @@ internal sealed interface LogGroup {
     val logs: List<LogEntry>
 }
 
-
-/**
- * TASK-374: opens the feedback email pre-filled with this entry's facts and a
- * TRUNCATED excerpt (the user reviews/edits before sending; full transcripts
- * are never auto-attached).
- */
-private fun reportTranscription(context: Context, log: LogEntry) {
-    FeedbackHelper.sendOrCopy(
-        context,
-        FeedbackHelper.transcriptFeedbackSubject(log.taskId),
-        FeedbackHelper.buildTranscriptFeedbackBody(
-            FeedbackHelper.TranscriptFacts(
-                taskId = log.taskId,
-                modelName = log.modelName ?: "-",
-                audioDurationSeconds = log.audioDurationSeconds,
-                // TASK-568: durationMs on ERROR rows is decoded-at-failure
-                // audio, not processing time; the email field keeps its meaning.
-                processingTimeMs = if (log.status == LogEntry.Status.SUCCESS) log.durationMs else 0L,
-                status = log.status.name,
-                excerpt = log.result,
-                errorMessage = log.errorMessage,
-                failureDiagnostics = FailureContextJson.render(
-                    FailureContextJson.fromJson(log.failureContext)),
-                appVersion = FeedbackHelper.currentVersionName(context),
-                deviceModel = "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}".trim(),
-                processingLine = ProcessingContextConverter.render(
-                    ProcessingContextConverter.fromJson(log.processingContext)),
-                isPartial = log.isPartial,
-                failedChunkCount = log.failedChunkCount,
-                languageLine = listOfNotNull(
-                    log.detectedLanguage?.let { "detected=$it" },
-                    log.languagePin?.takeIf { it.isNotBlank() }?.let { "pin=$it" }
-                ).takeIf { it.isNotEmpty() }?.joinToString(" "),
-            ),
-            FeedbackHelper.TranscriptLabels(
-                task = context.getString(R.string.feedback_label_task),
-                model = context.getString(R.string.feedback_label_model),
-                duration = context.getString(R.string.feedback_label_duration),
-                time = context.getString(R.string.feedback_label_time),
-                status = context.getString(R.string.feedback_label_status),
-                excerpt = context.getString(R.string.feedback_label_excerpt),
-                truncatedNote = context.getString(R.string.feedback_label_truncated),
-            ),
-        )
-    )
-}
 
 /**
  * Copies transcription text to clipboard and shows a toast.
@@ -675,7 +628,7 @@ private fun RowScope.ResultActionButton(
  * Long-press context menu actions for a log entry (GH #52). Kept as a pure
  * function so the gating mirrors [buildSwipeActions] and stays unit-tested.
  */
-enum class ContextMenuAction { RETRANSCRIBE, CANCEL, COPY, SENDER_RULE, REPORT, DELETE }
+enum class ContextMenuAction { RETRANSCRIBE, CANCEL, COPY, SENDER_RULE, DELETE }
 
 /** Shared "Queued" label (collapsed and expanded views render it identically). */
 @Composable
@@ -705,9 +658,6 @@ fun buildContextMenuActions(
     if (log.hasCopyableResult) actions.add(ContextMenuAction.COPY)
     // R6: only a row whose origin keys a sender can open that sender's rule.
     if (hasSenderRule) actions.add(ContextMenuAction.SENDER_RULE)
-    // TASK-374: report entry available on EVERY entry (errors are the most
-    // valuable reports and have no completed result).
-    actions.add(ContextMenuAction.REPORT)
     actions.add(ContextMenuAction.DELETE)
     return actions
 }
@@ -2271,7 +2221,6 @@ fun LogEntryItem(
                                                         ContextMenuAction.CANCEL -> R.string.logs_cancel
                                                         ContextMenuAction.COPY -> R.string.copy
                                                         ContextMenuAction.SENDER_RULE -> R.string.history_row_sender_rule
-                                                        ContextMenuAction.REPORT -> R.string.feedback_report_transcription
                                                         ContextMenuAction.DELETE -> R.string.logs_delete_entry
                                                     }
                                                 )
@@ -2284,7 +2233,6 @@ fun LogEntryItem(
                                                     ContextMenuAction.CANCEL -> Icons.Default.Close
                                                     ContextMenuAction.COPY -> Icons.Default.ContentCopy
                                                     ContextMenuAction.SENDER_RULE -> Icons.Default.Person
-                                                    ContextMenuAction.REPORT -> Icons.Default.Mail
                                                     ContextMenuAction.DELETE -> Icons.Default.Delete
                                                 },
                                                 contentDescription = null,
@@ -2301,7 +2249,6 @@ fun LogEntryItem(
                                                     // already receives the annotated text.
                                                     context, speakerAnnotated ?: log.result)
                                                 ContextMenuAction.SENDER_RULE -> onSenderRule?.invoke()
-                                                ContextMenuAction.REPORT -> reportTranscription(context, log)
                                                 ContextMenuAction.DELETE -> onDelete?.invoke()
                                             }
                                         }
@@ -2550,7 +2497,7 @@ fun LogEntryItem(
                             // TASK-512: the processing line (decode path, chunk
                             // coverage, cap, RAM) makes a long-run report
                             // attributable from the card alone. TASK-616: it
-                            // stays persisted and rides the feedback report,
+                            // stays persisted locally,
                             // but the card parses and renders it only on
                             // opt-in (the list re-emits on every interim write).
                             val renderedProcessing = remember(log.processingContext, showTechnicalDetails) {

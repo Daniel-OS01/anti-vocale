@@ -113,7 +113,6 @@ import com.antivocale.app.ui.viewmodel.ModelViewModel
 import com.antivocale.app.transcription.variantTitle
 import com.antivocale.app.ui.components.titleRes
 import com.antivocale.app.ui.components.placeholderAwareStringResource
-import com.antivocale.app.util.FeedbackHelper
 
 /**
  * The ONE CTC-subtype to label mapping for this screen: the ambiguous-pick
@@ -1283,19 +1282,6 @@ private fun CuratedLanguageSection(
                     }
             }
         }
-
-        // The community-input angle of GH #70: curation invites suggestions.
-        Text(
-            text = stringResource(R.string.curated_suggest_model),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier
-                .clickable(role = Role.Button) {
-                    FeedbackHelper.openUrlOrToast(
-                        context, CuratedProfiles.SUGGESTION_ISSUE_URL)
-                }
-                .padding(vertical = 4.dp),
-        )
 
         OutlinedButton(
             onClick = onBrowseAll,

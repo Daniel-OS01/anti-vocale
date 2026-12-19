@@ -25,7 +25,7 @@ class ContextMenuActionsTest {
         val actions = buildContextMenuActions(entry(), canRetranscribe = true)
 
         assertEquals(
-            listOf(ContextMenuAction.RETRANSCRIBE, ContextMenuAction.COPY, ContextMenuAction.REPORT, ContextMenuAction.DELETE),
+            listOf(ContextMenuAction.RETRANSCRIBE, ContextMenuAction.COPY, ContextMenuAction.DELETE),
             actions
         )
     }
@@ -34,17 +34,17 @@ class ContextMenuActionsTest {
     fun `entry without retranscribe handler omits retranscribe`() {
         val actions = buildContextMenuActions(entry(), canRetranscribe = false)
 
-        assertEquals(listOf(ContextMenuAction.COPY, ContextMenuAction.REPORT, ContextMenuAction.DELETE), actions)
+        assertEquals(listOf(ContextMenuAction.COPY, ContextMenuAction.DELETE), actions)
     }
 
     @Test
-    fun `entry with a sender key offers its sender rule before report`() {
+    fun `entry with a sender key offers its sender rule before delete`() {
         val actions = buildContextMenuActions(entry(), canRetranscribe = true, hasSenderRule = true)
 
         assertEquals(
             listOf(
                 ContextMenuAction.RETRANSCRIBE, ContextMenuAction.COPY, ContextMenuAction.SENDER_RULE,
-                ContextMenuAction.REPORT, ContextMenuAction.DELETE,
+                ContextMenuAction.DELETE,
             ),
             actions
         )
@@ -54,7 +54,7 @@ class ContextMenuActionsTest {
     fun `entry with empty result omits copy`() {
         val actions = buildContextMenuActions(entry(result = ""), canRetranscribe = true)
 
-        assertEquals(listOf(ContextMenuAction.RETRANSCRIBE, ContextMenuAction.REPORT, ContextMenuAction.DELETE), actions)
+        assertEquals(listOf(ContextMenuAction.RETRANSCRIBE, ContextMenuAction.DELETE), actions)
     }
 
     @Test
@@ -67,24 +67,24 @@ class ContextMenuActionsTest {
             canRetranscribe = true,
         )
 
-        assertEquals(listOf(ContextMenuAction.CANCEL, ContextMenuAction.RETRANSCRIBE, ContextMenuAction.COPY, ContextMenuAction.REPORT, ContextMenuAction.DELETE), actions)
+        assertEquals(listOf(ContextMenuAction.CANCEL, ContextMenuAction.RETRANSCRIBE, ContextMenuAction.COPY, ContextMenuAction.DELETE), actions)
     }
 
     @Test
-    fun `error entry offers report and delete`() {
+    fun `error entry offers only delete`() {
         val actions = buildContextMenuActions(
             entry(status = LogEntry.Status.ERROR, result = ""),
             canRetranscribe = false,
         )
 
-        assertEquals(listOf(ContextMenuAction.REPORT, ContextMenuAction.DELETE), actions)
+        assertEquals(listOf(ContextMenuAction.DELETE), actions)
     }
 
     @Test
     fun `queued entry offers cancel`() {
         val actions = buildContextMenuActions(entry(status = LogEntry.Status.QUEUED, result = ""), canRetranscribe = false)
 
-        assertEquals(listOf(ContextMenuAction.CANCEL, ContextMenuAction.REPORT, ContextMenuAction.DELETE), actions)
+        assertEquals(listOf(ContextMenuAction.CANCEL, ContextMenuAction.DELETE), actions)
     }
 
     @Test
@@ -96,7 +96,7 @@ class ContextMenuActionsTest {
             canRetranscribe = true,
         )
 
-        assertEquals(listOf(ContextMenuAction.CANCEL, ContextMenuAction.RETRANSCRIBE, ContextMenuAction.REPORT, ContextMenuAction.DELETE), actions)
+        assertEquals(listOf(ContextMenuAction.CANCEL, ContextMenuAction.RETRANSCRIBE, ContextMenuAction.DELETE), actions)
     }
 
     @Test

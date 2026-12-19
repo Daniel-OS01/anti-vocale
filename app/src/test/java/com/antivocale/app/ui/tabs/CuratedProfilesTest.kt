@@ -132,11 +132,4 @@ class CuratedProfilesTest {
         assertEquals(null, CuratedProfiles.forLanguage(""))
         assertEquals(null, CuratedProfiles.forLanguage("   "))
     }
-
-    @Test
-    fun `suggestion link points at the community-input issue`() {
-        assertEquals(
-            "https://github.com/RisorseArtificiali/anti-vocale/issues/70",
-            CuratedProfiles.SUGGESTION_ISSUE_URL)
-    }
 }

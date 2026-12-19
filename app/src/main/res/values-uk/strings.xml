@@ -342,18 +342,6 @@
     <string name="automation_guide_copy">Копіювати тестову команду</string>
     <string name="automation_guide_open">Повний посібник</string>
     <string name="automation_guide_no_browser">Не знайдено застосунка для відкриття посібника</string>
-    <string name="faq_section_title">Часті питання</string>
-    <string name="faq_full_link">Читати повний FAQ на GitHub</string>
-    <string name="faq_card_calls_title">Чи розшифрує дзвінки чи наради?</string>
-    <string name="faq_card_calls_body">Ні. Android блокує запис звуку дзвінків інших застосунків, і anti-vocale отримує лише те, що ви поширюєте. Для нарад запишіть звук і поділіться файлом.</string>
-    <string name="faq_card_models_title">Яку модель обрати?</string>
-    <string name="faq_card_models_body">Parakeet типова: швидка й точна на чистих голосових. Для інших мов оберіть у вкладці Моделі ту, що покриває вашу; великі моделі повільніші на старих телефонах.</string>
-    <string name="faq_card_queue_title">Як працює черга?</string>
-    <string name="faq_card_queue_body">Запити йдуть по одному в порядку надходження; сповіщення показує позицію.</string>
-    <string name="faq_card_results_title">Що означають деталі результату?</string>
-    <string name="faq_card_results_body">Кожен запис зберігає модель, тривалість і час обробки. Утримуйте запис для повтору, копіювання, видалення чи звіту.</string>
-    <string name="faq_card_trouble_title">Щось пішло не так</string>
-    <string name="faq_card_trouble_body">Якщо результат не надходить, виробник міг заморозити застосунок у фоні: дотримуйтеся поради про акумулятор у сповіщенні про помилку. Невдалий результат зберігає запис звіту.</string>
     <string name="no_app_to_open_link">Не знайдено застосунка для відкриття посилання</string>
     <string name="remote_omnivoice_name">Віддалене розвантаження</string>
     <string name="remote_offload_title">Віддалене розвантаження (експериментально)</string>
@@ -474,24 +462,10 @@
     <string name="settings_section_transcription">Розшифровка</string>
     <string name="settings_section_appearance">Зовнішній вигляд</string>
     <string name="settings_section_advanced">Система та інтеграції</string>
-    <string name="settings_section_feedback">Відгук &amp; Про додаток</string>
-    <string name="settings_feedback_send_title">Надіслати відгук / Повідомити про проблему</string>
-    <string name="settings_feedback_send_description">Відкриває вашу поштову програму з попередньо заповненими даними</string>
-    <string name="settings_feedback_translation_title">Повідомити про хибний переклад</string>
-    <string name="settings_feedback_translation_description">Повідомляє нам мову додатка, яку ви використовуєте</string>
     <string name="settings_feedback_source_title">Вихідний код</string>
     <string name="settings_feedback_license_title">Ліцензія</string>
     <string name="settings_feedback_license_value">Apache 2.0</string>
     <string name="settings_feedback_version_title">Версія</string>
-    <string name="settings_feedback_privacy_note">Нічого не надсилається без вашої дії; цей лист надсилає ваша поштова програма.</string>
-    <string name="settings_feedback_address_copied">Поштову програму не знайдено. Адресу скопійовано в буфер обміну: %1$s</string>
-    <string name="settings_feedback_body_version">Версія додатка</string>
-    <string name="settings_feedback_body_android">Android</string>
-    <string name="settings_feedback_body_device">Пристрій</string>
-    <string name="settings_feedback_body_locale">Мова</string>
-    <string name="settings_feedback_body_model">Активна модель</string>
-    <string name="settings_feedback_body_your_message">Ваше повідомлення:</string>
-    <string name="settings_feedback_body_note">За бажанням ви можете прибрати технічні деталі вище.</string>
     <string name="oauth_connected">OAuth підключено</string>
 
     <!-- Settings Tab - Model status -->
@@ -1187,15 +1161,6 @@
     <string name="litertlm_url_hint">https://huggingface.co/owner/repo</string>
     <string name="litertlm_pick_file">Виберіть файл моделі</string>
     <string name="litertlm_no_models">У цьому репозиторії не знайдено файлу .litertlm</string>
-    <!-- TASK-374: per-transcription feedback -->
-    <string name="feedback_report_transcription">Повідомити про помилку в тексті</string>
-    <string name="feedback_label_task">Завдання</string>
-    <string name="feedback_label_model">Модель</string>
-    <string name="feedback_label_duration">Тривалість аудіо</string>
-    <string name="feedback_label_time">Час обробки</string>
-    <string name="feedback_label_status">Статус</string>
-    <string name="feedback_label_excerpt">Фрагмент запису</string>
-    <string name="feedback_label_truncated">скорочено</string>
     <string name="a11y_expand">розгорнути</string>
     <string name="a11y_collapse">згорнути</string>
     <string name="litertlm_importing">Імпортування…</string>
@@ -1237,7 +1202,6 @@
     <string name="language_chip_re_run">Перезапустити з іншою мовою</string>
     <string name="curated_section_title">Для вашої мови</string>
     <string name="curated_browse_all">Переглянути всі мови</string>
-    <string name="curated_suggest_model">Запропонуйте модель для вашої мови</string>
     <string name="text_size_title">Розмір тексту</string>
     <string name="text_size_description">Збільшуйте або зменшуйте текст застоску понад системний розмір</string>
     <string name="text_scale_system">Система</string>
@@ -1285,7 +1249,7 @@
     <string name="curated_why_kroko">Потоковий режим: текст з\'являється під час розмови</string>
     <string name="language_chip_setting_note">Визначати мову вміють лише моделі Whisper і SenseVoice.</string>
     <string name="technical_details_title">Показувати технічні деталі</string>
-    <string name="technical_details_description">Показує технічний рядок обробки (шлях декодування, фрагменти, VAD, пам\'ять) у записах транскрипції. Типово вимкнено; деталі завжди включаються до звітів.</string>
+    <string name="technical_details_description">Показує технічний рядок обробки (шлях декодування, фрагменти, VAD, пам\'ять) у записах транскрипції. Типово вимкнено.</string>
     <string name="external_family_moonshine">Moonshine</string>
     <string name="external_family_moonshine_help">Потребує preprocess + encode + uncached/cached decode + tokens (v1) або encoder_model.ort + decoder_model_merged.ort + tokens (v2); англійська та деякі експорти 2026</string>
     <string name="external_family_dolphin">Dolphin</string>
