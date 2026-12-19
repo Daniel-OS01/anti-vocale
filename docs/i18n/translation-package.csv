@@ -102,12 +102,13 @@ tour_title_welcome,Welcome to Anti-Vocale,plain,
 voice_message_duration,voice message,plain,
 source_was_video,Source: video file,plain,
 processed_in,Processed in %1$s,formatted,keep verbatim: ['%1$s']
-transcript_render_capped,"First %1$d characters shown, %2$d more. Use Copy for the full text.",formatted,"keep verbatim: ['%1$d', '%2$d']"
+transcript_render_scrolls,Long transcript: scroll inside the panel to read it all.,plain,
 transcript_capped_autosave_hint,Full transcript available via auto-save: Settings → Auto-Save to Folder,plain,
 transcript_capped_autosave_saved,Full transcript auto-saved to your folder,plain,
 export_settings_title,Auto-Save & Export,plain,
 export_settings_description,"Optional: also write each transcript to a folder you choose, in the format you pick. Everything always stays in the History tab too.",plain,
 error_folder_not_writable,This folder cannot receive files. Pick a folder from the device storage (not the Downloads shortcut).,plain,
+error_no_document_picker,"This device has no file picker, so files and folders cannot be chosen.",plain,
 language_phone_option,Phone language (%1$s),formatted,keep verbatim: ['%1$s']
 today,Today,plain,
 yesterday,"Yesterday, %1$s",formatted,keep verbatim: ['%1$s']
@@ -333,7 +334,7 @@ processing_queue_chunk,Processing chunk %1$d/%2$d (%3$d of %4$d)…,formatted,"k
 generating_text,Generating text response…,plain,
 download_models,Gemma Models,plain,
 gemma_advanced_features_description,"Full multimodal LLMs with advanced features: transcription, text transformation, and enrichment.",plain,
-model_limit_chunked,Any length: longer audio is split automatically,plain,
+model_limit_chunked,Long audio is split automatically; up to %1$d hours per run,formatted,keep verbatim: ['%1$d']
 requires_huggingface_token,Requires HuggingFace token.,plain,
 add_in_settings,Add in Settings,plain,
 recommended,Recommended,plain,
@@ -771,6 +772,7 @@ session_paused_notification_text,Paused at %1$s of %2$s,formatted,"keep verbatim
 session_resume_action,Resume,plain,
 session_pause_action,Pause,plain,
 session_paused_label,Paused,plain,
+history_origin_timestamp,Original message: %1$s,formatted,keep verbatim: ['%1$s']
 session_park_cause_native_crash,Interrupted by a native crash,plain,
 session_park_cause_app_restart,Interrupted by app restart,plain,
 session_expired_reason,Expired,plain,
@@ -790,7 +792,7 @@ model_info_arch_ctc,CTC (Connectionist Temporal Classification),plain,
 model_info_arch_llm,Large Language Model,plain,
 model_info_model_size,Model size,plain,
 model_info_max_audio,Max audio length,plain,
-model_info_max_audio_unlimited,Unlimited,plain,
+model_info_max_audio_unlimited,"No per-segment limit; up to %1$d hours when streamed, device memory otherwise",formatted,keep verbatim: ['%1$d']
 model_info_quantization,Quantization,plain,
 model_info_recommended_threads,Recommended threads,plain,
 model_info_threads_range,%1$d – %2$d,formatted,"keep verbatim: ['%1$d', '%2$d']"

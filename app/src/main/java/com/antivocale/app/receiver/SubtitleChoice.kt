@@ -59,6 +59,7 @@ object SubtitleChoice {
         contentHash: String? = null,
         sourceKind: String,
         sourceFolderName: String? = null,
+        originTimestampMs: Long? = null,
     ) {
         // TASK-515: one read feeds both the disclosure text and the worker
         // delay, so the notification can never promise a different timeout
@@ -66,11 +67,11 @@ object SubtitleChoice {
         val timeout = timeoutMinutes(context)
         postChoiceNotification(
             context, taskId, localPath, track, source, sourcePackage, backendOverride, timeout,
-            contentHash, sourceKind, sourceFolderName,
+            contentHash, sourceKind, sourceFolderName, originTimestampMs,
         )
         enqueueTimeoutWorker(
             context, taskId, localPath, source, sourcePackage, backendOverride, timeout,
-            contentHash, sourceKind, sourceFolderName,
+            contentHash, sourceKind, sourceFolderName, originTimestampMs,
         )
     }
 
@@ -118,6 +119,8 @@ object SubtitleChoice {
         contentHash: String? = null,
         sourceKind: String,
         sourceFolderName: String? = null,
+        /** TASK-1040: the original-message moment, onto both arms' rows. */
+        originTimestampMs: Long? = null,
     ): Boolean {
         if (!com.antivocale.app.util.SharedAudioHandler.isVideoFile(localPath)) return false
         val tracks = try {
@@ -138,6 +141,7 @@ object SubtitleChoice {
             contentHash,
             sourceKind,
             sourceFolderName,
+            originTimestampMs,
         )
         return true
     }
@@ -190,6 +194,7 @@ object SubtitleChoice {
         contentHash: String? = null,
         sourceKind: String,
         sourceFolderName: String? = null,
+        originTimestampMs: Long? = null,
     ) {
         AppNotificationChannel.TRANSCRIPTION_RESULT.create(context)
 
@@ -207,6 +212,7 @@ object SubtitleChoice {
             sourceFolderName?.let { putExtra(InferenceService.EXTRA_SOURCE_FOLDER_NAME, it) }
             backendOverride?.let { putExtra(InferenceService.EXTRA_BACKEND_OVERRIDE, it) }
             contentHash?.let { putExtra(InferenceService.EXTRA_CONTENT_HASH, it) }
+            originTimestampMs?.let { putExtra(InferenceService.EXTRA_ORIGIN_TIMESTAMP_MS, it) }
         }
 
         fun choiceAction(action: String): PendingIntent {
@@ -297,6 +303,7 @@ object SubtitleChoice {
         contentHash: String? = null,
         sourceKind: String,
         sourceFolderName: String? = null,
+        originTimestampMs: Long? = null,
     ) {
         val request = OneTimeWorkRequestBuilder<SubtitleChoiceTimeoutWorker>()
             .setInitialDelay(timeoutMinutes.toLong(), TimeUnit.MINUTES)
@@ -310,6 +317,7 @@ object SubtitleChoice {
                     SubtitleChoiceTimeoutWorker.KEY_SOURCE_KIND to sourceKind,
                     SubtitleChoiceTimeoutWorker.KEY_SOURCE_FOLDER_NAME to sourceFolderName,
                     SubtitleChoiceTimeoutWorker.KEY_CONTENT_HASH to contentHash,
+                    SubtitleChoiceTimeoutWorker.KEY_ORIGIN_TIMESTAMP_MS to originTimestampMs,
                 )
             )
             .build()

@@ -120,12 +120,13 @@
     <string name="voice_message_duration">голосовое сообщение</string>
     <string name="source_was_video">Источник: видеофайл</string>
     <string name="processed_in">Обработано за %1$s</string>
-    <string name="transcript_render_capped">Показаны первые %1$d символов, ещё %2$d. Используйте «Копировать», чтобы получить полный текст.</string>
+    <string name="transcript_render_scrolls">Длинная расшифровка: прокрутите внутри панели, чтобы прочитать всё.</string>
     <string name="transcript_capped_autosave_hint">Полная расшифровка в автосохранении: Настройки → Сохранить в папку</string>
     <string name="transcript_capped_autosave_saved">Полная расшифровка автоматически сохранена в вашей папке</string>
     <string name="export_settings_title">Автосохранение и экспорт</string>
     <string name="export_settings_description">Необязательно: каждая расшифровка дополнительно сохраняется в выбранную папку в выбранном формате. Всё всегда остаётся и во вкладке «История».</string>
     <string name="error_folder_not_writable">Эта папка не может получать файлы. Выберите папку из хранилища устройства (не ярлык Загрузок).</string>
+    <string name="error_no_document_picker">На этом устройстве нет средства выбора файлов, поэтому нельзя выбрать файлы или папки.</string>
     <string name="language_phone_option">Язык телефона (%1$s)</string>
     <string name="today">Сегодня</string>
     <string name="yesterday">Вчера, %1$s</string>
@@ -924,6 +925,7 @@
     <string name="session_resume_action">Продолжить</string>
     <string name="session_pause_action">Пауза</string>
     <string name="session_paused_label">Приостановлено</string>
+    <string name="history_origin_timestamp">Исходное сообщение: %1$s</string>
     <string name="session_park_cause_native_crash">Прервано из-за сбоя нативного кода</string>
     <string name="session_park_cause_app_restart">Прервано перезапуском приложения</string>
     <string name="session_expired_reason">Истекла</string>
@@ -957,7 +959,7 @@
     <string name="model_info_arch_llm">Большая языковая модель</string>
     <string name="model_info_model_size">Размер модели</string>
     <string name="model_info_max_audio">Максимальная длительность аудио</string>
-    <string name="model_info_max_audio_unlimited">Без ограничений</string>
+    <string name="model_info_max_audio_unlimited">Без ограничения на сегмент; до %1$d часов при потоковой передаче, иначе память устройства</string>
     <plurals name="model_info_max_audio_seconds">
         <item quantity="one">%d секунда</item>
         <item quantity="few">%d секунды</item>
@@ -1167,7 +1169,7 @@
     <string name="copy_summary">Копировать резюме</string>
     <string name="copy_original">Копировать оригинал</string>
     <string name="logs_model_label">Модель: %1$s</string>
-    <string name="model_limit_chunked">Без ограничений: длинные записи разбиваются автоматически</string>
+    <string name="model_limit_chunked">Длинные записи разбиваются автоматически; до %1$d часов за прогон</string>
 
     <!-- TASK-336: background-kill remediation card -->
     <string name="battery_exemption_title">Разрешить работу в фоне</string>

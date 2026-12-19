@@ -1,6 +1,7 @@
 package com.antivocale.app.ui.tabs
 
 import com.antivocale.app.service.ResultNotificationFactory
+import com.antivocale.app.util.launchDocumentPick
 import com.antivocale.app.ui.components.TranscriptWordTaps
 import com.antivocale.app.util.SubtitleFormatter
 import androidx.compose.animation.animateColorAsState
@@ -1245,7 +1246,7 @@ fun HistoryTab(
     // Keep the file picker outside the scrolling content and its playback controls.
     val browseButton: @Composable () -> Unit = {
         FilledIconButton(
-            onClick = { browseLauncher.launch(arrayOf("audio/*", "video/*")) },
+            onClick = { launchDocumentPick(context, browseLauncher, arrayOf("audio/*", "video/*")) },
             modifier = Modifier.tourRevealable(TourStep.BrowseFab.key, tourRevealState),
         ) {
             Icon(Icons.Default.Add, contentDescription = stringResource(R.string.browse_audio_content_description))
@@ -2408,6 +2409,22 @@ fun LogEntryItem(
                 Spacer(modifier = Modifier.height(12.dp))
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                 Spacer(modifier = Modifier.height(12.dp))
+
+                // TASK-1040: the ORIGINAL message moment, when the source
+                // carried one (distinct from the transcription time the
+                // collapsed relative label shows). Hidden when null: the
+                // value is never fabricated.
+                log.originTimestampMs?.let { originMs ->
+                    val originTime = remember(originMs, context) {
+                        formatFullTimestamp(originMs, context)
+                    }
+                    Text(
+                        text = stringResource(R.string.history_origin_timestamp, originTime),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                }
 
                 // GH #83/TASK-599: when the cues carry speaker labels, every
                 // surface of this row's text uses the turn-annotated form,

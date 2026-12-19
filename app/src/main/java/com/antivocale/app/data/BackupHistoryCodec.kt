@@ -191,6 +191,9 @@ object BackupHistoryCodec {
             .put("sourceFolderKey", row.sourceFolderKey ?: JSONObject.NULL)
             .put("sourceFolderName", row.sourceFolderName ?: JSONObject.NULL)
             .put("sourceSubPath", row.sourceSubPath ?: JSONObject.NULL)
+            // TASK-1040's column joins after the format shipped; a missing
+            // key on import reads null (backwards compatible, no version bump).
+            .put("originTimestampMs", row.originTimestampMs ?: JSONObject.NULL)
     }
 
     /** The inverse: a missing key reads the entity's own default (never a silent 0-vs-null swap). */
@@ -229,5 +232,6 @@ object BackupHistoryCodec {
         sourceFolderKey = if (o.isNull("sourceFolderKey")) null else o.optString("sourceFolderKey"),
         sourceFolderName = if (o.isNull("sourceFolderName")) null else o.optString("sourceFolderName"),
         sourceSubPath = if (o.isNull("sourceSubPath")) null else o.optString("sourceSubPath"),
+        originTimestampMs = if (o.isNull("originTimestampMs")) null else o.optLong("originTimestampMs"),
     )
 }

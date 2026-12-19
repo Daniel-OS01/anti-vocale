@@ -27,12 +27,10 @@ private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(
     // TASK-908: see reportingReplaceCorruptionHandler.
     corruptionHandler = reportingReplaceCorruptionHandler("preferences"))
 
-// TASK-1009 convention for every preference flow below: DataStore re-emits
-// on EVERY write to ANY key, so a flow feeding a change-reactive collector
-// MUST carry .distinctUntilChanged() (see keywordBiasing/biasingScore for
-// the shape, and the TASK-1008 regression test for what happens without
-// it). Flows feeding only stateIn(WhileSubscribed) UI collectors are
-// exempt (the terminal dedupe covers them).
+// TASK-1009: every preference flow below rides the prefFlow builder family
+// or carries its own guard with a site rationale; the builders' KDoc owns
+// the re-emission hazard. Flows feeding only stateIn UI collectors are
+// technically exempt, but no naked flow remains.
 class PreferencesManagerImpl(
     private val context: Context,
     injectedDataStore: DataStore<Preferences>? = null,
@@ -41,6 +39,49 @@ class PreferencesManagerImpl(
     private val dataStore: DataStore<Preferences> = injectedDataStore ?: context.dataStore
 
     private val disclosureMutex = Mutex()
+    /**
+     * TASK-1009: the canonical preference-flow shape. DataStore re-emits its
+     * whole snapshot on EVERY write to ANY key, so a plain map{} flow
+     * re-emits an UNCHANGED value on every unrelated write; a
+     * change-reactive collector on the other end (the TASK-1008 class)
+     * then restarts real work for nothing. The builder makes the three
+     * disciplines structural: map the key, seed from the cache in onStart,
+     * and drop re-emitted equal values with distinctUntilChanged. Flows
+     * whose shape is NOT this canonical triple stay hand-built and carry
+     * their own rationale.
+     */
+    private fun <T : Any> prefFlow(
+        key: Preferences.Key<T>,
+        default: T,
+        cached: () -> T,
+    ): Flow<T> = dataStore.data
+        .map { it[key] ?: default }
+        .onStart { emit(cached()) }
+        .distinctUntilChanged()
+
+    /** The nullable-key twin ([prefFlow] for keys with no stored default). */
+    private fun <T : Any> prefFlowNullable(
+        key: Preferences.Key<T>,
+        cached: () -> T?,
+    ): Flow<T?> = dataStore.data
+        .map { it[key] }
+        .onStart { emit(cached()) }
+        .distinctUntilChanged()
+
+    /** The unseeded twins: keys with no cache mirror ([prefFlow] minus the
+     *  onStart seed; the guard stays structural). */
+    private fun <T : Any> prefFlowUnseeded(
+        key: Preferences.Key<T>,
+        default: T,
+    ): Flow<T> = dataStore.data
+        .map { it[key] ?: default }
+        .distinctUntilChanged()
+
+    private fun <T : Any> prefFlowUnseededNullable(
+        key: Preferences.Key<T>,
+    ): Flow<T?> = dataStore.data
+        .map { it[key] }
+        .distinctUntilChanged()
 
     companion object {
         private val MODEL_PATH = stringPreferencesKey("model_path")
@@ -166,6 +207,10 @@ class PreferencesManagerImpl(
         // tree); the WhatsApp entry keeps the legacy key above, so released
         // installs (which never ran a Business detector) migrate as-is.
         private val VOICE_NOTE_BUSINESS_WATERMARK = stringPreferencesKey("voice_note_business_watermark")
+        // TASK-1047: the watched-folder source's mtime watermark (the
+        // unkeyed sweep's own key: the newest EMITTED mtime as epoch-millis
+        // string).
+        private val VOICE_NOTE_WATCHED_WATERMARK = stringPreferencesKey("voice_note_watched_watermark")
         // TASK-681: the LAN-offload (OmniVoice) consent gate and its config triple.
         private val REMOTE_OMNIVOICE_ENABLED = booleanPreferencesKey("remote_omnivoice_enabled")
         private val REMOTE_OMNIVOICE_ENDPOINT = stringPreferencesKey("remote_omnivoice_endpoint")
@@ -255,6 +300,7 @@ class PreferencesManagerImpl(
         val voiceNoteWatchedTreeUri: String? = null,
         val voiceNoteWatermark: String? = null,
         val voiceNoteBusinessWatermark: String? = null,
+        val voiceNoteWatchedWatermark: String? = null,
         val remoteOmnivoiceEnabled: Boolean = PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_ENABLED,
         val remoteOmnivoiceEndpoint: String = PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_ENDPOINT,
         val remoteOmnivoiceApiKey: String = PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_API_KEY,
@@ -342,6 +388,7 @@ class PreferencesManagerImpl(
         voiceNoteWatchedTreeUri = this[VOICE_NOTE_WATCHED_TREE_URI],
         voiceNoteWatermark = this[VOICE_NOTE_WATERMARK],
         voiceNoteBusinessWatermark = this[VOICE_NOTE_BUSINESS_WATERMARK],
+        voiceNoteWatchedWatermark = this[VOICE_NOTE_WATCHED_WATERMARK],
         remoteOmnivoiceEnabled = this[REMOTE_OMNIVOICE_ENABLED] ?: PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_ENABLED,
         remoteOmnivoiceEndpoint = this[REMOTE_OMNIVOICE_ENDPOINT] ?: PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_ENDPOINT,
         remoteOmnivoiceApiKey = this[REMOTE_OMNIVOICE_API_KEY] ?: PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_API_KEY,
@@ -372,8 +419,8 @@ class PreferencesManagerImpl(
         }
     }
 
-    override val modelPath: Flow<String?> = dataStore.data.map { it[MODEL_PATH] }
-        .onStart { emit(cache.get().modelPath) }
+    override val modelPath: Flow<String?> = prefFlowNullable(MODEL_PATH,
+            cached = { cache.get().modelPath })
 
     override suspend fun saveModelPath(path: String) {
         dataStore.edit { preferences ->
@@ -392,10 +439,12 @@ class PreferencesManagerImpl(
     override val keepAliveTimeout: Flow<Int> = dataStore.data.map {
         it[KEEP_ALIVE_TIMEOUT] ?: it[KEEP_ALIVE_TIMEOUT_LEGACY]?.toIntOrNull() ?: PreferencesManager.DEFAULT_KEEP_ALIVE_TIMEOUT
     }.onStart { emit(cache.get().keepAliveTimeout) }
+        // TASK-1009: the two-key legacy fallback blocks prefFlow, not the
+        // guard (same shape as sherpaModelPath).
+        .distinctUntilChanged()
 
-    override val subtitleChoiceTimeoutMinutes: Flow<Int> = dataStore.data.map {
-        it[SUBTITLE_CHOICE_TIMEOUT] ?: PreferencesManager.DEFAULT_SUBTITLE_CHOICE_TIMEOUT_MINUTES
-    }.onStart { emit(cache.get().subtitleChoiceTimeout) }
+    override val subtitleChoiceTimeoutMinutes: Flow<Int> = prefFlow(SUBTITLE_CHOICE_TIMEOUT, default = PreferencesManager.DEFAULT_SUBTITLE_CHOICE_TIMEOUT_MINUTES,
+            cached = { cache.get().subtitleChoiceTimeout })
 
     override suspend fun saveKeepAliveTimeout(minutes: Int) {
         dataStore.edit { preferences ->
@@ -412,9 +461,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(subtitleChoiceTimeout = minutes) }
     }
 
-    override val whatsNewLastShownVersion: Flow<Int> = dataStore.data.map {
-        it[WHATS_NEW_LAST_SHOWN_VERSION] ?: PreferencesManager.DEFAULT_WHATS_NEW_LAST_SHOWN_VERSION
-    }.onStart { emit(cache.get().whatsNewLastShownVersion) }
+    override val whatsNewLastShownVersion: Flow<Int> = prefFlow(WHATS_NEW_LAST_SHOWN_VERSION, default = PreferencesManager.DEFAULT_WHATS_NEW_LAST_SHOWN_VERSION,
+            cached = { cache.get().whatsNewLastShownVersion })
 
     override suspend fun saveWhatsNewLastShownVersion(versionCode: Int) {
         dataStore.edit { preferences ->
@@ -429,12 +477,11 @@ class PreferencesManagerImpl(
         }.first()
     }
 
-    override val themePreference: Flow<String> = dataStore.data.map { it[THEME_PREFERENCE] ?: PreferencesManager.DEFAULT_THEME }
-        .onStart { emit(cache.get().themePreference) }
+    override val themePreference: Flow<String> = prefFlow(THEME_PREFERENCE, default = PreferencesManager.DEFAULT_THEME,
+            cached = { cache.get().themePreference })
 
-    override val textScalePreference: Flow<String> =
-        dataStore.data.map { it[TEXT_SCALE] ?: PreferencesManager.DEFAULT_TEXT_SCALE }
-            .onStart { emit(cache.get().textScale) }
+    override val textScalePreference: Flow<String> = prefFlow(TEXT_SCALE, default = PreferencesManager.DEFAULT_TEXT_SCALE,
+            cached = { cache.get().textScale })
 
     override suspend fun saveTextScale(value: String) {
         dataStore.edit { preferences ->
@@ -443,8 +490,7 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(textScale = value) }
     }
 
-    override val refinementEnabled: Flow<Boolean> =
-        dataStore.data.map { it[REFINEMENT_ENABLED] ?: false }
+    override val refinementEnabled: Flow<Boolean> = prefFlowUnseeded(REFINEMENT_ENABLED, default = false)
 
     override suspend fun saveRefinementEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -474,8 +520,7 @@ class PreferencesManagerImpl(
     }
 
     // TASK-588.1: default collapsed.
-    override val settingsTranscriptionAdvancedExpanded: Flow<Boolean> =
-        dataStore.data.map { it[SETTINGS_TRANSCRIPTION_ADVANCED_EXPANDED] ?: false }
+    override val settingsTranscriptionAdvancedExpanded: Flow<Boolean> = prefFlowUnseeded(SETTINGS_TRANSCRIPTION_ADVANCED_EXPANDED, default = false)
 
     override suspend fun saveSettingsTranscriptionAdvancedExpanded(expanded: Boolean) {
         dataStore.edit { preferences ->
@@ -483,8 +528,7 @@ class PreferencesManagerImpl(
         }
     }
 
-    override val speakerLabelsEnabled: Flow<Boolean> =
-        dataStore.data.map { it[SPEAKER_LABELS_ENABLED] ?: false }
+    override val speakerLabelsEnabled: Flow<Boolean> = prefFlowUnseeded(SPEAKER_LABELS_ENABLED, default = false)
 
     override suspend fun saveSpeakerLabelsEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -492,8 +536,7 @@ class PreferencesManagerImpl(
         }
     }
 
-    override val speakerIdEnabled: Flow<Boolean> =
-        dataStore.data.map { it[SPEAKER_ID_ENABLED] ?: PreferencesManager.DEFAULT_SPEAKER_ID_ENABLED }
+    override val speakerIdEnabled: Flow<Boolean> = prefFlowUnseeded(SPEAKER_ID_ENABLED, default = PreferencesManager.DEFAULT_SPEAKER_ID_ENABLED)
 
     override suspend fun saveSpeakerIdEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -508,8 +551,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(themePreference = theme) }
     }
 
-    override val themeMode: Flow<String> = dataStore.data.map { it[THEME_MODE] ?: PreferencesManager.DEFAULT_THEME_MODE }
-        .onStart { emit(cache.get().themeMode) }
+    override val themeMode: Flow<String> = prefFlow(THEME_MODE, default = PreferencesManager.DEFAULT_THEME_MODE,
+            cached = { cache.get().themeMode })
 
     override suspend fun saveThemeMode(mode: String) {
         dataStore.edit { preferences ->
@@ -518,17 +561,11 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(themeMode = mode) }
     }
 
-    override val transcriptionBackend: Flow<String> = dataStore.data.map { it[TRANSCRIPTION_BACKEND] ?: PreferencesManager.DEFAULT_TRANSCRIPTION_BACKEND }
-        .onStart { emit(cache.get().transcriptionBackend) }
-        // Same rationale as externalModelsJson: unrelated preference writes re-emit the
-        // identical value and every collector (ActiveModelRepository's flatMapLatest,
-        // ModelViewModel's activeBackendId) would restart on it for nothing.
-        .distinctUntilChanged()
+    override val transcriptionBackend: Flow<String> = prefFlow(TRANSCRIPTION_BACKEND, default = PreferencesManager.DEFAULT_TRANSCRIPTION_BACKEND,
+            cached = { cache.get().transcriptionBackend })
 
-    override val refinementModelBackendId: Flow<String> =
-        dataStore.data.map { it[REFINEMENT_MODEL_BACKEND_ID] ?: "" }
-            .onStart { emit(cache.get().refinementModelBackendId) }
-            .distinctUntilChanged()
+    override val refinementModelBackendId: Flow<String> = prefFlow(REFINEMENT_MODEL_BACKEND_ID, default = "",
+            cached = { cache.get().refinementModelBackendId })
 
     override suspend fun saveRefinementModelBackendId(backendId: String) {
         dataStore.edit { preferences ->
@@ -683,10 +720,16 @@ class PreferencesManagerImpl(
     }
 
     override fun sherpaModelPath(entryId: String): Flow<String?> {
+        // TASK-1009: the two-key legacy fallback blocks prefFlow, not the
+        // guard. This flow feeds the app's hottest change-reactive chains
+        // (ActiveModelRepository's flatMapLatest, installedBackendsFlow's
+        // combine over every built-in backend), so unrelated preference
+        // writes must not re-emit it (the review's pre_existing pick).
         val legacyKey = LEGACY_MODEL_PATH_KEYS[entryId]
         return dataStore.data.map { prefs ->
             prefs[sherpaModelPathKey(entryId)] ?: legacyKey?.let { prefs[it] }
         }.onStart { emit(cache.get().sherpaModelPaths[entryId]) }
+            .distinctUntilChanged()
     }
 
     override suspend fun saveSherpaModelPath(entryId: String, path: String) {
@@ -705,21 +748,20 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(sherpaModelPaths = it.sherpaModelPaths - entryId) }
     }
 
-    override val customTransducerModelPath: Flow<String?> = dataStore.data.map { it[CUSTOM_TRANSDUCER_MODEL_PATH] }
-        .onStart { emit(cache.get().customTransducerModelPath) }
+    override val customTransducerModelPath: Flow<String?> = prefFlowNullable(CUSTOM_TRANSDUCER_MODEL_PATH,
+            cached = { cache.get().customTransducerModelPath })
 
-    override val customTransducerModelType: Flow<String> = dataStore.data
-        .map { it[CUSTOM_TRANSDUCER_MODEL_TYPE] ?: PreferencesManager.DEFAULT_CUSTOM_TRANSDUCER_MODEL_TYPE }
-        .onStart { emit(cache.get().customTransducerModelType) }
+    override val customTransducerModelType: Flow<String> = prefFlow(CUSTOM_TRANSDUCER_MODEL_TYPE, default = PreferencesManager.DEFAULT_CUSTOM_TRANSDUCER_MODEL_TYPE,
+            cached = { cache.get().customTransducerModelType })
 
-    override val externalMigrationDone: Flow<Boolean> = dataStore.data.map { it[EXTERNAL_MIGRATION_DONE] ?: false }
-        .onStart { emit(cache.get().externalMigrationDone) }
+    override val externalMigrationDone: Flow<Boolean> = prefFlow(EXTERNAL_MIGRATION_DONE, default = false,
+            cached = { cache.get().externalMigrationDone })
 
-    override val pendingBackendLoad: Flow<String?> = dataStore.data.map { it[PENDING_BACKEND_LOAD] }
-        .onStart { emit(cache.get().pendingBackendLoad) }
+    override val pendingBackendLoad: Flow<String?> = prefFlowNullable(PENDING_BACKEND_LOAD,
+            cached = { cache.get().pendingBackendLoad })
 
-    override val externalCatalogUrl: Flow<String> = dataStore.data.map { it[EXTERNAL_CATALOG_URL] ?: PreferencesManager.DEFAULT_EXTERNAL_CATALOG_URL }
-        .onStart { emit(cache.get().externalCatalogUrl) }
+    override val externalCatalogUrl: Flow<String> = prefFlow(EXTERNAL_CATALOG_URL, default = PreferencesManager.DEFAULT_EXTERNAL_CATALOG_URL,
+            cached = { cache.get().externalCatalogUrl })
 
     override suspend fun saveExternalCatalogUrl(url: String) {
         dataStore.edit { preferences ->
@@ -748,15 +790,15 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(externalMigrationDone = done) }
     }
 
-    override val autoCopyEnabled: Flow<Boolean> = dataStore.data.map { it[AUTO_COPY_ENABLED] ?: PreferencesManager.DEFAULT_AUTO_COPY_ENABLED }
-        .onStart { emit(cache.get().autoCopyEnabled) }
+    override val autoCopyEnabled: Flow<Boolean> = prefFlow(AUTO_COPY_ENABLED, default = PreferencesManager.DEFAULT_AUTO_COPY_ENABLED,
+            cached = { cache.get().autoCopyEnabled })
 
-    override val signatureEnabled: Flow<Boolean> = dataStore.data.map { it[SIGNATURE_ENABLED] ?: PreferencesManager.DEFAULT_SIGNATURE_ENABLED }
-        .onStart { emit(cache.get().signatureEnabled) }
-    override val signatureText: Flow<String> = dataStore.data.map { it[SIGNATURE_TEXT] ?: PreferencesManager.DEFAULT_SIGNATURE_TEXT }
-        .onStart { emit(cache.get().signatureText) }
-    override val signaturePosition: Flow<String> = dataStore.data.map { it[SIGNATURE_POSITION] ?: PreferencesManager.DEFAULT_SIGNATURE_POSITION }
-        .onStart { emit(cache.get().signaturePosition) }
+    override val signatureEnabled: Flow<Boolean> = prefFlow(SIGNATURE_ENABLED, default = PreferencesManager.DEFAULT_SIGNATURE_ENABLED,
+            cached = { cache.get().signatureEnabled })
+    override val signatureText: Flow<String> = prefFlow(SIGNATURE_TEXT, default = PreferencesManager.DEFAULT_SIGNATURE_TEXT,
+            cached = { cache.get().signatureText })
+    override val signaturePosition: Flow<String> = prefFlow(SIGNATURE_POSITION, default = PreferencesManager.DEFAULT_SIGNATURE_POSITION,
+            cached = { cache.get().signaturePosition })
 
     override suspend fun saveAutoCopyEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -782,8 +824,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(signaturePosition = position) }
     }
 
-    override val outputFolderUri: Flow<String?> = dataStore.data.map { it[OUTPUT_FOLDER_URI] }
-        .onStart { emit(cache.get().outputFolderUri) }
+    override val outputFolderUri: Flow<String?> = prefFlowNullable(OUTPUT_FOLDER_URI,
+            cached = { cache.get().outputFolderUri })
 
     override suspend fun saveOutputFolderUri(uri: String?) {
         dataStore.edit { preferences ->
@@ -796,9 +838,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(outputFolderUri = uri) }
     }
 
-    override val transcriptExportFormat: Flow<String> = dataStore.data.map {
-        it[TRANSCRIPT_EXPORT_FORMAT] ?: PreferencesManager.DEFAULT_TRANSCRIPT_EXPORT_FORMAT
-    }.onStart { emit(cache.get().transcriptExportFormat) }
+    override val transcriptExportFormat: Flow<String> = prefFlow(TRANSCRIPT_EXPORT_FORMAT, default = PreferencesManager.DEFAULT_TRANSCRIPT_EXPORT_FORMAT,
+            cached = { cache.get().transcriptExportFormat })
 
     override suspend fun saveTranscriptExportFormat(format: String) {
         dataStore.edit { preferences ->
@@ -807,12 +848,11 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(transcriptExportFormat = format) }
     }
 
-    override val vadEnabled: Flow<Boolean> = dataStore.data.map { it[VAD_ENABLED] ?: PreferencesManager.DEFAULT_VAD_ENABLED }
-        .onStart { emit(cache.get().vadEnabled) }
+    override val vadEnabled: Flow<Boolean> = prefFlow(VAD_ENABLED, default = PreferencesManager.DEFAULT_VAD_ENABLED,
+            cached = { cache.get().vadEnabled })
 
-    override val freezeProtectionEnabled: Flow<Boolean> =
-        dataStore.data.map { it[FREEZE_PROTECTION_ENABLED] ?: PreferencesManager.DEFAULT_FREEZE_PROTECTION_ENABLED }
-            .onStart { emit(cache.get().freezeProtectionEnabled) }
+    override val freezeProtectionEnabled: Flow<Boolean> = prefFlow(FREEZE_PROTECTION_ENABLED, default = PreferencesManager.DEFAULT_FREEZE_PROTECTION_ENABLED,
+            cached = { cache.get().freezeProtectionEnabled })
 
     override suspend fun saveFreezeProtectionEnabled(enabled: Boolean) {
         dataStore.edit { it[FREEZE_PROTECTION_ENABLED] = enabled }
@@ -826,8 +866,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(vadEnabled = enabled) }
     }
 
-    override val vadAdvisoryDismissed: Flow<Boolean> = dataStore.data.map { it[VAD_ADVISORY_DISMISSED] ?: false }
-        .onStart { emit(cache.get().vadAdvisoryDismissed) }
+    override val vadAdvisoryDismissed: Flow<Boolean> = prefFlow(VAD_ADVISORY_DISMISSED, default = false,
+            cached = { cache.get().vadAdvisoryDismissed })
 
     override suspend fun saveVadAdvisoryDismissed(dismissed: Boolean) {
         dataStore.edit { preferences ->
@@ -836,8 +876,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(vadAdvisoryDismissed = dismissed) }
     }
 
-    override val onboardingCompleted: Flow<Boolean> = dataStore.data.map { it[ONBOARDING_COMPLETED] ?: false }
-        .onStart { emit(cache.get().onboardingCompleted) }
+    override val onboardingCompleted: Flow<Boolean> = prefFlow(ONBOARDING_COMPLETED, default = false,
+            cached = { cache.get().onboardingCompleted })
 
     override suspend fun saveOnboardingCompleted(completed: Boolean) {
         dataStore.edit { preferences ->
@@ -846,8 +886,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(onboardingCompleted = completed) }
     }
 
-    override val progressiveTranscription: Flow<Boolean> = dataStore.data.map { it[PROGRESSIVE_TRANSCRIPTION] ?: PreferencesManager.DEFAULT_PROGRESSIVE_TRANSCRIPTION }
-        .onStart { emit(cache.get().progressiveTranscription) }
+    override val progressiveTranscription: Flow<Boolean> = prefFlow(PROGRESSIVE_TRANSCRIPTION, default = PreferencesManager.DEFAULT_PROGRESSIVE_TRANSCRIPTION,
+            cached = { cache.get().progressiveTranscription })
 
     override suspend fun saveProgressiveTranscription(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -856,8 +896,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(progressiveTranscription = enabled) }
     }
 
-    override val earlyPreviewEnabled: Flow<Boolean> = dataStore.data.map { it[EARLY_PREVIEW_ENABLED] ?: PreferencesManager.DEFAULT_EARLY_PREVIEW }
-        .onStart { emit(cache.get().earlyPreviewEnabled) }
+    override val earlyPreviewEnabled: Flow<Boolean> = prefFlow(EARLY_PREVIEW_ENABLED, default = PreferencesManager.DEFAULT_EARLY_PREVIEW,
+            cached = { cache.get().earlyPreviewEnabled })
 
     override suspend fun saveEarlyPreviewEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -866,8 +906,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(earlyPreviewEnabled = enabled) }
     }
 
-    override val interruptedRunNotifications: Flow<Boolean> = dataStore.data.map { it[INTERRUPTED_RUN_NOTIFICATIONS] ?: PreferencesManager.DEFAULT_INTERRUPTED_RUN_NOTIFICATIONS }
-        .onStart { emit(cache.get().interruptedRunNotifications) }
+    override val interruptedRunNotifications: Flow<Boolean> = prefFlow(INTERRUPTED_RUN_NOTIFICATIONS, default = PreferencesManager.DEFAULT_INTERRUPTED_RUN_NOTIFICATIONS,
+            cached = { cache.get().interruptedRunNotifications })
 
     override suspend fun saveInterruptedRunNotifications(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -886,8 +926,8 @@ class PreferencesManagerImpl(
         }.first()
     }
 
-    override val defaultPrompt: Flow<String> = dataStore.data.map { it[DEFAULT_PROMPT] ?: PreferencesManager.DEFAULT_PROMPT_VALUE }
-        .onStart { emit(cache.get().defaultPrompt) }
+    override val defaultPrompt: Flow<String> = prefFlow(DEFAULT_PROMPT, default = PreferencesManager.DEFAULT_PROMPT_VALUE,
+            cached = { cache.get().defaultPrompt })
 
     override suspend fun saveDefaultPrompt(prompt: String) {
         val truncated = prompt.take(PreferencesManager.PROMPT_CAP)
@@ -897,8 +937,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(defaultPrompt = truncated) }
     }
 
-    override val punctuationMode: Flow<String> = dataStore.data.map { it[PUNCTUATION_MODE] ?: PreferencesManager.DEFAULT_PUNCTUATION_MODE }
-        .onStart { emit(cache.get().punctuationMode) }
+    override val punctuationMode: Flow<String> = prefFlow(PUNCTUATION_MODE, default = PreferencesManager.DEFAULT_PUNCTUATION_MODE,
+            cached = { cache.get().punctuationMode })
 
     override suspend fun savePunctuationMode(mode: String) {
         dataStore.edit { preferences ->
@@ -907,15 +947,14 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(punctuationMode = mode) }
     }
 
-    override val punctuationPrompt: Flow<String> = dataStore.data.map { it[PUNCTUATION_PROMPT] ?: "" }
-        .onStart { emit(cache.get().punctuationPrompt) }
+    override val punctuationPrompt: Flow<String> = prefFlow(PUNCTUATION_PROMPT, default = "",
+            cached = { cache.get().punctuationPrompt })
 
-    override val summaryPrompt: Flow<String> = dataStore.data.map { it[SUMMARY_PROMPT] ?: "" }
-        .onStart { emit(cache.get().summaryPrompt) }
+    override val summaryPrompt: Flow<String> = prefFlow(SUMMARY_PROMPT, default = "",
+            cached = { cache.get().summaryPrompt })
 
-    override val summaryPreset: Flow<String> = dataStore.data.map {
-        it[SUMMARY_PRESET] ?: PreferencesManager.DEFAULT_SUMMARY_PRESET
-    }.onStart { emit(cache.get().summaryPreset) }
+    override val summaryPreset: Flow<String> = prefFlow(SUMMARY_PRESET, default = PreferencesManager.DEFAULT_SUMMARY_PRESET,
+            cached = { cache.get().summaryPreset })
 
     override suspend fun savePunctuationPrompt(prompt: String) {
         // Same 500-char cap as the default transcription prompt: one
@@ -927,15 +966,10 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(punctuationPrompt = truncated) }
     }
 
-    override val keywordBiasing: Flow<String> = dataStore.data.map { it[KEYWORD_BIASING] ?: "" }
-        .onStart { emit(cache.get().keywordBiasing) }
-        // TASK-1008: every DataStore write re-runs the map above and without
-        // this guard the unchanged value re-emits; the 994.1 collector read
-        // that as a dictionary edit and unloaded the active backend 2s after
-        // every activation (the footprint write), killing long-audio runs
-        // mid-preprocessing. New preference flows feeding change-reactive
-        // collectors need the same guard (see transcriptionBackend above).
-        .distinctUntilChanged()
+    override val keywordBiasing: Flow<String> = prefFlow(KEYWORD_BIASING, default = "",
+            cached = { cache.get().keywordBiasing })
+        // TASK-1008's incident flow: its collector once unloaded the backend on
+        // every unrelated write before the guard (now structural in prefFlow).
 
     override val biasingScore: Flow<Float> =
         dataStore.data.map { it[BIASING_SCORE] ?: PreferencesManager.DEFAULT_BIASING_SCORE }
@@ -961,8 +995,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(keywordBiasing = truncated) }
     }
 
-    override val summarizeEnabled: Flow<Boolean> = dataStore.data.map { it[SUMMARIZE_ENABLED] ?: PreferencesManager.DEFAULT_SUMMARIZE_ENABLED }
-        .onStart { emit(cache.get().summarizeEnabled) }
+    override val summarizeEnabled: Flow<Boolean> = prefFlow(SUMMARIZE_ENABLED, default = PreferencesManager.DEFAULT_SUMMARIZE_ENABLED,
+            cached = { cache.get().summarizeEnabled })
 
     override suspend fun saveSummaryPrompt(prompt: String) {
         val truncated = prompt.take(PreferencesManager.PROMPT_CAP)
@@ -997,8 +1031,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(summarizeEnabled = enabled) }
     }
 
-    override val threadCount: Flow<Int> = dataStore.data.map { it[THREAD_COUNT] ?: PreferencesManager.DEFAULT_THREAD_COUNT }
-        .onStart { emit(cache.get().threadCount) }
+    override val threadCount: Flow<Int> = prefFlow(THREAD_COUNT, default = PreferencesManager.DEFAULT_THREAD_COUNT,
+            cached = { cache.get().threadCount })
 
     override suspend fun saveThreadCount(threads: Int) {
         dataStore.edit { preferences ->
@@ -1007,8 +1041,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(threadCount = threads) }
     }
 
-    override val inferenceProvider: Flow<String> = dataStore.data.map { it[INFERENCE_PROVIDER] ?: PreferencesManager.DEFAULT_INFERENCE_PROVIDER }
-        .onStart { emit(cache.get().inferenceProvider) }
+    override val inferenceProvider: Flow<String> = prefFlow(INFERENCE_PROVIDER, default = PreferencesManager.DEFAULT_INFERENCE_PROVIDER,
+            cached = { cache.get().inferenceProvider })
 
     override suspend fun saveInferenceProvider(provider: String) {
         dataStore.edit { preferences ->
@@ -1033,8 +1067,8 @@ class PreferencesManagerImpl(
         }
     }
 
-    override val transcriptionLanguage: Flow<String> = dataStore.data.map { it[TRANSCRIPTION_LANGUAGE] ?: PreferencesManager.DEFAULT_TRANSCRIPTION_LANGUAGE }
-        .onStart { emit(cache.get().transcriptionLanguage) }
+    override val transcriptionLanguage: Flow<String> = prefFlow(TRANSCRIPTION_LANGUAGE, default = PreferencesManager.DEFAULT_TRANSCRIPTION_LANGUAGE,
+            cached = { cache.get().transcriptionLanguage })
 
     override suspend fun saveTranscriptionLanguage(language: String) {
         dataStore.edit { preferences ->
@@ -1046,9 +1080,8 @@ class PreferencesManagerImpl(
     // TASK-685: key absence (null) is load-bearing, so the clear writes ""
     // instead of removing the key: it distinguishes "user cleared the
     // suggestion" from "never touched", which is the seed's guard.
-    override val modelFilterLanguage: Flow<String?> =
-        dataStore.data.map { it[MODEL_FILTER_LANGUAGE] }
-            .onStart { emit(cache.get().modelFilterLanguage) }
+    override val modelFilterLanguage: Flow<String?> = prefFlowNullable(MODEL_FILTER_LANGUAGE,
+            cached = { cache.get().modelFilterLanguage })
 
     override suspend fun saveModelFilterLanguage(code: String) {
         dataStore.edit { preferences ->
@@ -1057,8 +1090,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(modelFilterLanguage = code) }
     }
 
-    override val swipeActionMode: Flow<String> = dataStore.data.map { it[SWIPE_ACTION_MODE] ?: PreferencesManager.DEFAULT_SWIPE_ACTION_MODE }
-        .onStart { emit(cache.get().swipeActionMode) }
+    override val swipeActionMode: Flow<String> = prefFlow(SWIPE_ACTION_MODE, default = PreferencesManager.DEFAULT_SWIPE_ACTION_MODE,
+            cached = { cache.get().swipeActionMode })
 
     override suspend fun saveSwipeActionMode(mode: String) {
         dataStore.edit { preferences ->
@@ -1079,21 +1112,27 @@ class PreferencesManagerImpl(
     }
 
     override fun getBenchmarkResult(modelId: String): Flow<String?> =
-        dataStore.data.map { prefs ->
-            val all = prefs[BENCHMARK_RESULTS] ?: "{}"
-            runCatching {
-                org.json.JSONObject(all).optJSONObject("results")?.optString(modelId)
-            }.getOrNull()
-        }
+        dataStore.data.map { prefs -> prefs[BENCHMARK_RESULTS] }
+            // TASK-1009: guard the RAW blob (a projection, not a cache-seeded
+            // preference), so unrelated writes skip the decode below too.
+            .distinctUntilChanged()
+            .map { all ->
+                runCatching {
+                    org.json.JSONObject(all ?: "{}").optJSONObject("results")?.optString(modelId)
+                }.getOrNull()
+            }
 
     override fun getAllBenchmarkResults(): Flow<Map<String, String>> =
-        dataStore.data.map { prefs ->
-            val all = prefs[BENCHMARK_RESULTS] ?: "{}"
-            runCatching {
-                val results = org.json.JSONObject(all).optJSONObject("results") ?: org.json.JSONObject()
-                results.keys().asSequence().associateWith { results.getString(it) }
-            }.getOrDefault(emptyMap())
-        }
+        dataStore.data.map { prefs -> prefs[BENCHMARK_RESULTS] }
+            // TASK-1009: guard the RAW blob (a projection, not a cache-seeded
+            // preference), so unrelated writes skip the decode below too.
+            .distinctUntilChanged()
+            .map { all ->
+                runCatching {
+                    val results = org.json.JSONObject(all ?: "{}").optJSONObject("results") ?: org.json.JSONObject()
+                    results.keys().asSequence().associateWith { results.getString(it) }
+                }.getOrDefault(emptyMap())
+            }
 
     override suspend fun clearBenchmarkResult(modelId: String) {
         dataStore.edit { preferences ->
@@ -1112,9 +1151,14 @@ class PreferencesManagerImpl(
     }
 
     override val measuredModelMemory: Flow<Map<String, com.antivocale.app.transcription.MeasuredModelMemory.Record>> =
-        dataStore.data.map { prefs ->
-            com.antivocale.app.transcription.MeasuredModelMemory.decode(prefs[MEASURED_MODEL_MEMORY])
-        }
+        dataStore.data.map { prefs -> prefs[MEASURED_MODEL_MEMORY] }
+            // TASK-1009: guard the RAW blob (a decoded projection, not a
+            // cache-seeded preference), so unrelated writes skip the decode
+            // below too.
+            .distinctUntilChanged()
+            .map { blob ->
+                com.antivocale.app.transcription.MeasuredModelMemory.decode(blob)
+            }
 
     override suspend fun mergeMeasuredModelMemorySample(
         key: String,
@@ -1143,9 +1187,9 @@ class PreferencesManagerImpl(
         }
     }
 
-    override val partialTranscriptionText: Flow<String?> = dataStore.data.map { it[PARTIAL_TRANSCRIPTION_TEXT] }
+    override val partialTranscriptionText: Flow<String?> = prefFlowUnseededNullable(PARTIAL_TRANSCRIPTION_TEXT)
 
-    override val partialTranscriptionTimestamp: Flow<Long?> = dataStore.data.map { it[PARTIAL_TRANSCRIPTION_TIMESTAMP] }
+    override val partialTranscriptionTimestamp: Flow<Long?> = prefFlowUnseededNullable(PARTIAL_TRANSCRIPTION_TIMESTAMP)
 
     override suspend fun savePartialTranscriptionState(text: String) {
         dataStore.edit { preferences ->
@@ -1161,8 +1205,8 @@ class PreferencesManagerImpl(
         }
     }
 
-    override val groupLogsByConversation: Flow<Boolean> = dataStore.data.map { it[GROUP_LOGS_BY_CONVERSATION] ?: PreferencesManager.DEFAULT_GROUP_LOGS_BY_CONVERSATION }
-        .onStart { emit(cache.get().groupLogsByConversation) }
+    override val groupLogsByConversation: Flow<Boolean> = prefFlow(GROUP_LOGS_BY_CONVERSATION, default = PreferencesManager.DEFAULT_GROUP_LOGS_BY_CONVERSATION,
+            cached = { cache.get().groupLogsByConversation })
 
     override suspend fun saveGroupLogsByConversation(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -1171,8 +1215,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(groupLogsByConversation = enabled) }
     }
 
-    override val showTechnicalDetails: Flow<Boolean> = dataStore.data.map { it[SHOW_TECHNICAL_DETAILS] ?: PreferencesManager.DEFAULT_SHOW_TECHNICAL_DETAILS }
-        .onStart { emit(cache.get().showTechnicalDetails) }
+    override val showTechnicalDetails: Flow<Boolean> = prefFlow(SHOW_TECHNICAL_DETAILS, default = PreferencesManager.DEFAULT_SHOW_TECHNICAL_DETAILS,
+            cached = { cache.get().showTechnicalDetails })
 
     override suspend fun saveShowTechnicalDetails(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -1181,8 +1225,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(showTechnicalDetails = enabled) }
     }
 
-    override val advancedSharingEnabled: Flow<Boolean> = dataStore.data.map { it[ADVANCED_SHARING_ENABLED] ?: PreferencesManager.DEFAULT_ADVANCED_SHARING_ENABLED }
-        .onStart { emit(cache.get().advancedSharingEnabled) }
+    override val advancedSharingEnabled: Flow<Boolean> = prefFlow(ADVANCED_SHARING_ENABLED, default = PreferencesManager.DEFAULT_ADVANCED_SHARING_ENABLED,
+            cached = { cache.get().advancedSharingEnabled })
 
     override suspend fun saveAdvancedSharingEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -1191,8 +1235,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(advancedSharingEnabled = enabled) }
     }
 
-    override val showRetranscribeButton: Flow<Boolean> = dataStore.data.map { it[SHOW_RETRANSCRIBE_BUTTON] ?: PreferencesManager.DEFAULT_SHOW_RETRANSCRIBE_BUTTON }
-        .onStart { emit(cache.get().showRetranscribeButton) }
+    override val showRetranscribeButton: Flow<Boolean> = prefFlow(SHOW_RETRANSCRIBE_BUTTON, default = PreferencesManager.DEFAULT_SHOW_RETRANSCRIBE_BUTTON,
+            cached = { cache.get().showRetranscribeButton })
 
     override suspend fun saveShowRetranscribeButton(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -1201,8 +1245,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(showRetranscribeButton = enabled) }
     }
 
-    override val wordTapSeek: Flow<Boolean> = dataStore.data.map { it[WORD_TAP_SEEK] ?: PreferencesManager.DEFAULT_WORD_TAP_SEEK }
-        .onStart { emit(cache.get().wordTapSeek) }
+    override val wordTapSeek: Flow<Boolean> = prefFlow(WORD_TAP_SEEK, default = PreferencesManager.DEFAULT_WORD_TAP_SEEK,
+            cached = { cache.get().wordTapSeek })
 
     override suspend fun saveWordTapSeek(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -1211,8 +1255,8 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(wordTapSeek = enabled) }
     }
 
-    override val advancedShareFormats: Flow<Boolean> = dataStore.data.map { it[ADVANCED_SHARE_FORMATS] ?: PreferencesManager.DEFAULT_ADVANCED_SHARE_FORMATS }
-        .onStart { emit(cache.get().advancedShareFormats) }
+    override val advancedShareFormats: Flow<Boolean> = prefFlow(ADVANCED_SHARE_FORMATS, default = PreferencesManager.DEFAULT_ADVANCED_SHARE_FORMATS,
+            cached = { cache.get().advancedShareFormats })
 
     override suspend fun saveAdvancedShareFormats(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -1221,24 +1265,24 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(advancedShareFormats = enabled) }
     }
 
-    override val memoryProtection: Flow<Boolean> = dataStore.data.map { it[MEMORY_PROTECTION] ?: PreferencesManager.DEFAULT_MEMORY_PROTECTION }
-        .onStart { emit(cache.get().memoryProtection) }
+    override val memoryProtection: Flow<Boolean> = prefFlow(MEMORY_PROTECTION, default = PreferencesManager.DEFAULT_MEMORY_PROTECTION,
+            cached = { cache.get().memoryProtection })
 
-    override val externalAutomationEnabled: Flow<Boolean> = dataStore.data.map { it[EXTERNAL_AUTOMATION_ENABLED] ?: PreferencesManager.DEFAULT_EXTERNAL_AUTOMATION_ENABLED }
-        .onStart { emit(cache.get().externalAutomationEnabled) }
+    override val externalAutomationEnabled: Flow<Boolean> = prefFlow(EXTERNAL_AUTOMATION_ENABLED, default = PreferencesManager.DEFAULT_EXTERNAL_AUTOMATION_ENABLED,
+            cached = { cache.get().externalAutomationEnabled })
 
-    override val openTranscribeEnabled: Flow<Boolean> = dataStore.data.map { it[OPEN_TRANSCRIBE_ENABLED] ?: PreferencesManager.DEFAULT_OPEN_TRANSCRIBE_ENABLED }
-        .onStart { emit(cache.get().openTranscribeEnabled) }
+    override val openTranscribeEnabled: Flow<Boolean> = prefFlow(OPEN_TRANSCRIBE_ENABLED, default = PreferencesManager.DEFAULT_OPEN_TRANSCRIBE_ENABLED,
+            cached = { cache.get().openTranscribeEnabled })
 
-    override val voiceNoteIdentityEnabled: Flow<Boolean> = dataStore.data.map { it[VOICE_NOTE_IDENTITY_ENABLED] ?: PreferencesManager.DEFAULT_VOICE_NOTE_IDENTITY_ENABLED }
-        .onStart { emit(cache.get().voiceNoteIdentityEnabled) }
+    override val voiceNoteIdentityEnabled: Flow<Boolean> = prefFlow(VOICE_NOTE_IDENTITY_ENABLED, default = PreferencesManager.DEFAULT_VOICE_NOTE_IDENTITY_ENABLED,
+            cached = { cache.get().voiceNoteIdentityEnabled })
 
-    override val voiceNoteDetectionEnabled: Flow<Boolean> = dataStore.data.map { it[VOICE_NOTE_DETECTION_ENABLED] ?: PreferencesManager.DEFAULT_VOICE_NOTE_DETECTION_ENABLED }
-        .onStart { emit(cache.get().voiceNoteDetectionEnabled) }
-    override val voiceNoteTreeUri: Flow<String?> = dataStore.data.map { it[VOICE_NOTE_TREE_URI] }
-        .onStart { emit(cache.get().voiceNoteTreeUri) }
-    override val voiceNoteWatermark: Flow<String?> = dataStore.data.map { it[VOICE_NOTE_WATERMARK] }
-        .onStart { emit(cache.get().voiceNoteWatermark) }
+    override val voiceNoteDetectionEnabled: Flow<Boolean> = prefFlow(VOICE_NOTE_DETECTION_ENABLED, default = PreferencesManager.DEFAULT_VOICE_NOTE_DETECTION_ENABLED,
+            cached = { cache.get().voiceNoteDetectionEnabled })
+    override val voiceNoteTreeUri: Flow<String?> = prefFlowNullable(VOICE_NOTE_TREE_URI,
+            cached = { cache.get().voiceNoteTreeUri })
+    override val voiceNoteWatermark: Flow<String?> = prefFlowNullable(VOICE_NOTE_WATERMARK,
+            cached = { cache.get().voiceNoteWatermark })
 
     override suspend fun saveVoiceNoteTreeUri(uri: String?) {
         dataStore.edit { preferences ->
@@ -1248,10 +1292,10 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(voiceNoteTreeUri = uri) }
     }
 
-    override val voiceNoteBusinessDetectionEnabled: Flow<Boolean> = dataStore.data.map { it[VOICE_NOTE_BUSINESS_DETECTION_ENABLED] ?: PreferencesManager.DEFAULT_VOICE_NOTE_DETECTION_ENABLED }
-        .onStart { emit(cache.get().voiceNoteBusinessDetectionEnabled) }
-    override val voiceNoteBusinessTreeUri: Flow<String?> = dataStore.data.map { it[VOICE_NOTE_BUSINESS_TREE_URI] }
-        .onStart { emit(cache.get().voiceNoteBusinessTreeUri) }
+    override val voiceNoteBusinessDetectionEnabled: Flow<Boolean> = prefFlow(VOICE_NOTE_BUSINESS_DETECTION_ENABLED, default = PreferencesManager.DEFAULT_VOICE_NOTE_DETECTION_ENABLED,
+            cached = { cache.get().voiceNoteBusinessDetectionEnabled })
+    override val voiceNoteBusinessTreeUri: Flow<String?> = prefFlowNullable(VOICE_NOTE_BUSINESS_TREE_URI,
+            cached = { cache.get().voiceNoteBusinessTreeUri })
 
     override suspend fun saveVoiceNoteBusinessDetectionEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -1271,10 +1315,10 @@ class PreferencesManagerImpl(
     // TASK-966: the watched-folder source's pair, the twin of the blocks
     // above over its own keys (a user-picked folder instead of a fixed
     // WhatsApp tree; no watermark twin, that source has no keyed catch-up).
-    override val voiceNoteWatchedDetectionEnabled: Flow<Boolean> = dataStore.data.map { it[VOICE_NOTE_WATCHED_DETECTION_ENABLED] ?: PreferencesManager.DEFAULT_VOICE_NOTE_DETECTION_ENABLED }
-        .onStart { emit(cache.get().voiceNoteWatchedDetectionEnabled) }
-    override val voiceNoteWatchedTreeUri: Flow<String?> = dataStore.data.map { it[VOICE_NOTE_WATCHED_TREE_URI] }
-        .onStart { emit(cache.get().voiceNoteWatchedTreeUri) }
+    override val voiceNoteWatchedDetectionEnabled: Flow<Boolean> = prefFlow(VOICE_NOTE_WATCHED_DETECTION_ENABLED, default = PreferencesManager.DEFAULT_VOICE_NOTE_DETECTION_ENABLED,
+            cached = { cache.get().voiceNoteWatchedDetectionEnabled })
+    override val voiceNoteWatchedTreeUri: Flow<String?> = prefFlowNullable(VOICE_NOTE_WATCHED_TREE_URI,
+            cached = { cache.get().voiceNoteWatchedTreeUri })
 
     override suspend fun saveVoiceNoteWatchedDetectionEnabled(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -1312,10 +1356,36 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(voiceNoteWatermark = null) }
     }
 
+    // TASK-1047: the watched-folder watermark trio, the twin of the
+    // WhatsApp block over the mtime key (the unkeyed sweep's own anchor).
+    override val voiceNoteWatchedWatermark: Flow<String?> = prefFlowNullable(VOICE_NOTE_WATCHED_WATERMARK,
+            cached = { cache.get().voiceNoteWatchedWatermark })
+
+    override suspend fun bumpVoiceNoteWatchedWatermark(candidate: String) {
+        dataStore.edit { preferences ->
+            val current = preferences[VOICE_NOTE_WATCHED_WATERMARK]
+            if (current == null || candidate > current) {
+                preferences[VOICE_NOTE_WATCHED_WATERMARK] = candidate
+            }
+        }
+        cache.updateAndGet { cached ->
+            if (cached.voiceNoteWatchedWatermark == null || candidate > cached.voiceNoteWatchedWatermark) {
+                cached.copy(voiceNoteWatchedWatermark = candidate)
+            } else {
+                cached
+            }
+        }
+    }
+
+    override suspend fun resetVoiceNoteWatchedWatermark() {
+        dataStore.edit { it.remove(VOICE_NOTE_WATCHED_WATERMARK) }
+        cache.updateAndGet { it.copy(voiceNoteWatchedWatermark = null) }
+    }
+
     // TASK-891: the Business watermark trio, the twin of the WhatsApp
     // block above over its own key (independent counter tree).
-    override val voiceNoteBusinessWatermark: Flow<String?> = dataStore.data.map { it[VOICE_NOTE_BUSINESS_WATERMARK] }
-        .onStart { emit(cache.get().voiceNoteBusinessWatermark) }
+    override val voiceNoteBusinessWatermark: Flow<String?> = prefFlowNullable(VOICE_NOTE_BUSINESS_WATERMARK,
+            cached = { cache.get().voiceNoteBusinessWatermark })
 
     override suspend fun bumpVoiceNoteBusinessWatermark(candidate: String) {
         dataStore.edit { preferences ->
@@ -1341,19 +1411,17 @@ class PreferencesManagerImpl(
     // TASK-681: the LAN-offload gate and its config triple. Re-emits on
     // unrelated writes are fine here, like the siblings above: the
     // collectors only compare values.
-    override val remoteOmnivoiceEnabled: Flow<Boolean> = dataStore.data.map { it[REMOTE_OMNIVOICE_ENABLED] ?: PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_ENABLED }
-        .onStart { emit(cache.get().remoteOmnivoiceEnabled) }
+    override val remoteOmnivoiceEnabled: Flow<Boolean> = prefFlow(REMOTE_OMNIVOICE_ENABLED, default = PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_ENABLED,
+            cached = { cache.get().remoteOmnivoiceEnabled })
 
-    override val remoteOmnivoiceEndpoint: Flow<String> = dataStore.data.map { it[REMOTE_OMNIVOICE_ENDPOINT] ?: PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_ENDPOINT }
-        .onStart { emit(cache.get().remoteOmnivoiceEndpoint) }
+    override val remoteOmnivoiceEndpoint: Flow<String> = prefFlow(REMOTE_OMNIVOICE_ENDPOINT, default = PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_ENDPOINT,
+            cached = { cache.get().remoteOmnivoiceEndpoint })
 
-    override val remoteOmnivoiceApiKey: Flow<String> = dataStore.data.map { it[REMOTE_OMNIVOICE_API_KEY] ?: PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_API_KEY }
-        .onStart { emit(cache.get().remoteOmnivoiceApiKey) }
+    override val remoteOmnivoiceApiKey: Flow<String> = prefFlow(REMOTE_OMNIVOICE_API_KEY, default = PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_API_KEY,
+            cached = { cache.get().remoteOmnivoiceApiKey })
 
-    override val remoteOmnivoiceModel: Flow<String> = dataStore.data.map {
-        it[REMOTE_OMNIVOICE_MODEL] ?: PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_MODEL
-    }
-        .onStart { emit(cache.get().remoteOmnivoiceModel) }
+    override val remoteOmnivoiceModel: Flow<String> = prefFlow(REMOTE_OMNIVOICE_MODEL, default = PreferencesManager.DEFAULT_REMOTE_OMNIVOICE_MODEL,
+            cached = { cache.get().remoteOmnivoiceModel })
 
     /**
      * TASK-681: the gate write carries the coupled invariant: disabling the
@@ -1422,10 +1490,10 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(remoteOmnivoiceModel = trimmed) }
     }
 
-    override val compactResultActions: Flow<Boolean> = dataStore.data.map { it[COMPACT_RESULT_ACTIONS] ?: PreferencesManager.DEFAULT_COMPACT_RESULT_ACTIONS }
-        .onStart { emit(cache.get().compactResultActions) }
-    override val languageChipEnabled: Flow<Boolean> = dataStore.data.map { it[LANGUAGE_CHIP_ENABLED] ?: PreferencesManager.DEFAULT_LANGUAGE_CHIP_ENABLED }
-        .onStart { emit(cache.get().languageChipEnabled) }
+    override val compactResultActions: Flow<Boolean> = prefFlow(COMPACT_RESULT_ACTIONS, default = PreferencesManager.DEFAULT_COMPACT_RESULT_ACTIONS,
+            cached = { cache.get().compactResultActions })
+    override val languageChipEnabled: Flow<Boolean> = prefFlow(LANGUAGE_CHIP_ENABLED, default = PreferencesManager.DEFAULT_LANGUAGE_CHIP_ENABLED,
+            cached = { cache.get().languageChipEnabled })
 
     override suspend fun saveCompactResultActions(enabled: Boolean) {
         dataStore.edit { preferences ->
@@ -1476,15 +1544,11 @@ class PreferencesManagerImpl(
         cache.updateAndGet { it.copy(voiceNoteDetectionEnabled = enabled) }
     }
 
-    override val externalModelsJson: Flow<String?> = dataStore.data.map { it[EXTERNAL_MODELS_JSON] }
-        .onStart { emit(cache.get().externalModelsJson) }
-        // The JSON string is the natural key: unrelated preference writes re-emit the
-        // same value, and every downstream consumer re-decodes it. Skip the duplicates.
-        .distinctUntilChanged()
+    override val externalModelsJson: Flow<String?> = prefFlowNullable(EXTERNAL_MODELS_JSON,
+            cached = { cache.get().externalModelsJson })
 
-    override val scheduledFoldersJson: Flow<String?> = dataStore.data.map { it[SCHEDULED_FOLDERS_JSON] }
-        .onStart { emit(cache.get().scheduledFoldersJson) }
-        .distinctUntilChanged()
+    override val scheduledFoldersJson: Flow<String?> = prefFlowNullable(SCHEDULED_FOLDERS_JSON,
+            cached = { cache.get().scheduledFoldersJson })
 
     override suspend fun saveExternalModelsJson(json: String) {
         dataStore.edit { preferences ->
@@ -1505,8 +1569,7 @@ class PreferencesManagerImpl(
     // transaction (the mergeMeasuredModelMemorySample rule), so a demotion
     // landing while the user re-selects the model cannot lose the clear (or
     // vice versa).
-    override val demotedBackends: Flow<Set<String>> =
-        dataStore.data.map { it[DEMOTED_BACKENDS] ?: emptySet() }
+    override val demotedBackends: Flow<Set<String>> = prefFlowUnseeded(DEMOTED_BACKENDS, default = emptySet())
 
     override suspend fun markBackendDemoted(backendId: String) {
         dataStore.edit { preferences ->

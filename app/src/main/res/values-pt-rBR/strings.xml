@@ -98,12 +98,13 @@
     <string name="voice_message_duration">mensagem de voz</string>
     <string name="source_was_video">Origem: arquivo de vídeo</string>
     <string name="processed_in">Processado em %1$s</string>
-    <string name="transcript_render_capped">Exibindo os primeiros %1$d caracteres, faltam %2$d. Use Copiar para o texto completo.</string>
+    <string name="transcript_render_scrolls">Transcrição longa: role dentro do painel para ler tudo.</string>
     <string name="transcript_capped_autosave_hint">Transcrição completa no salvamento automático: Configurações → Salvar na pasta</string>
     <string name="transcript_capped_autosave_saved">Transcrição completa salva automaticamente na sua pasta</string>
     <string name="export_settings_title">Salvamento automático e exportação</string>
     <string name="export_settings_description">Opcional: também grava cada transcrição numa pasta que você escolher, no formato que preferir. Tudo continua sempre na aba Histórico.</string>
     <string name="error_folder_not_writable">Esta pasta não pode receber arquivos. Escolha uma pasta do armazenamento do dispositivo (não o atalho de Downloads).</string>
+    <string name="error_no_document_picker">Este dispositivo não tem um seletor de arquivos, então não é possível escolher arquivos ou pastas.</string>
     <string name="language_phone_option">Idioma do telefone (%1$s)</string>
     <string name="today">Hoje</string>
     <string name="yesterday">Ontem, %1$s</string>
@@ -785,6 +786,7 @@
     <string name="session_resume_action">Retomar</string>
     <string name="session_pause_action">Pausar</string>
     <string name="session_paused_label">Em pausa</string>
+    <string name="history_origin_timestamp">Mensagem original: %1$s</string>
     <string name="session_park_cause_native_crash">Interrompida por uma falha nativa</string>
     <string name="session_park_cause_app_restart">Interrompida pela reinicialização do app</string>
     <string name="session_expired_reason">Expirada</string>
@@ -812,7 +814,7 @@
     <string name="model_info_arch_llm">Modelo de linguagem de grande porte</string>
     <string name="model_info_model_size">Tamanho do modelo</string>
     <string name="model_info_max_audio">Duração máxima de áudio</string>
-    <string name="model_info_max_audio_unlimited">Ilimitada</string>
+    <string name="model_info_max_audio_unlimited">Sem limite por segmento; até %1$d horas em streaming, senão memória do dispositivo</string>
     <plurals name="model_info_max_audio_seconds">
         <item quantity="one">%d segundo</item>
         <item quantity="other">%d segundos</item>
@@ -1006,7 +1008,7 @@
     <string name="copy_summary">Copiar resumo</string>
     <string name="copy_original">Copiar original</string>
     <string name="logs_model_label">Modelo: %1$s</string>
-    <string name="model_limit_chunked">Sem limite: áudios longos são divididos automaticamente</string>
+    <string name="model_limit_chunked">Áudio longo é dividido automaticamente; até %1$d horas por execução</string>
 
     <!-- TASK-336 -->
     <string name="battery_exemption_title">Permitir funcionamento em segundo plano</string>

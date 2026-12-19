@@ -180,11 +180,12 @@ class BridgeApplication : Application(), Configuration.Provider {
         }
         // TASK-736 hardening: the identity listener's COMPONENT follows the
         // preference (ships disabled; the toggle, TEST_SPI, or any other
-        // writer flips it here, one owner). distinctUntilChanged: the flow
-        // replays the cached value at startup and the write is a binder
-        // call. Off also clears the RAM identity cache: the service's own
-        // collector is cancelled by the disable itself, so this owner must
-        // do it (the RAM-only contract: off leaves nothing readable).
+        // writer flips it here, one owner). The flow itself carries the
+        // TASK-1009 guard (prefFlow's distinctUntilChanged), so the write
+        // is a binder call. Off also clears the RAM identity cache: the
+        // service's own collector is cancelled by the disable itself, so
+        // this owner must do it (the RAM-only contract: off leaves nothing
+        // readable).
         applicationScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             kotlinx.coroutines.flow.combine(preferencesManager.voiceNoteIdentityEnabled, AutomationPause.paused) { enabled, paused ->
                 enabled && !paused
@@ -215,7 +216,7 @@ class BridgeApplication : Application(), Configuration.Provider {
         // TEST_SPI, any future one); setEnabled reads first, so the replay
         // never churns package state for the default-off case.
         applicationScope.launch(kotlinx.coroutines.Dispatchers.Default) {
-            preferencesManager.openTranscribeEnabled.distinctUntilChanged().collect { enabled ->
+            preferencesManager.openTranscribeEnabled.collect { enabled ->
                 com.antivocale.app.service.OpenTranscribeComponentSync
                     .setEnabled(this@BridgeApplication, enabled)
             }

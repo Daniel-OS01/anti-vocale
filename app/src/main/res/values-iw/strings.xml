@@ -130,12 +130,13 @@
     <string name="voice_message_duration">הודעה קולית</string>
     <string name="source_was_video">מקור: קובץ וידאו</string>
     <string name="processed_in">עובד בתוך %1$s</string>
-    <string name="transcript_render_capped">מוצגים %1$d התווים הראשונים, %2$d נוספים מוסתרים. השתמש בהעתקה כדי לקבל את הטקסט המלא.</string>
+    <string name="transcript_render_scrolls">תמליל ארוך: גללו בתוך החלונית כדי לקרוא את הכול.</string>
     <string name="transcript_capped_autosave_hint">תמליל מלא בשמירה אוטומטית: הגדרות → שמור לתיקייה</string>
     <string name="transcript_capped_autosave_saved">התמליל המלא נשמר אוטומטית לתיקייה שלך</string>
     <string name="export_settings_title">שמירה אוטומטית וייצוא</string>
     <string name="export_settings_description">אופציונלי: כותב גם כל תמליל לתיקייה שתבחרו, בפורמט שתבחרו. הכול נשאר תמיד גם בלשונית ההיסטוריה.</string>
     <string name="error_folder_not_writable">תיקייה זו לא יכולה לקבל קבצים. בחר תיקייה מאחסון המכשיר (לא מקיצור הדרך של הורדות).</string>
+    <string name="error_no_document_picker">אין במכשיר הזה בורר קבצים, לכן לא ניתן לבחור קבצים או תיקיות.</string>
     <string name="language_phone_option">שפת הטלפון (%1$s)</string>
     <string name="today">היום</string>
     <string name="yesterday">אתמול, %1$s</string>
@@ -400,7 +401,7 @@
     <string name="download_models">מודלי Gemma</string>
     <string name="gemma_advanced_features_description">מודלי LLM מולטימודליים מלאים עם יכולות מתקדמות: תמלול, עיבוד טקסט והעשרתו.</string>
     <!-- GH #49: audio-length capability, shown in the model list BEFORE download -->
-    <string name="model_limit_chunked">כל אורך: אודיו ארוך מפוצל אוטומטית</string>
+    <string name="model_limit_chunked">אודיו ארוך מפוצל אוטומטית; עד %1$d שעות לכל ריצה</string>
     <string name="requires_huggingface_token">דורש טוקן של HuggingFace.</string>
     <string name="add_in_settings">הוספה בהגדרות</string>
     <string name="recommended">מומלץ</string>
@@ -929,6 +930,7 @@
     <string name="session_resume_action">המשך</string>
     <string name="session_pause_action">השהה</string>
     <string name="session_paused_label">מושהה</string>
+    <string name="history_origin_timestamp">הודעה מקורית: %1$s</string>
     <string name="session_park_cause_native_crash">הופסק עקב קריסה מקומית</string>
     <string name="session_park_cause_app_restart">הופסק עקב הפעלה מחדש של האפליקציה</string>
     <string name="session_expired_reason">פג תוקף</string>
@@ -960,7 +962,7 @@
     <string name="model_info_arch_llm">מודל שפה גדול</string>
     <string name="model_info_model_size">גודל המודל</string>
     <string name="model_info_max_audio">אורך אודיו מקסימלי</string>
-    <string name="model_info_max_audio_unlimited">ללא הגבלה</string>
+    <string name="model_info_max_audio_unlimited">ללא הגבלת מקטע; עד %1$d שעות בהזרמה, אחרת זיכרון המכשיר</string>
     <plurals name="model_info_max_audio_seconds">
         <item quantity="one">שנייה אחת</item>
         <item quantity="two">שתי שניות</item>

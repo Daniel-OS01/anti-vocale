@@ -129,6 +129,8 @@ class VoiceNoteDetector(
     val catchUpBursts: Flow<Int> = _catchUpBursts.receiveAsFlow()
 
     private val seen = VoiceNoteFilter.IncrementalFilter()
+    // TASK-1055: the watched source's arrival-window dedup (moving window).
+    private val watchedArrivals = VoiceNoteFilter.ArrivalWindowFilter()
     // vars: refresh() swaps in fresh collections gap-free (review F2)
     private var observers = mutableListOf<FileObserver>()
     private var watchedDirs = mutableSetOf<String>()
@@ -491,9 +493,17 @@ class VoiceNoteDetector(
 
     /** True iff this entry passed the seen filter and was emitted (the
      *  sweep burst counts these, so a live-delivered or deduped note never
-     *  inflates the digest; TASK-889). */
+     *  inflates the digest; TASK-889). TASK-1055: the watched source
+     *  dedups on the ARRIVAL (a moving per-path window), so a re-copied
+     *  filename past the window is a new recording while one arrival's
+     *  double events still collapse (GH #191). The transcriber's task id
+     *  salts on the arrival bucket and only ever sees one emission per
+     *  arrival, so the two dedup layers agree. */
     private fun onDetection(entry: VoiceNoteEntry): Boolean {
-        val isNew = synchronized(this@VoiceNoteDetector) { seen.observe(entry) }
+        val isNew = synchronized(this@VoiceNoteDetector) {
+            if (source.usesPttLayout) seen.observe(entry.id)
+            else watchedArrivals.observe(entry.id, entry.detectedAtMs)
+        }
         if (isNew) {
             _detections.trySend(entry)
             advanceWatermark(entry)
@@ -511,9 +521,18 @@ class VoiceNoteDetector(
      * dedup then absorbs.
      */
     private fun advanceWatermark(entry: VoiceNoteEntry) {
-        val key = VoiceNoteFilter.watermarkKeyOf(File(entry.path ?: return)) ?: return
+        // TASK-1047: the watched source has no PTT key; its watermark is
+        // the emission's own stamp (the file's mtime on the sweep lane,
+        // the wall clock on live arrival), an epoch-millis string whose
+        // fixed length keeps the store's lexicographic bump monotonic.
+        val key = if (source.usesPttLayout) {
+            VoiceNoteFilter.watermarkKeyOf(File(entry.path ?: return)) ?: return
+        } else {
+            entry.detectedAtMs.toString()
+        }
         scope.launch(Dispatchers.IO) {
-            preferencesManager.bumpVoiceNoteWatermark(source, key)
+            runCatching { preferencesManager.bumpVoiceNoteWatermark(source, key) }
+                .onFailure { Log.w(TAG, "Watermark bump failed for ${source.name}", it) }
         }
     }
 
@@ -536,8 +555,15 @@ class VoiceNoteDetector(
         // names parse to a key (ordinary file names carry no ordering), so
         // for the watched-folder source it could only ever walk the tree
         // and find nothing. Skip it there; live CLOSE_WRITE/MOVED_TO
-        // events are that source's whole detection surface.
-        if (!source.usesPttLayout) return
+        // events are that source's steady-state surface.
+        // TASK-1047: the watched-folder source's recovery is UNKEYED
+        // (plain mtime gate); live CLOSE_WRITE/MOVED_TO events remain its
+        // steady-state detection, this sweep is the frozen/dead-watch
+        // recovery.
+        if (!source.usesPttLayout) {
+            watchedFolderColdCatchUp()
+            return
+        }
         val treeUri = grantedTreeUri
         if (treeUri != null) {
             // TASK-906: the SAF lane is the PRODUCTION lane. Measured on
@@ -555,6 +581,57 @@ class VoiceNoteDetector(
             .orEmpty()
         Log.i(TAG, "cold catch-up folders=${folders.size}")
         coldCatchUpScan(folders)
+    }
+
+    /**
+     * TASK-1047: the watched-folder source's recovery sweep. Notes that
+     * arrived while the process was frozen/dead or the watch silently
+     * died have no events coming; this is the only surface that can see
+     * them. Plain mtime gate (newer than the source's watermark, younger
+     * than [coldCatchUpTtlMs], newest [coldCatchUpCap] only) over the
+     * watched root, riding [serveRipe] for the quiet gate and emission
+     * (the stamp is the FILE's mtime, the 833 matcher invariant). The
+     * raw lane serves the tests and the on-device ROOT listing; a denied
+     * listing logs and returns - the watermark keeps everything at-or-
+     * before it excluded on the next arm either way.
+     */
+    private suspend fun watchedFolderColdCatchUp() {
+        val root = root
+        val now = System.currentTimeMillis()
+        val listing = root.listFiles()
+        if (listing == null) {
+            Log.w(TAG, "1047 watched sweep: listing denied for ${root.absolutePath}")
+            return
+        }
+        val watermark = preferencesManager.voiceNoteWatermark(source).first()
+        val fresh = listing
+            .filter { it.isFile && VoiceNoteFilter.isVoiceNoteName(source, it.name) }
+            .map { SweepFile(it.absolutePath, it.lastModified()) }
+            .filter { sweep ->
+                (watermark == null || sweep.lastModified.toString() > watermark) &&
+                    // The quiet gate (the 831 rule): a file still younger
+                    // than the catch-up delay may be mid-write; its live
+                    // CLOSE_WRITE delivers it once complete.
+                    now - sweep.lastModified >= catchUpDelayMs &&
+                    now - sweep.lastModified < coldCatchUpTtlMs
+            }
+            .sortedByDescending { it.lastModified }
+            .take(coldCatchUpCap)
+        if (fresh.isEmpty()) return
+        Log.i(TAG, "1047 watched sweep: ${fresh.size} fresh note(s) past the watermark")
+        // The cold lane's emission contract (scanCandidates' shape): the
+        // catchup flag suppresses the per-note result notification (the
+        // 889 digest covers the burst), the stamp is the note's OWN mtime
+        // (the 833 matcher invariant), and only real emissions count.
+        var emitted = 0
+        fresh.forEach { sweep ->
+            if (onDetection(
+                    entryFor(sweep.path)
+                        .copy(detectedAtMs = sweep.lastModified, catchup = true))) {
+                emitted++
+            }
+        }
+        if (emitted > 0) _catchUpBursts.trySend(emitted)
     }
 
     /** The SAF walk's result: per-folder files plus the folder docIds the
@@ -1011,9 +1088,34 @@ object VoiceNoteFilter {
     fun isCounterFolderName(name: String): Boolean = name.toIntOrNull() != null
 
     /**
-     * Event dedup: the same file can fire CLOSE_WRITE more than once
-     * (WhatsApp's post-write touches); a bounded recent-id window keeps
-     * one queue entry per note while the memory stays constant.
+     * TASK-1055: the arrival window for the watched source's dedup keys
+     * (detector filter and task id alike). Two events of ONE arrival
+     * (CLOSE_WRITE then MOVED_TO, a post-write touch) land in the same
+     * bucket; a deliberate re-copy of the same name cannot (GH #191:
+     * delete, re-copy, same filename must transcribe again).
+     */
+    const val WATCHED_ARRIVAL_BUCKET_MS = 2_000L
+
+    /**
+     * TASK-1055: the watched task id's arrival salt (the stamp's bucket).
+     * A deliberate re-copy of the same name gets a NEW task id (so the
+     * 842 completed-row guard does not swallow the re-transcription, GH
+     * #191), while one arrival's double events cannot reach here twice
+     * (the detector's moving-window filter emits once). The bucket is
+     * aligned, which is safe BECAUSE of that upstream guarantee: a
+     * boundary-straddling double event would produce two ids, so it must
+     * never arrive. Deterministic per emission; the path participates in
+     * the id only through the canonical name it already carries.
+     */
+    fun watchedArrivalSalt(stampMs: Long): Long =
+        stampMs / WATCHED_ARRIVAL_BUCKET_MS
+
+    /**
+     * Event dedup for the WhatsApp sources (the watched source uses
+     * [ArrivalWindowFilter]): the same file can fire CLOSE_WRITE more
+     * than once (WhatsApp's post-write touches); a bounded recent-key
+     * window keeps one queue entry per note while the memory stays
+     * constant. The key is the entry id (path hash).
      */
     class IncrementalFilter(private val capacity: Int = 128) {
         private val seen = object : LinkedHashMap<Long, Unit>(16, 0.75f, true) {
@@ -1021,9 +1123,34 @@ object VoiceNoteFilter {
                 size > capacity
         }
 
-        /** true when the entry is NEW (first sighting within the window). */
-        fun observe(entry: VoiceNoteEntry): Boolean =
-            seen.put(entry.id, Unit) == null
+        /** true when the KEY is new (first sighting within the window). */
+        fun observe(key: Long): Boolean =
+            seen.put(key, Unit) == null
+    }
+
+    /**
+     * TASK-1055: the watched source's LIVE dedup: a per-path MOVING
+     * window, not a salted key. A bucket boundary would split one
+     * arrival's double events that straddle it (CLOSE_WRITE at 1999ms,
+     * MOVED_TO at 2001ms) and nothing downstream could re-merge them;
+     * the moving window compares against the path's LAST sighting, so
+     * adjacency is what matters, never the absolute clock. The transcriber's
+     * task id still salts on the bucket ([watchedArrivalKey]): it only
+     * needs to be a deterministic function of one EMISSION, and the
+     * filter above guarantees one emission per arrival.
+     */
+    class ArrivalWindowFilter(private val capacity: Int = 128) {
+        private val lastSighting = object : LinkedHashMap<Long, Long>(16, 0.75f, true) {
+            override fun removeEldestEntry(eldest: MutableMap.MutableEntry<Long, Long>) =
+                size > capacity
+        }
+
+        /** true when this (path, stamp) is a NEW arrival: first sighting,
+         *  or more than [WATCHED_ARRIVAL_BUCKET_MS] since the path's last. */
+        fun observe(pathHash: Long, stampMs: Long): Boolean {
+            val last = lastSighting.put(pathHash, stampMs)
+            return last == null || stampMs - last > WATCHED_ARRIVAL_BUCKET_MS
+        }
     }
 
     /**

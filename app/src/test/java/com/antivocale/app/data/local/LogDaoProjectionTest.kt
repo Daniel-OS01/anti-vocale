@@ -95,12 +95,15 @@ class LogDaoProjectionTest {
             // R3: the request origin rides all three explicit projections.
             sourceKind = SourceKind.FOLDER_WATCH, sourceFolderKey = "tree:primary:Voice",
             sourceFolderName = "Voice", sourceSubPath = "2026/11",
+            // TASK-1040: same rule for the original-message moment.
+            originTimestampMs = 1_789_999_000_000L,
         )
         dao.insert(full)
 
         val fromGetAll = dao.getAll().first().single()
         val fromSearch = dao.searchAll("r").first().single()
         val fromGetById = dao.getById("id")!!
+        val fromBulk = dao.getByIds(listOf("id")).single()
 
         // Per-field assertions against the allowlist, not bare data-class
         // equality: equality alone cannot distinguish "excluded" from
@@ -133,6 +136,7 @@ class LogDaoProjectionTest {
             checkProjection("getAll", field.get(fromGetAll), written, name)
             checkProjection("searchAll", field.get(fromSearch), written, name)
             checkProjection("getById", field.get(fromGetById), written, name)
+            checkProjection("getByIds", field.get(fromBulk), written, name)
         }
     }
     @Test

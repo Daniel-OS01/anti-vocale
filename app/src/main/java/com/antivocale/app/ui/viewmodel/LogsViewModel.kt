@@ -160,6 +160,10 @@ data class LogEntry(
     val sourceFolderKey: String? = null,
     val sourceFolderName: String? = null,
     val sourceSubPath: String? = null,
+    /** TASK-1040: when the ORIGINAL voice message was sent/recorded, when
+     *  the source exposed an honest moment (see LogEntity's twin); null on
+     *  rows whose source has none. */
+    val originTimestampMs: Long? = null,
 ) {
     enum class Type { TEXT, AUDIO }
 
@@ -547,6 +551,10 @@ class LogsViewModel @Inject constructor(
             val contentHash = duplicateGuard.hashOnIo(localPath)
             val documentId = runCatching { DocumentsContract.getDocumentId(uri) }.getOrNull()
             val sourceFolderName = parentFolderNameFromDocumentId(documentId)
+            // TASK-1040: the provider's last-modified, read while the URI
+            // grant is held (null when the provider exposes none).
+            val originTimestampMs =
+                com.antivocale.app.util.SourceTimestamps.lastModifiedOrNull(appContext, uri)
             if (contentHash != null) {
                 val hit = duplicateGuard.lookup(appContext, orchestrator, contentHash)
                 if (hit != null) {
@@ -563,7 +571,7 @@ class LogsViewModel @Inject constructor(
                             localPath = localPath,
                             continueRequest = {
                                 continueBrowseIntake(
-                                    appContext, localPath, localizedContext, contentHash, sourceFolderName)
+                                    appContext, localPath, localizedContext, contentHash, sourceFolderName, originTimestampMs)
                             },
                             resolved = dialogResolved,
                         )
@@ -585,7 +593,7 @@ class LogsViewModel @Inject constructor(
                 }
             }
 
-            continueBrowseIntake(appContext, localPath, localizedContext, contentHash, sourceFolderName)
+            continueBrowseIntake(appContext, localPath, localizedContext, contentHash, sourceFolderName, originTimestampMs)
         }
     }
 
@@ -660,6 +668,7 @@ class LogsViewModel @Inject constructor(
         localizedContext: Context,
         contentHash: String?,
         sourceFolderName: String?,
+        originTimestampMs: Long?,
     ) {
         viewModelScope.launch(Dispatchers.IO) {
             // F5: the shared probe+offer; when a choice prompt is posted it
@@ -672,6 +681,7 @@ class LogsViewModel @Inject constructor(
                     contentHash = contentHash,
                     sourceKind = SourceKind.BROWSE,
                     sourceFolderName = sourceFolderName,
+                    originTimestampMs = originTimestampMs,
                 )) {
                 return@launch
             }
@@ -689,7 +699,7 @@ class LogsViewModel @Inject constructor(
                 localPath,
                 localizedContext,
                 proceed = {
-                    enqueueBrowse(appContext, localPath, localizedContext, contentHash, sourceFolderName)
+                    enqueueBrowse(appContext, localPath, localizedContext, contentHash, sourceFolderName, originTimestampMs)
                 },
                 // TASK-934: declining the advisory orphans the staged copy
                 // (nothing enqueues), so the browse arm reclaims it. A
@@ -766,6 +776,7 @@ class LogsViewModel @Inject constructor(
         localizedContext: Context,
         contentHash: String?,
         sourceFolderName: String?,
+        originTimestampMs: Long?,
     ) {
         val intent = AudioRequestIntent.make(
             appContext, InferenceService.SOURCE_BROWSE,
@@ -773,6 +784,7 @@ class LogsViewModel @Inject constructor(
             contentHash = contentHash,
             sourceKind = SourceKind.BROWSE,
             sourceFolderName = sourceFolderName,
+            originTimestampMs = originTimestampMs,
         )
         // F2: the unified enqueue owns the API 31+ restriction handling;
         // a restricted start posts the trampoline notification that

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.antivocale.app.receiver.TaskerRequestReceiver
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,10 +71,16 @@ class AudioRequestIntentTest {
             sourcePackage = "com.whatsapp",
             senderName = "Anna",
             contentHash = "abc123",
+            originTimestampMs = 123456L,
+            sourceKind = com.antivocale.app.data.SourceKind.SHARE,
+            languageOverride = "he",
             backendOverride = "whisper")
         assertEquals("com.whatsapp", full.getStringExtra(InferenceService.EXTRA_SOURCE_PACKAGE))
         assertEquals("Anna", full.getStringExtra(InferenceService.EXTRA_SENDER_NAME))
         assertEquals("abc123", full.getStringExtra(InferenceService.EXTRA_CONTENT_HASH))
+        assertEquals(123456L, full.getLongExtra(InferenceService.EXTRA_ORIGIN_TIMESTAMP_MS, 0L))
+        assertEquals(com.antivocale.app.data.SourceKind.SHARE, full.getStringExtra(InferenceService.EXTRA_SOURCE_KIND))
+        assertEquals("he", full.getStringExtra(InferenceService.EXTRA_LANGUAGE_OVERRIDE))
         assertEquals("whisper", full.getStringExtra(InferenceService.EXTRA_BACKEND_OVERRIDE))
 
         val bare = AudioRequestIntent.make(
@@ -82,6 +89,7 @@ class AudioRequestIntentTest {
         assertNull(bare.getStringExtra(InferenceService.EXTRA_SOURCE_PACKAGE))
         assertNull(bare.getStringExtra(InferenceService.EXTRA_SENDER_NAME))
         assertNull(bare.getStringExtra(InferenceService.EXTRA_CONTENT_HASH))
+        assertFalse(bare.hasExtra(InferenceService.EXTRA_ORIGIN_TIMESTAMP_MS))
         assertNull(bare.getStringExtra(InferenceService.EXTRA_BACKEND_OVERRIDE))
     }
 

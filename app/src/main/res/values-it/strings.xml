@@ -127,12 +127,13 @@
     <string name="voice_message_duration">messaggio vocale</string>
     <string name="source_was_video">Origine: file video</string>
     <string name="processed_in">Elaborato in %1$s</string>
-    <string name="transcript_render_capped">Mostrati i primi %1$d caratteri, altri %2$d. Usa Copia per il testo completo.</string>
+    <string name="transcript_render_scrolls">Trascrizione lunga: scorri dentro il pannello per leggerla tutta.</string>
     <string name="transcript_capped_autosave_hint">Trascrizione completa nel salvataggio automatico: Impostazioni → Salva su cartella</string>
     <string name="transcript_capped_autosave_saved">Trascrizione completa salvata automaticamente nella tua cartella</string>
     <string name="export_settings_title">Salvataggio automatico ed esportazione</string>
     <string name="export_settings_description">Facoltativo: scrive anche ogni trascrizione in una cartella che scegli, nel formato che preferisci. Tutto resta comunque nella scheda Cronologia.</string>
     <string name="error_folder_not_writable">Questa cartella non può ricevere file. Scegli una cartella dalla memoria del dispositivo (non dalla scorciatoia Scaricamenti).</string>
+    <string name="error_no_document_picker">Questo dispositivo non ha un selettore file, quindi non è possibile scegliere file o cartelle.</string>
     <string name="language_phone_option">Lingua del telefono (%1$s)</string>
     <string name="today">Oggi</string>
     <string name="yesterday">Ieri, %1$s</string>
@@ -393,7 +394,7 @@
     <!-- Model Tab - Download section -->
     <string name="download_models">Modelli Gemma</string>
     <string name="gemma_advanced_features_description">LLM multimodali completi con funzionalità avanzate: trascrizione, trasformazione del testo e arricchimento.</string>
-    <string name="model_limit_chunked">Nessun limite: gli audio lunghi vengono spezzati automaticamente</string>
+    <string name="model_limit_chunked">Gli audio lunghi vengono divisi automaticamente; fino a %1$d ore per esecuzione</string>
     <string name="requires_huggingface_token">Richiede token HuggingFace.</string>
     <string name="add_in_settings">Aggiungi in Impostazioni</string>
     <string name="recommended">Consigliato</string>
@@ -902,7 +903,7 @@
     <string name="model_info_arch_llm">Modello linguistico grande</string>
     <string name="model_info_model_size">Dimensione modello</string>
     <string name="model_info_max_audio">Durata massima audio</string>
-    <string name="model_info_max_audio_unlimited">Illimitata</string>
+    <string name="model_info_max_audio_unlimited">Nessun limite per segmento; fino a %1$d ore in streaming, altrimenti memoria del dispositivo</string>
     <plurals name="model_info_max_audio_seconds">
         <item quantity="one">%d secondo</item>
         <item quantity="other">%d secondi</item>
@@ -1116,6 +1117,7 @@
     <string name="session_resume_action">Riprendi</string>
     <string name="session_pause_action">Pausa</string>
     <string name="session_paused_label">In pausa</string>
+    <string name="history_origin_timestamp">Messaggio originale: %1$s</string>
     <string name="session_park_cause_native_crash">Interrotta da un crash nativo</string>
     <string name="session_park_cause_app_restart">Interrotta dal riavvio dell app</string>
     <string name="session_expired_reason">Scaduta</string>

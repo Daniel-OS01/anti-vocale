@@ -592,4 +592,233 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         assertEquals("no decode may run for a completing resume", -1L, lastStreamOffset)
         assertNull(sessionDao.sessions["completing"])
     }
+
+    @Test
+    fun `a completing resume with a switched active backend loads the session's frozen one`() = runTest {
+        // TASK-1048: the completing arm must resolve the FROZEN backend, not
+        // the ambient active one. The pin: a DIFFERENT backend is active when
+        // the resume runs; the only way the run completes with the store's
+        // chunks is the fix loading the frozen id (observed as the
+        // setActiveBackend("whisper") request flipping the active mock).
+        stubStream()
+        lastStreamOffset = -1L
+        val parakeet = mockk<TranscriptionBackend>(relaxed = true) {
+            every { id } returns "parakeet"
+            every { isReady() } returns true
+            every { isAudioSupported() } returns true
+            every { supportsAudio } returns true
+            every { maxChunkDurationSeconds } returns 30
+            every { displayName } returns "Parakeet"
+        }
+        var current: TranscriptionBackend = parakeet
+        every { backendManager.getActiveBackend() } answers { current }
+        io.mockk.coEvery { backendManager.setActiveBackend(any(), any(), any()) }.coAnswers {
+            current = if (firstArg<String>() == "whisper") backend else parakeet
+            Result.success(Unit)
+        }
+        var cursor = 0L
+        for (i in 0 until chunkCount) {
+            sessionDao.insertChunk(SessionChunkEntity(
+                taskId = "switched",
+                startSample = cursor,
+                endSample = cursor + chunkSamples,
+                text = "w$i",
+            ))
+            cursor += chunkSamples
+        }
+        sessionDao.upsertSession(TranscriptionSessionEntity(
+            taskId = "switched",
+            filePath = sessionFile.absolutePath,
+            fileSizeBytes = sessionFile.length(), fileMtimeMs = sessionFile.lastModified(),
+            backendId = "whisper", modelPath = "/models/whisper",
+            source = "share", state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM,
+            totalOutputSamples = cursor,
+            createdAtMs = 1L, updatedAtMs = 1L,
+        ))
+        stubRow("switched")
+        // A REAL directory for the whisper model path: the load honors the
+        // saved path when it exists and skips the catalog auto-resolution
+        // walk (which needs a real filesystem).
+        val whisperDir = java.io.File.createTempFile("whisper", ".dir").let {
+            it.delete(); it.mkdirs(); it }
+        every { preferencesManager.sherpaModelPath("whisper") } returns
+            kotlinx.coroutines.flow.flowOf(whisperDir.absolutePath)
+        val result = request("switched")
+        val outcome = result.fold(
+            { it },
+            { "FAILURE: ${it.message} (cause ${it.cause?.message})" })
+        assertEquals("the completing arm rebuilds from the store on the frozen backend",
+            (0 until chunkCount).joinToString(" ") { "w$it" }, outcome)
+        io.mockk.coVerify(atLeast = 1) {
+            backendManager.setActiveBackend("whisper", any(), any())
+        }
+        // The restore: the base stubs answer the singleton whisper mock.
+        every { backendManager.getActiveBackend() } returns backend
+    }
+
+    @Test
+    fun `a crash-loop tombstone counts as unresolved content but never parks the stint`() = runTest {
+        // TASK-1044: two shapes in one pin. The session sits at offset zero
+        // with the crash counter past the threshold, so the resume writes a
+        // chunk-cap tombstone (80s = 2 fixture chunks) and processes only
+        // the third. DELIVERY: the completed run reports the skipped range
+        // as missing content (isPartial, failedChunkCount 2) and the +1s
+        // survive every later checkpoint ride-along (the final funnel read
+        // IS the last sink state). PARK RATIO: without the tombstone
+        // exclusion the cumulative math (2 failed of 1 processed this
+        // stint) would park the healing stint forever.
+        every { backend.maxChunkDurationSeconds } returns 80
+        stubStream()
+        // A 3-chunk stream (the class stub emits 60; re-stub to the short
+        // file so the tombstone's skip dominates the stint's own work).
+        every { audioPreprocessor.prepareAudioStream(
+            any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            val offset = arg<Long>(8)
+            flow {
+                emit(AudioPreprocessor.StreamEvent.Header(AudioPreprocessor.StreamHeader(
+                    sampleRate = 16000,
+                    totalDurationSeconds = 3 * chunkSeconds.toDouble(),
+                    expectedChunkCount = (3 - (offset / chunkSamples).toInt()).coerceAtLeast(0),
+                    startOffsetSamples = offset,
+                )))
+                val firstKept = (offset / chunkSamples).toInt()
+                for (i in firstKept until 3) {
+                    emit(AudioPreprocessor.StreamEvent.Chunk(AudioPreprocessor.StreamChunk(
+                        samples = chunkAt(i),
+                        sampleRate = 16000,
+                        chunkIndex = i - firstKept,
+                        isLast = i == 2,
+                    )))
+                }
+            }
+        }
+        stubDecode { index -> Result.success(TranscriptionResult(text = "w$index")) }
+        stubRow(taskId)
+        sessionDao.upsertSession(TranscriptionSessionEntity(
+            taskId = taskId,
+            filePath = sessionFile.absolutePath,
+            fileSizeBytes = sessionFile.length(), fileMtimeMs = sessionFile.lastModified(),
+            backendId = "whisper", modelPath = "/models/whisper",
+            source = "share", state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM,
+            crashAtOffsetCount = 2,
+            totalOutputSamples = 3 * chunkSamples,
+            createdAtMs = 1L, updatedAtMs = 1L,
+        ))
+        val result = request()
+        // Only the third chunk reached the engine; the first two are the
+        // tombstone's skip.
+        assertEquals("w2", result.getOrNull())
+        assertTrue("the skipped range marks the run partial", lastIsPartial)
+        assertEquals("the cap-sized skip counts as one unresolved chunk at delivery",
+            1, lastFailedChunkCount)
+        assertNull("the terminal transition deleted the session rows", sessionDao.sessions[taskId])
+        // The restore: the cap goes back to the base stub's value.
+        every { backend.maxChunkDurationSeconds } returns 30
+    }
+
+    @Test
+    fun `a zero-progress stint parks and stamps the no-progress counter`() = runTest {
+        // TASK-1046: the recorded total overstates the real content by
+        // 80s (> the 60s tolerance). The resume starts at the prefix (all
+        // real content checkpointed), decodes NOTHING past it (the stream
+        // is exhausted), and still falls short: the early-EOS park fires
+        // with zero progress and the session is stamped for the gate.
+        stubStream()
+        lastStreamOffset = -1L
+        stubRow("stall-1")
+        // The stream delivers only what the prefix already covers: past
+        // the offset it emits the header and nothing else (the real
+        // content ends at the prefix).
+        every { audioPreprocessor.prepareAudioStream(
+            any(), any(), any(), any(), any(), any(), any(), any(), any()) } answers {
+            val offset = arg<Long>(8)
+            flow {
+                emit(AudioPreprocessor.StreamEvent.Header(AudioPreprocessor.StreamHeader(
+                    sampleRate = 16000,
+                    totalDurationSeconds = (6 + 2) * chunkSeconds.toDouble(),
+                    expectedChunkCount = 0,
+                    startOffsetSamples = offset,
+                )))
+            }
+        }
+        var cursor = 0L
+        for (i in 0 until 6) {
+            sessionDao.insertChunk(SessionChunkEntity(
+                taskId = "stall-1",
+                startSample = cursor,
+                endSample = cursor + chunkSamples,
+                text = "w$i",
+            ))
+            cursor += chunkSamples
+        }
+        sessionDao.upsertSession(TranscriptionSessionEntity(
+            taskId = "stall-1",
+            filePath = sessionFile.absolutePath,
+            fileSizeBytes = sessionFile.length(), fileMtimeMs = sessionFile.lastModified(),
+            backendId = "whisper", modelPath = "/models/whisper",
+            source = "share", state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM,
+            // The lie: 80s of content beyond the real end.
+            totalOutputSamples = cursor + 2 * chunkSamples,
+            createdAtMs = 1L, updatedAtMs = 1L,
+        ))
+        val result = request("stall-1")
+        assertTrue("the zero-progress stint parks", result.isFailure)
+        val stamped = sessionDao.sessions["stall-1"]
+        assertNotNull(stamped)
+        assertEquals("the zero-progress park increments the counter",
+            1, stamped!!.noProgressParkCount)
+        assertEquals(TranscriptionSessionEntity.STATE_PAUSED_USER, stamped.state)
+    }
+
+    @Test
+    fun `a resume past a no-progress park closes as kept-text partial`() = runTest {
+        // TASK-1046: the gate in the resume arm. The counter is on
+        // record; another stint cannot make progress, so instead of
+        // decoding (or parking again) the session closes as partial with
+        // the text kept and the stated reason, ending the loop without
+        // asking the user to Cancel their way out.
+        stubStream()
+        lastStreamOffset = -1L
+        stubRow("stall-2")
+        var cursor = 0L
+        for (i in 0 until chunkCount) {
+            sessionDao.insertChunk(SessionChunkEntity(
+                taskId = "stall-2",
+                startSample = cursor,
+                endSample = cursor + chunkSamples,
+                text = "w$i",
+            ))
+            cursor += chunkSamples
+        }
+        sessionDao.upsertSession(TranscriptionSessionEntity(
+            taskId = "stall-2",
+            filePath = sessionFile.absolutePath,
+            fileSizeBytes = sessionFile.length(), fileMtimeMs = sessionFile.lastModified(),
+            backendId = "whisper", modelPath = "/models/whisper",
+            source = "share", state = TranscriptionSessionEntity.STATE_PAUSED_SYSTEM,
+            noProgressParkCount = 1,
+            createdAtMs = 1L, updatedAtMs = 1L,
+        ))
+        val result = request("stall-2")
+        assertTrue("the gated resume closes, not succeeds", result.isFailure)
+        assertTrue("the reason names the overstated tag",
+            result.exceptionOrNull()!!.message!!.contains("duration tag overstates"))
+        assertEquals("the decode never starts (the loop is broken at the resume arm)",
+            -1L, lastStreamOffset)
+        assertNull("the session rows are deleted on the close", sessionDao.sessions["stall-2"])
+        // The text survives on the History row (kept-text partial).
+        val kept = io.mockk.slot<String>()
+        io.mockk.coVerify(atLeast = 1) { logDao.updateInterimResult("stall-2", capture(kept), isPartial = true) }
+        assertTrue("the kept text spans the whole prefix",
+            kept.captured.contains("w0") && kept.captured.contains("w${chunkCount - 1}"))
+        // The gate runs AFTER markProcessing promoted the row out of PAUSED
+        // (the code-review zombie finding): the row must be parked back
+        // BEFORE the close-as-partial arm runs, or the guarded
+        // closePausedAsError UPDATE matches nothing and History keeps a
+        // zombie in-flight row.
+        io.mockk.coVerifyOrder {
+            logDao.parkProcessingAsPaused("stall-2", null)
+            logDao.closePausedAsError("stall-2", any())
+        }
+    }
 }

@@ -61,6 +61,11 @@ object AudioRequestIntent {
         sourceSubPath: String? = null,
         /** R6: the resolved profile's language (null or blank = no extra). */
         languageOverride: String? = null,
+        /** TASK-1040: the ORIGINAL message moment, captured at intake from
+         *  the source (the provider's last-modified for shares, the
+         *  detection stamp for voice notes). Null when the source has no
+         *  honest moment; never the staging copy's time. */
+        originTimestampMs: Long? = null,
     ): Intent = make(
         context, source, taskId, filePath,
         requestType = TaskerRequestReceiver.REQUEST_TYPE_AUDIO,
@@ -73,7 +78,8 @@ object AudioRequestIntent {
         sourceFolderKey = sourceFolderKey,
         sourceFolderName = sourceFolderName,
         sourceSubPath = sourceSubPath,
-        languageOverride = languageOverride)
+        languageOverride = languageOverride,
+        originTimestampMs = originTimestampMs)
 
     /**
      * Review F1: the subtitle-import arm as its OWN entry point. An open
@@ -142,6 +148,7 @@ object AudioRequestIntent {
         sourceFolderName: String? = null,
         sourceSubPath: String? = null,
         languageOverride: String? = null,
+        originTimestampMs: Long? = null,
     ): Intent = Intent(context, InferenceService::class.java).apply {
         putExtra(TaskerRequestReceiver.EXTRA_REQUEST_TYPE, requestType)
         putExtra(TaskerRequestReceiver.EXTRA_FILE_PATH, filePath)
@@ -161,5 +168,6 @@ object AudioRequestIntent {
         languageOverride?.takeIf { it.isNotBlank() }?.let {
             putExtra(InferenceService.EXTRA_LANGUAGE_OVERRIDE, it)
         }
+        originTimestampMs?.let { putExtra(InferenceService.EXTRA_ORIGIN_TIMESTAMP_MS, it) }
     }
 }

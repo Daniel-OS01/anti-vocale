@@ -128,6 +128,8 @@ class InferenceService : Service(), TranscriptionListener {
         const val EXTRA_SOURCE_FOLDER_NAME = "source_folder_name"
         /** R3: the relative subfolder path under the watched root (R4 fills it). */
         const val EXTRA_SOURCE_SUB_PATH = "source_sub_path"
+        /** TASK-1040: the original-message moment (see LogEntity's twin). */
+        const val EXTRA_ORIGIN_TIMESTAMP_MS = "origin_timestamp_ms"
 
         /**
          * TASK-1037 (GH #190) phase 3: the resume marker. With it set the
@@ -253,6 +255,12 @@ class InferenceService : Service(), TranscriptionListener {
     private var currentProcessingJob: Job? = null
     /** taskId currently being processed (null while idle); per-task cancel targets this. */
     @Volatile private var currentTaskId: String? = null
+    /** TASK-1045: per-task Cancels that arrived while their target was
+     *  neither current nor queued, i.e. inside the dispatch window (the
+     *  request is already polled out of the queue, currentTaskId has not
+     *  taken it yet; the resume hydration is the long stretch). The drain
+     *  consumes the marker before launching the run. */
+    private val pendingUserCancels = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     /** Child job running the current task's processRequest; per-task cancel target. */
     @Volatile private var currentTaskJob: Job? = null
     @Volatile private var transcriptionStartTime: Long = 0
@@ -338,6 +346,10 @@ class InferenceService : Service(), TranscriptionListener {
         val sourceFolderKey: String? = null,
         val sourceFolderName: String? = null,
         val sourceSubPath: String? = null,
+        /** TASK-1040: the ORIGINAL message moment (null when the source
+         *  has none); onto the row at enqueue, into the auto-save filename
+         *  at completion. */
+        val originTimestampMs: Long? = null,
         /** TASK-1037: a session-resume request. The placeholder fields are
          *  meaningless; the drain hydrates them from the session row
          *  ([TranscriptionOrchestrator.prepareSessionResume]) before the
@@ -366,6 +378,20 @@ class InferenceService : Service(), TranscriptionListener {
      */
     private fun promoteToForeground(origin: String): Boolean =
         runCatching {
+            // TASK-1051 class hardening (the canonical rationale; the other
+            // promotion sites point here): the promotion channel was created
+            // in onCreate, and a re-delivery to a LIVE service re-arms
+            // fgRequired without re-running onCreate; if the channel is gone
+            // by then (OEM cleanup, a failed post-side create), the promotion
+            // lands on an unregistered id and the system kills the process
+            // asynchronously ("Bad notification for startForeground", the
+            // 1.17.1 WipedImportRepairService field events). The create is
+            // idempotent. Scoped claim: this re-asserts the PROMOTION channel
+            // only (TRANSCRIPTION_RESULT stays onCreate-only and is safe
+            // because no promotion posts on it); a future promotion variant
+            // on another channel must join this call (the 8bd22a30
+            // discipline).
+            createNotificationChannel()
             foregroundPromotion(
                 deriveChunkNavView()?.let { assembleChunkNavNotification(it) }
                     ?: lastForegroundNotification
@@ -556,6 +582,13 @@ class InferenceService : Service(), TranscriptionListener {
             sourceFolderKey = intent?.getStringExtra(EXTRA_SOURCE_FOLDER_KEY),
             sourceFolderName = intent?.getStringExtra(EXTRA_SOURCE_FOLDER_NAME),
             sourceSubPath = intent?.getStringExtra(EXTRA_SOURCE_SUB_PATH),
+            // TASK-1040: the extra cannot express null, so 0 is the
+            // absent sentinel (never a legal epoch): the guard is the
+            // raw-extra-to-request decode boundary. (The second ?. is
+            // load-bearing: intent's nullability flows through the
+            // safe-call, making the Long nullable before takeIf.)
+            originTimestampMs = intent?.getLongExtra(EXTRA_ORIGIN_TIMESTAMP_MS, 0L)
+                ?.takeIf { it > 0L },
         )
         rememberRequester(request)
 
@@ -586,6 +619,7 @@ class InferenceService : Service(), TranscriptionListener {
                     sourceFolderKey = request.sourceFolderKey,
                     sourceFolderName = request.sourceFolderName,
                     sourceSubPath = request.sourceSubPath,
+                    originTimestampMs = request.originTimestampMs,
                 )
             }.onFailure { Log.w(TAG, "Failed to log queued request ${request.taskId}", it) }
         }
@@ -772,6 +806,17 @@ class InferenceService : Service(), TranscriptionListener {
                                 continue
                             }
                         }
+                    }
+
+                    // TASK-1045: a Cancel that raced this dispatch (the
+                    // request was polled out of the queue and currentTaskId
+                    // had not taken it yet) recorded itself; the cancel's
+                    // own arm already closed the row and the parked
+                    // session, so here the run is dropped, never started.
+                    if (pendingUserCancels.remove(request.taskId)) {
+                        Log.i(TAG, "Per-task cancel raced the dispatch for ${request.taskId}; dropping the run")
+                        inFlightTaskIds.remove(request.taskId)
+                        continue
                     }
 
                     currentIndex++
@@ -1021,6 +1066,12 @@ class InferenceService : Service(), TranscriptionListener {
             val waiting = requestQueue.firstOrNull { it.taskId == taskId }
             val removed = waiting != null && requestQueue.removeIf { it.taskId == taskId }
             if (!removed) {
+                // TASK-1045: the task may be inside the dispatch window
+                // (polled, not yet current): record the cancel so the drain
+                // drops the run instead of starting cancelled work. The
+                // marker is consumed at dispatch; ids are unique per
+                // request, so an unconsumed marker is a stale tap's leftover.
+                pendingUserCancels.add(taskId)
                 // Code review: a PAUSED History row's Cancel lands here (the
                 // session is neither in-flight nor queued). cancelSessionTask
                 // is a safe probe: it no-ops when no session exists for the
@@ -1399,7 +1450,7 @@ class InferenceService : Service(), TranscriptionListener {
                 // exactly as before.
                 val saveResult =
                     if (isShareRequest || !isPartial) {
-                        saveTranscriptToFileIfEnabled(resultText, sourcePackage, segments, failedChunkCount)
+                        saveTranscriptToFileIfEnabled(resultText, sourcePackage, segments, failedChunkCount, request?.originTimestampMs)
                     } else {
                         TranscriptFileSaver.SaveResult.NotConfigured
                     }
@@ -1569,7 +1620,10 @@ class InferenceService : Service(), TranscriptionListener {
         text: String,
         sourcePackage: String?,
         segments: List<TimedSegment>,
-        failedChunkCount: Int
+        failedChunkCount: Int,
+        /** TASK-1040: stamps the auto-save filename with the original
+         *  message moment when the source carried one. */
+        originTimestampMs: Long? = null,
     ): TranscriptFileSaver.SaveResult {
         return withContext(Dispatchers.IO) {
             // ONE resolution: two reads could pair a fresh signature text
@@ -1581,6 +1635,7 @@ class InferenceService : Service(), TranscriptionListener {
                 preferencesManager.outputFolderUri.first(),
                 preferencesManager.transcriptExportFormat.first(),
                 text, segments, failedChunkCount, sourcePackage,
+                originTimestampMs = originTimestampMs,
                 signature = sig.text,
                 signaturePosition = sig.position,
             )

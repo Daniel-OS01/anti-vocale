@@ -54,6 +54,8 @@ class BackupHistoryCodecTest {
         sourceFolderKey = "tree:primary:Voice",
         sourceFolderName = "Voice",
         sourceSubPath = "2026/11",
+        // TASK-1040: same rule for the original-message moment.
+        originTimestampMs = 1_789_999_000_000L,
     )
 
     @Test

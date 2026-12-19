@@ -120,12 +120,13 @@
     <string name="voice_message_duration">ääniviesti</string>
     <string name="source_was_video">Lähde: videotiedosto</string>
     <string name="processed_in">Käsitelty ajassa %1$s</string>
-    <string name="transcript_render_capped">Näytetään ensimmäiset %1$d merkkiä, %2$d lisää. Käytä Kopioi-toimintoa koko tekstin saamiseksi.</string>
+    <string name="transcript_render_scrolls">Pitkä transkriptio: vieritä paneelin sisällä lukeaksesi kaiken.</string>
     <string name="transcript_capped_autosave_hint">Koko transkriptio saatavilla automaattitallennuksella: Asetukset → Automaattinen tallennus kansioon</string>
     <string name="transcript_capped_autosave_saved">Koko transkriptio tallennettu automaattisesti kansioosi</string>
     <string name="export_settings_title">Automaattitallennus ja vienti</string>
     <string name="export_settings_description">Valinnainen: jokainen transkriptio kirjoitetaan myös valitsemaasi kansioon valitsemassasi muodossa. Kaikki säilyy aina myös Historia-välilehdellä.</string>
     <string name="error_folder_not_writable">Tähän kansioon ei voi tallentaa tiedostoja. Valitse kansio laitteen tallennustilasta (ei Lataukset-pikakuvaketta).</string>
+    <string name="error_no_document_picker">Tässä laitteessa ei ole tiedostonvalitsinta, joten tiedostoja tai kansioita ei voi valita.</string>
     <string name="language_phone_option">Puhelimen kieli (%1$s)</string>
     <string name="today">Tänään</string>
     <string name="yesterday">Eilen, %1$s</string>
@@ -362,7 +363,7 @@
     <string name="generating_text">Luodaan tekstivastausta…</string>
     <string name="download_models">Gemma-mallit</string>
     <string name="gemma_advanced_features_description">Täysin multimodaaliset LLM-mallit lisäominaisuuksilla: transkriptio, tekstin muuntaminen ja rikastaminen.</string>
-    <string name="model_limit_chunked">Mikä tahansa pituus: pidempi ääni jaetaan automaattisesti</string>
+    <string name="model_limit_chunked">Pitkä ääni jaetaan automaattisesti; enintään %1$d tuntia per ajo</string>
     <string name="requires_huggingface_token">Vaatii HuggingFace-tunnuksen.</string>
     <string name="add_in_settings">Lisää Asetuksista</string>
     <string name="recommended">Suositeltu</string>
@@ -817,6 +818,7 @@
     <string name="session_resume_action">Jatka</string>
     <string name="session_pause_action">Keskeytä</string>
     <string name="session_paused_label">Keskeytetty</string>
+    <string name="history_origin_timestamp">Alkuperäinen viesti: %1$s</string>
     <string name="session_park_cause_native_crash">Keskeyti natiivikaatuminen</string>
     <string name="session_park_cause_app_restart">Keskeytti sovelluksen uudelleenkäynnistys</string>
     <string name="session_expired_reason">Vanhentunut</string>
@@ -844,7 +846,7 @@
     <string name="model_info_arch_llm">Suuri kielimalli</string>
     <string name="model_info_model_size">Mallin koko</string>
     <string name="model_info_max_audio">Äänen enimmäispituus</string>
-    <string name="model_info_max_audio_unlimited">Rajaton</string>
+    <string name="model_info_max_audio_unlimited">Ei segmenttirajaa; enintään %1$d tuntia suoratoistossa, muuten laitteen muisti</string>
     <plurals name="model_info_max_audio_seconds">
         <item quantity="one">%d sekunti</item>
         <item quantity="other">%d sekuntia</item>
