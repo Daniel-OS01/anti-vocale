@@ -48,6 +48,7 @@ class VoiceNoteDetectionCoordinatorTest {
         val detector = mockk<VoiceNoteDetector>()
         val enqueued = mutableListOf<String>()
         val firstEnqueue = CompletableDeferred<String>()
+        val thirdGateRecorded = CompletableDeferred<Unit>()
         val enqueuedCatchups = mutableListOf<Boolean>()
         val enqueuedUris = mutableListOf<String?>()
         val enqueuedGates = mutableListOf<com.antivocale.app.util.SharedAudioHandler.PreCopyDurationGate?>()
@@ -78,6 +79,7 @@ class VoiceNoteDetectionCoordinatorTest {
                     firstEnqueue.complete(firstArg<String>())
                     enqueuedGates.add(args[5] as com.antivocale.app.util.SharedAudioHandler.PreCopyDurationGate?)
                     enqueuedIncomingOnly += arg<Boolean>(6)
+                    if (enqueuedGates.size == 3) thirdGateRecorded.complete(Unit)
                     VoiceNoteAutoTranscriber.EnqueueOutcome.ENQUEUED
                 }
             },
@@ -440,21 +442,15 @@ class VoiceNoteDetectionCoordinatorTest {
             forcesVadAlignedChunking = false, maxChunkDurationSeconds = 30)
         h.coordinator.reconcile(true, TREE_URI)
         withTimeout(5_000) {
-            while (h.enqueued.size < 3) {
-                h.detections.tryEmit(entry("/w/PTT-a.opus"))
-                h.detections.tryEmit(entry("/w/PTT-b.opus"))
-                h.detections.tryEmit(entry("/w/PTT-c.opus"))
-                delay(10)
-            }
+            h.detections.subscriptionCount.first { it > 0 }
+            h.detections.emit(entry("/w/PTT-a.opus"))
+            h.detections.emit(entry("/w/PTT-b.opus"))
+            h.detections.emit(entry("/w/PTT-c.opus"))
+            h.thirdGateRecorded.await()
         }
         io.mockk.coVerify(exactly = 1) { h.backendManager.gateInputsFor("whisper", null) }
-        // TASK-1187 flake hardening (observed on the first cold-worktree
-        // run): the re-emit loop can land a DUPLICATE of an already-counted
-        // entry, so an exact 3-list races the collector. The intent is
-        // "every enqueued note carries the batch-resolved gate", which the
-        // all-of + at-least-3 form pins without the duplicate sensitivity.
-        assertTrue("every enqueued note carries the batch-resolved gate",
-            h.enqueuedGates.size >= 3 && h.enqueuedGates.all { it == expectedGate })
+        assertEquals("every note carries the batch-resolved gate",
+            listOf(expectedGate, expectedGate, expectedGate), h.enqueuedGates)
         h.scope.cancel()
     }
 
