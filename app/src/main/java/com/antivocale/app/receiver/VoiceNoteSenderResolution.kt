@@ -79,12 +79,14 @@ object VoiceNoteSenderResolution {
         sourcePackage: String?,
         localPath: String,
         detectedAtMs: Long,
+        taskId: String? = null,
     ): String? {
         if (!cache.accepting) return null
-        selectInWindow(cache, audioPreprocessor, sourcePackage, localPath, detectedAtMs)?.let { return it }
+        if (taskId != null) cache.pendingSender(taskId)?.let { return it }
+        selectInWindow(cache, audioPreprocessor, sourcePackage, localPath, detectedAtMs, taskId)?.let { return it }
         Log.i(TAG, "identity match: unlabeled on first check for ${sourcePackage.orEmpty()}, awaiting the race window")
         delay(RACE_WINDOW_MS)
-        return selectInWindow(cache, audioPreprocessor, sourcePackage, localPath, detectedAtMs)
+        return selectInWindow(cache, audioPreprocessor, sourcePackage, localPath, detectedAtMs, taskId)
     }
 
     private fun selectInWindow(
@@ -93,6 +95,7 @@ object VoiceNoteSenderResolution {
         sourcePackage: String?,
         localPath: String,
         detectedAtMs: Long,
+        taskId: String?,
     ): String? {
         val candidates = inWindow(cache, sourcePackage, detectedAtMs)
         if (candidates.isEmpty()) {
@@ -108,7 +111,7 @@ object VoiceNoteSenderResolution {
         // can never label a later one (the race-window re-check then waits
         // for the later note's OWN notification instead).
         return selectAndLog(candidates, probeDurationSeconds(audioPreprocessor, localPath))
-            ?.also { cache.markConsumed(it) }
+            ?.takeIf { cache.markConsumed(it, taskId) }
             ?.sender
     }
 

@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.runInterruptible
 import java.io.File
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -116,7 +117,14 @@ class OmniRunnerExecutor @Inject constructor() {
             process = started
 
             val deadlineMs = maxOf(DEFAULT_DEADLINE_MS, audioDurationMs * DURATION_HEADROOM_FACTOR)
-            val exited = started.waitFor(deadlineMs, TimeUnit.MILLISECONDS)
+            // The local handle belongs to this invocation. Cancellation while
+            // queued behind another caller never reaches this block.
+            val exited = try {
+                runInterruptible { started.waitFor(deadlineMs, TimeUnit.MILLISECONDS) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                started.destroyForcibly()
+                throw e
+            }
             if (!exited) {
                 started.destroyForcibly()
                 return@withContext Result.failure(IllegalStateException(

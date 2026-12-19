@@ -93,7 +93,9 @@ class TestSpiBackupOpsTest {
         seedRow("e2", 20L, "second text")
         fake._portableSettings.value = mapOf<String, Any>("auto_copy_enabled" to true)
 
+        val unrelated = File(context.filesDir, "spi-backup.zip.tmp").apply { writeText("keep") }
         val json = exportReply()
+        assertEquals("keep", unrelated.readText())
 
         assertEquals("backup_export", json.getString("op"))
         assertEquals("backup_export_done", json.getString("outcome"))
@@ -254,7 +256,7 @@ class TestSpiBackupOpsTest {
         assertFalse("no final archive exists",
             File(context.filesDir, "fail.zip").exists())
         assertFalse("no partial .tmp is left behind",
-            File(context.filesDir, "fail.zip.tmp").exists())
+            context.filesDir.listFiles().orEmpty().any { it.name.startsWith("backup-") && it.extension == "tmp" })
     }
 
     @Test

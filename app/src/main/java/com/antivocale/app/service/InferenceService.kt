@@ -1,5 +1,6 @@
 package com.antivocale.app.service
 
+import com.antivocale.app.util.onFailureRethrowingCancel
 import android.app.Notification
 import android.app.NotificationManager
 import com.antivocale.app.util.AppNotificationChannel
@@ -83,12 +84,7 @@ class InferenceService : Service(), TranscriptionListener {
         private const val RC_NAV_NEXT = 11
         private const val RC_PAUSE_TASK = 12
 
-        /** TASK-1203: the progressive interim's per-task Cancel. A FIXED
-         * code is correct, not a band: the drain runs one task at a time,
-         * so at most one progressive interim is ever live, and
-         * FLAG_UPDATE_CURRENT re-points the cached intent at each task's
-         * run. The result notification carries no Cancel, so no other
-         * notification shares this code on this component. */
+        // The intent data distinguishes tasks even while a previous result is pending.
         private const val RC_CANCEL_TASK_PROGRESSIVE = 13
 
         // TaskId-hash request codes live above the small-constant band: a raw
@@ -920,6 +916,12 @@ class InferenceService : Service(), TranscriptionListener {
                                 inFlightTaskIds.remove(request.taskId)
                                 continue
                             }
+                            TranscriptionOrchestrator.SessionResumePlan.Retryable -> {
+                                Log.w(TAG, "Resume deferred after storage failure")
+                                synchronized(dispatchLock) { dispatchingRequest = null }
+                                inFlightTaskIds.remove(request.taskId)
+                                continue
+                            }
                             TranscriptionOrchestrator.SessionResumePlan.NoSession -> {
                                 Log.i(TAG, "Resume dropped for ${request.taskId}: no session (already terminal)")
                                 synchronized(dispatchLock) { dispatchingRequest = null }
@@ -1265,7 +1267,7 @@ class InferenceService : Service(), TranscriptionListener {
                 // (failNonTerminal skips PAUSED, getActiveSessions scans
                 // only ACTIVE/COMPLETING), so the close itself runs
                 // NonCancellable.
-                launchTracked { runCatching { orchestrator.cancelSessionTask(taskId, applicationContext) } }
+                launchSessionCancel(taskId)
                 Log.i(TAG, "No in-flight or queued task for $taskId; tracked session close dispatched")
                 // TASK-978 review: a control delivery that revived a dead
                 // process lands here with an empty queue. The delivery
@@ -1299,7 +1301,7 @@ class InferenceService : Service(), TranscriptionListener {
                 // arm above (the NonCancellable protection lives inside
                 // cancelSessionTask). LAZY + start closes the launch/add
                 // race the close-after-add gap would otherwise leave.
-                launchTracked { runCatching { orchestrator.cancelSessionTask(taskId, applicationContext) } }
+                launchSessionCancel(taskId)
             }
             // The nav-notification restore after the delivery promotion
             // lives in onStartCommand itself (signature-forced repost),
@@ -1322,6 +1324,13 @@ class InferenceService : Service(), TranscriptionListener {
         launchTracked {
             queuedWrite?.join()
             orchestrator.abandonRun(taskId, "Cancelled", 0)
+        }
+    }
+
+    private fun launchSessionCancel(taskId: String) = launchTracked {
+        if (orchestrator.cancelSessionTask(taskId, applicationContext) == TranscriptionOrchestrator.SessionResumePlan.Retryable) {
+            Log.w(TAG, "Session cancellation deferred after storage failure")
+            orchestrator.settlePausedNotification(applicationContext)
         }
     }
 
@@ -1597,18 +1606,14 @@ class InferenceService : Service(), TranscriptionListener {
         progressivePreviewId = null
     }
 
-    /**
-     * TASK-1203: the progressive interim's Cancel action, built once per
-     * task (see ReadingInterimContext). The FIXED request code re-uses one
-     * cached PendingIntent across tasks: FLAG_UPDATE_CURRENT re-points it
-     * at each task's run, and at most one preview is ever live; see
-     * RC_CANCEL_TASK_PROGRESSIVE.
-     */
     private fun cancelTaskProgressivePendingIntent(taskId: String) =
         android.app.PendingIntent.getService(
             this,
             RC_CANCEL_TASK_PROGRESSIVE,
-            AudioRequestIntent.cancelTask(this, taskId),
+            AudioRequestIntent.cancelTask(this, taskId).apply {
+                data = android.net.Uri.Builder().scheme("antivocale").authority("preview-cancel")
+                    .appendPath(taskId).build()
+            },
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
         )
 
@@ -1999,7 +2004,8 @@ class InferenceService : Service(), TranscriptionListener {
             // is MD; specFor reads the summary column only when a summary
             // can reach the file, so TXT saves cost no database read.
             val markdown = MarkdownExport.specFor(this@InferenceService, preferencesManager) {
-                logDao.summaryByTaskId(taskId)
+                runCatching { logDao.summaryByTaskId(taskId) }
+                    .onFailureRethrowingCancel { Log.w(TAG, "Exporting without summary", it) }.getOrNull()
             }
             TranscriptFileSaver.saveAuto(
                 this@InferenceService,

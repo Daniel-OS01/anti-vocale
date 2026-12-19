@@ -1,5 +1,6 @@
 package com.antivocale.app.service
 
+import com.antivocale.app.util.onFailureRethrowingCancel
 import android.app.ApplicationExitInfo
 import android.app.NotificationManager
 import android.content.Context
@@ -226,10 +227,15 @@ object SuspendedRunRecovery {
 
         val failedParks = mutableListOf<String>()
         val pausedCauses = mutableMapOf<String, PausedSessionNotifier.PausedCause>()
-        val activeSessions = runCatching { sessionDao.getActiveSessions() }.getOrElse { e ->
-            Log.w(TAG, "Active-session read failed; deferring interrupted-run cleanup", e)
-            return
-        }
+        val activeSessions = runCatching { sessionDao.getActiveSessions() }
+            .onFailureRethrowingCancel { Log.w(TAG, "Retrying active-session read", it) }
+            .recoverCatching {
+                kotlinx.coroutines.delay(100)
+                sessionDao.getActiveSessions()
+            }.onFailureRethrowingCancel().getOrElse { e ->
+                Log.w(TAG, "Active-session read failed; deferring interrupted-run cleanup", e)
+                return
+            }
         for (session in activeSessions) {
             val causeLine: String?
             val batteryLink: Boolean

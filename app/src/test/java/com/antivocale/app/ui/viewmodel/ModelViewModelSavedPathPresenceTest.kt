@@ -149,6 +149,22 @@ class ModelViewModelSavedPathPresenceTest : ViewModelTeardownTest() {
     // ---- (a) the presence join (AC#1) ----
 
     @Test
+    fun `deleting the selected Cohere bundle clears the generic model preference`() = runTest {
+        val bundle = File(filesRoot,
+            "cohere-transcribe/cohere-transcribe-nano-en/cohere-transcribe-2.0-nano_en_int8.litertlm")
+        bundle.parentFile!!.mkdirs()
+        bundle.writeText("synthetic")
+        viewModel = buildViewModel(null)
+        fakePrefs.saveModelPath(bundle.absolutePath)
+        fakePrefs.saveTranscriptionBackend("llm")
+        viewModel.deleteModel(BuiltInBackendIds.COHERE_TRANSCRIBE, "nano-en")
+        await("Cohere file and generic path removed") {
+            !bundle.exists() && fakePrefs._modelPath.value == null &&
+                fakePrefs._transcriptionBackend.value != "llm"
+        }
+    }
+
+    @Test
     fun `a saved-path legacy v3 marks the variant present and resolves the card path`() = runTest {
         val legacy = legacyV3Dir()
         viewModel = buildViewModel(legacy.absolutePath)

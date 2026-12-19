@@ -54,8 +54,12 @@ class VoiceNoteIncomingOnlyEnqueueTest {
 
     private var resolveCount = 0
 
-    private fun transcriber(cache: VoiceNoteIdentityCache, ap: AudioPreprocessor = incomingDurationProbe()):
-        VoiceNoteAutoTranscriber {
+    private fun transcriber(
+        cache: VoiceNoteIdentityCache,
+        ap: AudioPreprocessor = incomingDurationProbe(),
+        serviceContext: Context = context,
+        livePaths: List<String> = emptyList(),
+    ): VoiceNoteAutoTranscriber {
         sandbox.parentFile!!.mkdirs()
         sandbox.writeText("opaque")
         val grant = mockk<VoiceNoteTreeGrant> {
@@ -65,7 +69,7 @@ class VoiceNoteIncomingOnlyEnqueueTest {
             }
         }
         return VoiceNoteAutoTranscriber(
-            context,
+            serviceContext,
             grant,
             ap,
             cache,
@@ -74,6 +78,7 @@ class VoiceNoteIncomingOnlyEnqueueTest {
                 coEvery { resolve(any()) } returns ResolvedProfile(null, null, ScopeKind.GLOBAL)
             },
             VoiceNoteSkipLedger(dataStore.prefs),
+            mockk { coEvery { getLiveSourcePaths() } returns livePaths },
         )
     }
 
@@ -114,6 +119,36 @@ class VoiceNoteIncomingOnlyEnqueueTest {
             "Anna",
             shadowOf(context.applicationContext as android.app.Application)
                 .nextStartedService.getStringExtra(InferenceService.EXTRA_SENDER_NAME))
+    }
+
+    @Test
+    fun `failed dispatch keeps the consumed sender only for this task until success`() = runTest {
+        val now = System.currentTimeMillis()
+        val cache = sightedIdentityCache(now, notes = arrayOf(waIdentityNote(postedAtMs = now - 10_000)))
+        val failOnce = object : android.content.ContextWrapper(context) {
+            var attempts = 0
+            override fun startForegroundService(service: android.content.Intent): android.content.ComponentName? {
+                if (++attempts == 1) throw RuntimeException("synthetic dispatch failure")
+                return super.startForegroundService(service)
+            }
+        }
+        val t = transcriber(cache, serviceContext = failOnce)
+        assertEquals(VoiceNoteAutoTranscriber.EnqueueOutcome.FAILED, enqueue(t, incomingOnly = true))
+        assertTrue(cache.unconsumedForPackage("com.whatsapp").isEmpty())
+        assertNull(cache.pendingSender("another-task"))
+        assertEquals(VoiceNoteAutoTranscriber.EnqueueOutcome.ENQUEUED, enqueue(t, incomingOnly = true))
+        assertEquals("Anna", shadowOf(context.applicationContext as android.app.Application)
+            .nextStartedService.getStringExtra(InferenceService.EXTRA_SENDER_NAME))
+        assertNull(cache.pendingSender("voicenote_$NOTE_NAME"))
+        assertTrue(cache.unconsumedForPackage("com.whatsapp").isEmpty())
+    }
+
+    @Test
+    fun `skip keeps a staged copy referenced by a session`() = runTest {
+        val t = transcriber(sightedIdentityCache(System.currentTimeMillis()), livePaths = listOf(sandbox.absolutePath))
+        assertEquals(VoiceNoteAutoTranscriber.EnqueueOutcome.SKIPPED_INCOMING, enqueue(t, incomingOnly = true))
+        assertTrue(sandbox.isFile)
+        assertTrue(ledger().hasSkipped("voicenote_$NOTE_NAME"))
     }
 
     /** AC #3: BLIND fails open. */

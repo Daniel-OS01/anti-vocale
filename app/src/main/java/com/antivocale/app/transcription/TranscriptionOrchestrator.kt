@@ -723,6 +723,7 @@ class TranscriptionOrchestrator @Inject constructor(
         var f4LoadFailure: Throwable? = null
         /** TASK-1108: the backend the entry load actually resolved. */
         var runBackendId: String? = null
+        var runModelPath: String? = null
         /** TASK-546 AC3: the language pin snapshot taken at load time. */
         var runLanguagePin: String = "auto"
         var collectSpeakers = false
@@ -892,7 +893,9 @@ class TranscriptionOrchestrator @Inject constructor(
                     val parked = runCatching {
                         sessionDao.parkIfLive(resumeSession.copy(state = TranscriptionSessionEntity.STATE_PAUSED_USER), null)
                     }.onFailureRethrowingCancel { Log.w(TAG, "Gate park write failed for $taskId", it) }
-                    if (parked.getOrDefault(false)) closeSessionAsPartial(taskId, reason, context)
+                    if (!parked.getOrDefault(false) ||
+                        closeSessionAsPartial(taskId, reason, context) is SessionResumePlan.Retryable
+                    ) return RequestMainOutcome.Done(Result.failure(SessionStorageUnavailable()))
                     return RequestMainOutcome.Done(Result.failure(IllegalStateException(reason)))
                 }
                 if (resumeSession != null) {
@@ -1020,16 +1023,14 @@ class TranscriptionOrchestrator @Inject constructor(
                     }
                 }
 
-                // Ensure the correct backend is loaded. TASK-740: the pin replaces
-                // the active preference here; WITHOUT a pin the null flows on so
-                // the loader re-reads the preference itself (passing the resolved
-                // phase2BackendId would freeze this line's earlier read and change
-                // mid-run semantics after a Settings flip during phase 1).
-                // TASK-909/904: a successful sibling switch is stamped on the
-                // request's row (the History note renders from this flag).
+                // Snapshot the route at load time. Cohere runs on the llm
+                // implementation, whose generic preference may name Gemma.
+                runBackendId = resumeSession?.backendId ?: refineBackendOverride ?: backendOverride
+                    ?: preferencesManager.transcriptionBackend.first()
+                runModelPath = resumeSession?.modelPath ?: cohereBundleFor(runBackendId)
                 val loadResult = ensureBackendLoaded(
-                    context, refineBackendOverride ?: backendOverride, languageOverride,
-                    frozenModelPath = resumeSession?.modelPath,
+                    context, runBackendId, languageOverride,
+                    frozenModelPath = runModelPath,
                     onSiblingSwitch = { runCatching { logDao.setSwitchedToSibling(taskId) } })
                 // GH #45 / TASK-734/TASK-463: the credit writes AFTER the load's
                 // path resolution (which persists the corrected variant path) and
@@ -1040,14 +1041,6 @@ class TranscriptionOrchestrator @Inject constructor(
                 runCatching {
                     logDao.setModelName(taskId, phase2Name ?: displayNameForBackend(context, phase2BackendId))
                 }.onFailureRethrowingCancel()
-                // TASK-1108 review: snapshot the resolved backend id at LOAD time
-                // for the mid-stint NotInitialized self-heal's closure (the same
-                // load-time-snapshot discipline as the language pin below): a
-                // heal must reload THIS run's backend, never re-read a preference
-                // that a mid-run Settings flip may have moved (the TASK-545
-                // misattribution class).
-                runBackendId = backendManager.getActiveBackend()?.id ?: backendOverride
-
                 // TASK-546 AC3 review F2: snapshot the pin at LOAD time, when the
                 // engine's language is decided. Reading the preference at success
                 // time (a minute later on a long run) would pin the row with a
@@ -1088,7 +1081,9 @@ class TranscriptionOrchestrator @Inject constructor(
                                 state = if (frozenSession.hasCompletedDecode()) TranscriptionSessionEntity.STATE_PAUSED_COMPLETING
                                     else TranscriptionSessionEntity.STATE_PAUSED_USER), logMsg)
                         }.onFailureRethrowingCancel { Log.w(TAG, "Resume refusal park failed", it) }
-                        if (parked.getOrDefault(false)) closeSessionAsPartial(taskId, logMsg, context)
+                        if (!parked.getOrDefault(false) ||
+                            closeSessionAsPartial(taskId, logMsg, context) is SessionResumePlan.Retryable
+                        ) return RequestMainOutcome.Done(Result.failure(SessionStorageUnavailable()))
                     } else {
                         logError(taskId, logMsg, duration)
                     }
@@ -1220,7 +1215,7 @@ class TranscriptionOrchestrator @Inject constructor(
                             // completedSessionFromStore freezes against).
                             reEnsureBackend = {
                                 ensureBackendLoaded(context, runBackendId, runLanguagePin,
-                                    frozenModelPath = resumeSession?.modelPath,
+                                    frozenModelPath = runModelPath,
                                     onSiblingSwitch = { runCatching { logDao.setSwitchedToSibling(taskId) } })
                             },
                             // TASK-1037: the session identity (fresh or resumed)
@@ -1659,8 +1654,10 @@ class TranscriptionOrchestrator @Inject constructor(
                     context, e, filePath,
                     requestBackendId = backendOverride ?: backendManager.activeBackendId.value)
                 val duration = System.currentTimeMillis() - startTime
-                persistFailureContext(taskId, e, context)
-                logError(taskId, "OutOfMemoryError")
+                if (!writingTerminalResult || !runIsSessionRun) {
+                    persistFailureContext(taskId, e, context)
+                    logError(taskId, "OutOfMemoryError")
+                }
                 // TASK-631: the advice differs by protection state. With protection
                 // OFF (default) the notification's action offers to enable it; with
                 // protection ON it already tried the guard and the advice must be
@@ -2517,19 +2514,18 @@ class TranscriptionOrchestrator @Inject constructor(
         // INSTANCE id), so that pair is not a mismatch, or every request
         // would unload and reload the model. The first-class backend of
         // TASK-1164 retires this seam.
-        val laneEquivalent = preferredBackendId == BuiltInBackendIds.COHERE_TRANSCRIBE &&
-            activeBackendId == LlmTranscriptionBackend.BACKEND_ID &&
-            // TASK-1176 review F2 (the TASK-626 class): the lane seam must
-            // not vouch for a warm engine holding a DIFFERENT bundle. The
-            // loaded path must still be the preference's model path, or the
-            // seam folds and the id mismatch reloads.
-            llmManager.getModelPath() == preferencesManager.modelPath.first()
+        val cohere = preferredBackendId == BuiltInBackendIds.COHERE_TRANSCRIBE
+        val laneEquivalent = cohere && activeBackendId == LlmTranscriptionBackend.BACKEND_ID
+        val expectedPath = frozenModelPath ?: cohereBundleFor(preferredBackendId)
         val backendMismatch = hasBackend && activeBackendId != preferredBackendId && !laneEquivalent
         // TASK-626: the backend id alone is not a residency identity. Switching
         // variant within one entry (useModel) or writing the saved path directly
         // (TEST_SPI) keeps the id and swaps the model: a warm backend would keep
         // decoding with the OLD recognizer while the UI names the new variant.
-        val variantMismatch = !backendMismatch && variantChanged(activeBackend, preferredBackendId)
+        val variantMismatch = !backendMismatch && when {
+            cohere -> expectedPath.isNullOrBlank() || activeBackend?.getModelPath() != expectedPath
+            else -> variantChanged(activeBackend, preferredBackendId)
+        }
         // TASK-546 AC3: the configured language is the third identity
         // component, compared by VALUE: a re-run override must reach the
         // recognizer, and the next ordinary request must recover the
@@ -2571,7 +2567,7 @@ class TranscriptionOrchestrator @Inject constructor(
                 // single .cact FILE.
                 BuiltInBackendIds.WHISTLE -> loadWhistleBackend(context, languageOverride)
                 // The LLM backend ("llm") stores its model in the generic preference.
-                LlmTranscriptionBackend.BACKEND_ID -> loadLlmBackend(context)
+                LlmTranscriptionBackend.BACKEND_ID -> loadLlmBackend(context, frozenModelPath)
                 // TASK-1164-interim (TASK-1176): the Cohere entry rides the
                 // llm lane at LOAD too. Its catalog descriptor exists (BuiltIn-
                 // BackendIds.ALL) but no TranscriptionBackend INSTANCE carries
@@ -2583,7 +2579,7 @@ class TranscriptionOrchestrator @Inject constructor(
                 // lane the useModel activation and the benchmark (Benchmark-
                 // ViewModel) already ride. TASK-1164's first-class migration
                 // retires this arm.
-                BuiltInBackendIds.COHERE_TRANSCRIBE -> loadCohereBackend(context)
+                BuiltInBackendIds.COHERE_TRANSCRIBE -> loadCohereBackend(context, expectedPath)
                 // TASK-681: the LAN-offload backend; its loader owns the
                 // not-enabled verdict so a disabled service can never fall
                 // through to the LLM loader below.
@@ -2603,6 +2599,11 @@ class TranscriptionOrchestrator @Inject constructor(
             )
         }
 
+        // A resume can never silently switch variants. Check the resident
+        // path after both warm reuse and backend-specific load dispatch.
+        if (!cohere && frozenModelPath != null &&
+            backendManager.getActiveBackend()?.getModelPath() != frozenModelPath
+        ) return Result.failure(TranscriptionException.NotInitialized())
         return Result.success(Unit)
     }
 
@@ -2634,13 +2635,6 @@ class TranscriptionOrchestrator @Inject constructor(
         val loaded = activeBackend?.getModelPath()?.takeIf { it.isNotBlank() } ?: return false
         val expected = when {
             preferredBackendId == LlmTranscriptionBackend.BACKEND_ID ->
-                preferencesManager.modelPath.first()
-            // TASK-1176 lead review F2: the cohere id rides the SAME generic
-            // preference (the F2/F6 check compares it against the warm llm
-            // instance). The keyed sherpa path is a variant DIRECTORY and
-            // would manufacture a per-request reload against the warm
-            // engine's litertlm FILE path.
-            preferredBackendId == BuiltInBackendIds.COHERE_TRANSCRIBE ->
                 preferencesManager.modelPath.first()
             else -> backendRegistry.byBackendId(preferredBackendId)
                 ?.modelPathFlow?.invoke(preferencesManager)?.first()
@@ -2759,19 +2753,24 @@ class TranscriptionOrchestrator @Inject constructor(
      * useGemmaVariant) writes the GENERIC modelPath (the litertlm FILE);
      * the headless shortcut trampoline (ModelActivator.activate's
      * BundledCatalog arm) writes ONLY the keyed sherpaModelPath (the
-     * variant DIRECTORY). Prefer the keyed copy resolved to its litertlm
-     * file, fall back to the generic one: loading the generic default
+     * variant DIRECTORY). Use the generic file only without a keyed
+     * selection. Loading the generic default
      * blindly after a headless activation would serve the GEMMA bundle
      * credited as Cohere. TASK-1164's first-class backend retires this.
      */
-    private suspend fun loadCohereBackend(context: Context): Result<Unit> {
-        val keyed = preferencesManager
-            .sherpaModelPath(BuiltInBackendIds.COHERE_TRANSCRIBE).first()
-        val fromKeyedDir = keyed?.takeIf { java.io.File(it).isDirectory }
-            ?.let { dir -> LlmTranscriptionBackend.litertlmBundleIn(java.io.File(dir))?.absolutePath }
-        val modelPath = fromKeyedDir
-            ?: preferencesManager.modelPath.first()?.takeIf { java.io.File(it).isFile }
-            ?: return Result.failure(TranscriptionException.NotInitialized())
+    private suspend fun cohereBundleFor(backendId: String?): String? {
+        if (backendId != BuiltInBackendIds.COHERE_TRANSCRIBE) return null
+        val keyed = preferencesManager.sherpaModelPath(backendId).first()
+        if (!keyed.isNullOrBlank()) {
+            return LlmTranscriptionBackend.litertlmBundleIn(File(keyed))?.absolutePath
+        }
+        return preferencesManager.modelPath.first()
+    }
+
+    private suspend fun loadCohereBackend(context: Context, modelPath: String?): Result<Unit> {
+        if (modelPath.isNullOrBlank() || !File(modelPath).isFile) {
+            return Result.failure(TranscriptionException.NotInitialized())
+        }
         return backendManager.setActiveBackend(
             backendId = LlmTranscriptionBackend.BACKEND_ID,
             context = context,
@@ -2779,9 +2778,9 @@ class TranscriptionOrchestrator @Inject constructor(
         )
     }
 
-    private suspend fun loadLlmBackend(context: Context): Result<Unit> {
-        val modelPath = preferencesManager.modelPath.first()
-        if (modelPath.isNullOrBlank()) {
+    private suspend fun loadLlmBackend(context: Context, frozenModelPath: String? = null): Result<Unit> {
+        val modelPath = frozenModelPath ?: preferencesManager.modelPath.first()
+        if (modelPath.isNullOrBlank() || (frozenModelPath != null && !File(modelPath).isFile)) {
             return Result.failure(TranscriptionException.NotInitialized())
         }
         return backendManager.setActiveBackend(
@@ -3060,7 +3059,8 @@ class TranscriptionOrchestrator @Inject constructor(
 
         // F1: a fast-model load failure skips phase 1 silently; the run
         // degrades to single-model (the skip token rides the context).
-        val load = ensureBackendLoaded(context, fastId, languageOverride)
+        val fastPath = cohereBundleFor(fastId)
+        val load = ensureBackendLoaded(context, fastId, languageOverride, frozenModelPath = fastPath)
         if (load.isFailure) {
             Log.i(TAG, "Fast first pass skipped (load failed): ${load.exceptionOrNull()?.message}")
             onSkipped(DualRefinementPolicy.SkipOutcome.plain(DualRefinementPolicy.SKIP_FAST_LOAD_FAILED))
@@ -3078,7 +3078,7 @@ class TranscriptionOrchestrator @Inject constructor(
             // loaded; a mid-stint NotInitialized reloads it, not the
             // accurate backend).
             reEnsureBackend = {
-                ensureBackendLoaded(context, fastId, languageOverride,
+                ensureBackendLoaded(context, fastId, languageOverride, frozenModelPath = fastPath,
                     onSiblingSwitch = { runCatching { logDao.setSwitchedToSibling(taskId) } })
             },
         )
@@ -5658,7 +5658,8 @@ class TranscriptionOrchestrator @Inject constructor(
             // Covers the marathon default path AND the resumed-stint prefill
             // (the builder seeds from the prefix rows, so a cancelled resume
             // keeps the stitched whole, not just this stint's tail).
-            publishRunAccumulatedText(taskId) { state.accumulatedText.toString() }
+            val publishedText = state.accumulatedText
+            publishRunAccumulatedText(taskId) { publishedText.toString() }
 
             // ---- TASK-1037 (GH #190) phase 3: the resumable-session state ----
             // One nullable row reference is the whole switch: null (every short
@@ -7066,21 +7067,24 @@ class TranscriptionOrchestrator @Inject constructor(
      * owns one, a no-op otherwise. One entry point so the service never
      * probes the session store itself.
      */
-    suspend fun cancelSessionTask(taskId: String, context: Context) {
+    suspend fun cancelSessionTask(taskId: String, context: Context): SessionResumePlan {
         // TASK-1138 review: the ownership probe sits INSIDE the
         // NonCancellable with the close; outside it, a cancellation at the
         // Room dispatcher switch would be swallowed by the runCatching and
         // read as "no session", silently skipping the close (the same
         // stranding class the close's own protection targets).
-        runCatching {
+        return runCatching {
             withContext(NonCancellable) {
                 val ownsSession = sessionDao.getSession(taskId) != null
                 if (ownsSession) {
                     closeSessionAsPartial(taskId, "Cancelled", context)
-                }
+                } else SessionResumePlan.NoSession
             }
-        }.onFailure { Log.w(TAG, "Session close on cancel failed for $taskId", it) }
+        }.onFailureRethrowingCancel { Log.w(TAG, "Session close on cancel failed for $taskId", it) }
+            .getOrDefault(SessionResumePlan.Retryable)
     }
+
+    private class SessionStorageUnavailable : IllegalStateException("Session storage unavailable, retry later")
 
     /**
      * The resume arm's gate, called by the service drain BEFORE any work
@@ -7097,12 +7101,16 @@ class TranscriptionOrchestrator @Inject constructor(
      * the frozen stint heard regardless of a Settings change in between.
      */
     suspend fun prepareSessionResume(taskId: String, context: Context): SessionResumePlan {
-        val session = runCatching { sessionDao.getSession(taskId) }.getOrNull()
+        val session = runCatching { sessionDao.getSession(taskId) }
+            .onFailureRethrowingCancel { Log.w(TAG, "Session read failed", it) }
+            .getOrElse { return SessionResumePlan.Retryable }
             ?: return SessionResumePlan.NoSession
         // The History row must exist: deleting a row does not touch session
         // rows (no LogEntity column, per the plan's data model), so a parked
         // session whose row the user deleted has no surface to deliver to.
-        val row = logDao.getByTaskId(taskId)
+        val row = runCatching { logDao.getByTaskId(taskId) }
+            .onFailureRethrowingCancel { Log.w(TAG, "Resume History lookup failed", it) }
+            .getOrElse { return SessionResumePlan.Retryable }
         if (row == null) {
             Log.w(TAG, "Resume refused for $taskId: the History row was deleted; session discarded")
             deleteSessionQuietly(taskId, "resume-no-row")
@@ -7113,25 +7121,24 @@ class TranscriptionOrchestrator @Inject constructor(
             // One literal per refusal (simplify round): the row write and the
             // plan's answer must carry the same stated reason, verbatim.
             val reason = "Resume refused: the source audio file is gone"
-            closeSessionAsPartial(taskId, reason, context)
-            return SessionResumePlan.Closed(reason)
+            return closeSessionAsPartial(taskId, reason, context)
         }
         if (file.length() != session.fileSizeBytes || file.lastModified() != session.fileMtimeMs) {
             val reason = "Resume refused: the source audio file changed since the session was paused"
-            closeSessionAsPartial(taskId, reason, context)
-            return SessionResumePlan.Closed(reason)
+            return closeSessionAsPartial(taskId, reason, context)
         }
         // The frozen model: the CURRENT saved path for the frozen backend id
         // must be the frozen path AND the file must exist. A variant switch,
         // a heal to a sibling, or a deleted model all refuse (resuming under
         // a different model is out of the plan's scope by design).
-        val currentModelPath = runCatching { modelPathForBackend(session.backendId) }.getOrDefault("")
+        val currentModelPath = runCatching { modelPathForBackend(session.backendId) }
+            .onFailureRethrowingCancel { Log.w(TAG, "Resume model lookup failed", it) }
+            .getOrElse { return SessionResumePlan.Retryable }
         if (currentModelPath.isBlank() || currentModelPath != session.modelPath ||
             !File(session.modelPath).exists()
         ) {
             val reason = "Resume refused: the session's model is no longer available at its frozen path"
-            closeSessionAsPartial(taskId, reason, context)
-            return SessionResumePlan.Closed(reason)
+            return closeSessionAsPartial(taskId, reason, context)
         }
         return SessionResumePlan.Ready(
             filePath = session.filePath,
@@ -7213,26 +7220,27 @@ class TranscriptionOrchestrator @Inject constructor(
      * that shape is the resume surface (which re-decodes from the start);
      * do not "upgrade" this arm into a stitch.
      */
-    suspend fun closeSessionAsPartial(taskId: String, reason: String, context: Context? = null) {
+    suspend fun closeSessionAsPartial(taskId: String, reason: String, context: Context? = null): SessionResumePlan {
         // Phase 4 review: same terminal seed clear as logError (this arm
         // also bypasses it; a closed-as-partial session must not leave a
         // recovery offer behind).
-        clearRecoverySeed()
-        val text = assembledSessionTextOf(taskId)
         runCatching {
+            clearRecoverySeed()
+            val text = assembledSessionText(sessionDao.contiguousPrefixRows(taskId))
             if (text.isNotEmpty()) transcriptTextStore.landFullInterim(taskId, text)
-            logDao.closePausedAsError(taskId, reason)
+            if (logDao.closePausedAsError(taskId, reason) == 0) return SessionResumePlan.Retryable
         }.onFailureRethrowingCancel {
             // TASK-1132: same narrowing as the park arm; no sweep touches
             // a PAUSED row, so the aborted close leaves it to the user's
             // Resume or Cancel tap.
             Log.w(TAG, "Close-as-partial row write failed for $taskId", it)
-        }.getOrElse { return }
+        }.getOrElse { return SessionResumePlan.Retryable }
         deleteSessionQuietly(taskId, "close-as-partial")
         if (context != null) {
             runCatching { PausedSessionNotifier.post(context, sessionDao) }
         }
         Log.w(TAG, "Session closed as partial: taskId=$taskId reason=$reason")
+        return SessionResumePlan.Closed(reason)
     }
 
     /**
@@ -8096,6 +8104,9 @@ class TranscriptionOrchestrator @Inject constructor(
 
         /** The session cannot resume; it is ALREADY closed as partial with the stated reason. */
         data class Closed(val reason: String) : SessionResumePlan
+
+        /** Storage unavailable. Leave the checkpoint for a later tap. */
+        data object Retryable : SessionResumePlan
 
         /** No session for this task id (never existed, or already terminal): a no-op. */
         data object NoSession : SessionResumePlan

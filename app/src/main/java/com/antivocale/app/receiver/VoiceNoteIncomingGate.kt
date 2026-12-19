@@ -64,14 +64,15 @@ object VoiceNoteIncomingGate {
         if (senderName != null) return Verdict.Incoming
         if (!cache.accepting) return Verdict.Blind
         if (catchup) return Verdict.Blind
+        val candidates = cache.unconsumedForPackage(sourcePackage.orEmpty()).filter {
+            it.postedAtMs in wideWindowFor(detectedAtMs)
+        }
+        // Check coverage after the snapshot, which may have pruned the cache.
         val connectedAtMs = cache.listenerConnectedAtMs ?: return Verdict.Blind
         // A listener that connected INSIDE the lookback has not seen the
         // notifications posted before the connect; a detection whose
         // window reaches that far back must fail open.
         if (connectedAtMs > detectedAtMs - LOOKBACK_MS) return Verdict.Blind
-        val candidates = cache.unconsumedForPackage(sourcePackage.orEmpty()).filter {
-            it.postedAtMs in wideWindowFor(detectedAtMs)
-        }
         // Probe only when a candidate could match: an empty window must
         // not pay a second file read (the label pass already probed once).
         // TASK-1202: a null duration probe (unreadable file, codec error,

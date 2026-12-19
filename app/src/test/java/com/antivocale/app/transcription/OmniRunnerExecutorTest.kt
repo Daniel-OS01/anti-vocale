@@ -194,6 +194,24 @@ class OmniRunnerExecutorTest {
     }
 
     @Test
+    fun `job cancellation interrupts the wait and destroys the owned process`() = runBlocking {
+        val started = CountDownLatch(1)
+        val process = mockk<Process>(relaxed = true)
+        every { process.waitFor(any(), any<TimeUnit>()) } answers {
+            started.countDown()
+            CountDownLatch(1).await(10, TimeUnit.SECONDS)
+        }
+        val (executor, _) = executorWith(process)
+        val run = async(Dispatchers.IO) {
+            executor.execute(context, modelFile.absolutePath, audioFile.absolutePath)
+        }
+        assertTrue("runner never started", started.await(5, TimeUnit.SECONDS))
+        run.cancel()
+        kotlinx.coroutines.withTimeout(5_000) { run.join() }
+        verify(exactly = 1) { process.destroyForcibly() }
+    }
+
+    @Test
     fun `cancel destroys the owned process handle`() = runBlocking {
         val started = CountDownLatch(1)
         val release = CountDownLatch(1)

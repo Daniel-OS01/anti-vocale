@@ -5,6 +5,8 @@ import android.content.Intent
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.antivocale.app.R
+import com.antivocale.app.data.local.SessionDao
+import kotlinx.coroutines.CancellationException
 import com.antivocale.app.util.SharedAudioHandler
 import com.antivocale.app.audio.AudioPreprocessor
 import com.antivocale.app.receiver.VoiceNoteIdentityCache
@@ -45,6 +47,7 @@ class VoiceNoteAutoTranscriber @Inject constructor(
     private val duplicateGuard: VoiceNoteDuplicateGuard,
     private val scopeProfileSource: ScopeProfileSource,
     private val skipLedger: VoiceNoteSkipLedger,
+    private val sessionDao: SessionDao,
 ) {
     /** The refused-note summary's builder, built once per process on
      *  first refusal (the factory's init creates its channel; per-post
@@ -135,7 +138,7 @@ class VoiceNoteAutoTranscriber @Inject constructor(
         val senderName =
             if (source.resolvesSenderLabels) {
                 VoiceNoteSenderResolution.matchForDetection(
-                    identityCache, audioPreprocessor, source.packageName, localPath, detectedAtMs)
+                    identityCache, audioPreprocessor, source.packageName, localPath, detectedAtMs, taskId)
             } else {
                 null
             }
@@ -190,6 +193,7 @@ class VoiceNoteAutoTranscriber @Inject constructor(
                 detectedAtMs = detectedAtMs))) {
             InferenceEnqueue.Outcome.Started,
             InferenceEnqueue.Outcome.FallbackNotificationPosted -> {
+                if (senderName != null) identityCache.dispatched(taskId)
                 Log.i(TAG, "voice note auto-enqueued: $localPath")
                 EnqueueOutcome.ENQUEUED
             }
@@ -217,7 +221,15 @@ class VoiceNoteAutoTranscriber @Inject constructor(
         localPath: String,
     ) {
         skipLedger.record(taskId, source)
-        val deleted = SharedAudioHandler.deleteStagedCopy(localPath)
+        val sessionProtected = try {
+            localPath in sessionDao.getLiveSourcePaths()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            Log.w(TAG, "Cannot check session ownership, leaving copy for sweep", error)
+            true
+        }
+        val deleted = !sessionProtected && SharedAudioHandler.deleteStagedCopy(localPath)
         Log.i(
             TAG,
             "received-only gate skipped the user's own note (sandbox deleted=$deleted): $whatsappPath")

@@ -45,6 +45,17 @@ class VoiceNoteIncomingGateTest {
         verify(exactly = 0) { cache.unconsumedForPackage(any()) }
     }
 
+    @Test
+    fun `losing evidence to cache pressure fails open until it leaves the lookback`() {
+        val now = System.currentTimeMillis()
+        val cache = sightedIdentityCache(now)
+        val oldest = now - VoiceNoteIncomingGate.LOOKBACK_MS
+        cache.remember(waIdentityNote(postedAtMs = oldest))
+        repeat(50) { cache.remember(waIdentityNote(postedAtMs = now - it, packageName = "com.whatsapp.w4b")) }
+        assertEquals(VoiceNoteIncomingGate.Verdict.Blind, evaluate(cache, now))
+        assertEquals(VoiceNoteIncomingGate.Verdict.SightedSkip, evaluate(cache, now + 1))
+    }
+
     // ---- the blind-vs-sighted matrix ----
 
     @Test

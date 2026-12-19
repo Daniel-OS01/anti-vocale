@@ -24,6 +24,20 @@ class VoiceNoteSkipLedgerTest {
     val dataStore = TempDataStoreRule("skip-ledger")
 
     @Test
+    fun `cancelled reads propagate through lookup and recording`() = runBlocking {
+        val prefs = object : PreferencesManager by dataStore.prefs {
+            override val voiceNoteSkippedLedgerJson = kotlinx.coroutines.flow.flow<String?> {
+                throw kotlinx.coroutines.CancellationException("detection stopped")
+            }
+        }
+        val ledger = VoiceNoteSkipLedger(prefs)
+        assertTrue(runCatching { ledger.hasSkipped("task") }.exceptionOrNull()
+            is kotlinx.coroutines.CancellationException)
+        assertTrue(runCatching { ledger.record("task", VoiceNoteSource.WHATSAPP) }.exceptionOrNull()
+            is kotlinx.coroutines.CancellationException)
+    }
+
+    @Test
     fun `record makes a task id terminally skipped`() = runBlocking {
         val ledger = VoiceNoteSkipLedger(dataStore.prefs)
         assertFalse(ledger.hasSkipped("voicenote_PTT-1.opus"))

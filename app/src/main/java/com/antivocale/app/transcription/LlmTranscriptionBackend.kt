@@ -162,13 +162,6 @@ class LlmTranscriptionBackend @Inject constructor(
             tempWav.writeBytes(WavUtils.floatSamplesToWav(samples, sampleRate))
             llmManager.transcribeViaRunner(context, tempWav.absolutePath, durationMs)
                 .map { text -> TranscriptionResult(text = text) }
-        } catch (e: kotlin.coroutines.cancellation.CancellationException) {
-            // TASK-1161 review: the service's cancellation path reaches here
-            // as a coroutine cancel; the blocking waitFor in the executor
-            // does not respond to it, so the subprocess must be killed
-            // explicitly before the cancellation propagates.
-            llmManager.cancelRunner()
-            throw e
         } finally {
             tempWav.delete()
         }

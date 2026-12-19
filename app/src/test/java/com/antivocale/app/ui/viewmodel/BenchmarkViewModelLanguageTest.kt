@@ -61,7 +61,7 @@ class BenchmarkViewModelLanguageTest : ViewModelTeardownTest() {
         val config = slot<BackendConfig>()
         coEvery { manager.runBenchmark(backend, capture(config), any(), id) } returns
             Result.failure(IllegalStateException("captured"))
-        val coordinator = BenchmarkCoordinator(manager, backends, preferences, externalStore, context, mockk())
+        val coordinator = BenchmarkCoordinator(manager, backends, preferences, externalStore, context)
         val vm = register(BenchmarkViewModel(coordinator))
         vm.startBenchmark(id, path, "fixture")
         // The production job runs on real IO. Await its terminal state before

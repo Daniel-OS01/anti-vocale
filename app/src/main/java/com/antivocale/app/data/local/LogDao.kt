@@ -498,7 +498,7 @@ interface LogDao {
      * survived. Guarded to PAUSED: every other close keeps its own arms.
      */
     @Query("UPDATE logs SET status = 'ERROR', errorMessage = :errorMessage, isPartial = 1 WHERE taskId = :taskId AND status = 'PAUSED'")
-    suspend fun closePausedAsError(taskId: String, errorMessage: String)
+    suspend fun closePausedAsError(taskId: String, errorMessage: String): Int
 
     /** Fails a single non-terminal row (cancellation / interruption paths). */
     @Query("UPDATE logs SET status = 'ERROR', errorMessage = :errorMessage, durationMs = :durationMs WHERE taskId = :taskId AND status IN ('QUEUED', 'PROCESSING', 'PENDING')")

@@ -316,6 +316,23 @@ class TranscriptionOrchestratorTest : TranscriptionOrchestratorTestBase() {
 
     @Test
     fun `ensureBackendLoaded resolves the cohere bundle from the keyed dir a headless activation writes`() = runTest {
+        assertKeyedCohereLoad()
+    }
+
+    @Test
+    fun `keyed cohere selection replaces a warm generic model`() = runTest {
+        val warm = mockk<TranscriptionBackend>(relaxed = true) {
+            every { id } returns LlmTranscriptionBackend.BACKEND_ID
+            every { isReady() } returns true
+            every { getModelPath() } returns "/models/gemma.litertlm"
+        }
+        every { backendManager.hasActiveBackend() } returns true
+        every { backendManager.getActiveBackend() } returns warm
+        every { llmManager.getModelPath() } returns "/models/gemma.litertlm"
+        assertKeyedCohereLoad()
+    }
+
+    private suspend fun kotlinx.coroutines.CoroutineScope.assertKeyedCohereLoad() {
         val bundleDir = cohereTmp.newFolder("cohere-transcribe-nano-it")
         val bundle = java.io.File(bundleDir, "cohere-transcribe-2.0-nano_it_int8.litertlm").apply { writeText("x") }
         every { preferencesManager.transcriptionBackend } returns flowOf(BuiltInBackendIds.COHERE_TRANSCRIBE)
@@ -365,6 +382,7 @@ class TranscriptionOrchestratorTest : TranscriptionOrchestratorTestBase() {
         every { backendManager.getActiveBackend() } returns warmLlm
         every { preferencesManager.transcriptionBackend } returns flowOf(BuiltInBackendIds.COHERE_TRANSCRIBE)
         every { preferencesManager.modelPath } returns flowOf("/models/cohere.litertlm")
+        every { preferencesManager.sherpaModelPath(BuiltInBackendIds.COHERE_TRANSCRIBE) } returns flowOf(null)
         every { llmManager.getModelPath() } returns "/models/cohere.litertlm"
 
         repeat(2) { i ->
@@ -437,6 +455,7 @@ class TranscriptionOrchestratorTest : TranscriptionOrchestratorTestBase() {
         every { backendManager.getActiveBackend() } returns warmLlm
         every { preferencesManager.transcriptionBackend } returns flowOf(BuiltInBackendIds.COHERE_TRANSCRIBE)
         every { preferencesManager.modelPath } returns flowOf("/models/cohere.litertlm")
+        every { preferencesManager.sherpaModelPath(BuiltInBackendIds.COHERE_TRANSCRIBE) } returns flowOf(null)
         // Review F2: the seam vouches only when the warm engine HOLDS the
         // preferred bundle (llmManager.getModelPath mirrors the loaded path).
         every { llmManager.getModelPath() } returns "/models/cohere.litertlm"

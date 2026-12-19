@@ -101,6 +101,7 @@ class VoiceNoteAutoTranscriberTest {
         // incomingOnly = false unless a test says otherwise); relaxed so a
         // stray ledger read answers false.
         mockk<VoiceNoteSkipLedger>(relaxed = true),
+        mockk(relaxed = true),
     )
 
     @Test
@@ -231,6 +232,7 @@ class VoiceNoteAutoTranscriberTest {
             },
             scopeSource(installed()),
             mockk<VoiceNoteSkipLedger>(relaxed = true),
+            mockk(relaxed = true),
         )
         transcriber.enqueue(
             "/storage/emulated/0/Music/Signal/note.m4a",
@@ -273,6 +275,7 @@ class VoiceNoteAutoTranscriberTest {
             mockk { coEvery { alreadyTranscribed(any()) } returns false },
             scopeSource(installed()),
             mockk<VoiceNoteSkipLedger>(relaxed = true),
+            mockk(relaxed = true),
         )
         val outcome = transcriber.enqueue(
             "/storage/emulated/0/Music/Signal/note.m4a", 1_000L,
@@ -361,6 +364,7 @@ class VoiceNoteAutoTranscriberTest {
             mockk { coEvery { alreadyTranscribed(any()) } returns false },
             scopeSource(activeModels),
             mockk<VoiceNoteSkipLedger>(relaxed = true),
+            mockk(relaxed = true),
         )
         val outcome = transcriber.enqueue("/w/PTT-1.opus", 1_000L, treeUri = "content://tree/t", source = source, preCopyGate = null, incomingOnly = false)
         assertEquals(VoiceNoteAutoTranscriber.EnqueueOutcome.ENQUEUED, outcome)
@@ -495,6 +499,7 @@ class VoiceNoteAutoTranscriberTest {
             mockk { coEvery { alreadyTranscribed(any()) } returns false },
             scopeSource(installed("whisper", "sherpa-onnx"), honorsAll),
             mockk<VoiceNoteSkipLedger>(relaxed = true),
+            mockk(relaxed = true),
         )
         val outcome = transcriber.enqueue(
             "/w/PTT-1.opus", System.currentTimeMillis(), treeUri = "content://tree/t",

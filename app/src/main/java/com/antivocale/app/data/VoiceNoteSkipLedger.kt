@@ -1,6 +1,7 @@
 package com.antivocale.app.data
 
 import android.util.Log
+import com.antivocale.app.util.onFailureRethrowingCancel
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.firstOrNull
@@ -53,7 +54,7 @@ class VoiceNoteSkipLedger @Inject constructor(
     suspend fun hasSkipped(taskId: String): Boolean =
         runCatching {
             parse(preferencesManager.voiceNoteSkippedLedgerJson.firstOrNull()).contains(taskId)
-        }.getOrDefault(false)
+        }.onFailureRethrowingCancel().getOrDefault(false)
 
     /**
      * Records [taskId] as terminally skipped (idempotent: a re-record
@@ -70,7 +71,7 @@ class VoiceNoteSkipLedger @Inject constructor(
                 preferencesManager.saveVoiceNoteSkippedLedgerJson(JSONArray(ids.toList()).toString())
                 preferencesManager.bumpVoiceNoteIncomingSkipCount(source)
             }
-        }.onFailure { Log.w(TAG, "skip ledger write failed; the skip is not terminal", it) }
+        }.onFailureRethrowingCancel { Log.w(TAG, "skip ledger write failed; the skip is not terminal", it) }
     }
 
     /** Unreadable storage must never brick detection: an empty ledger is

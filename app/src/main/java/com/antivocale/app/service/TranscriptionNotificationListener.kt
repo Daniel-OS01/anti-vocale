@@ -1,5 +1,6 @@
 package com.antivocale.app.service
 
+import com.antivocale.app.util.onFailureRethrowingCancel
 import com.antivocale.app.data.local.LogDao
 import android.app.NotificationManager
 import android.content.Context
@@ -239,12 +240,14 @@ class TranscriptionNotificationListener(
             // in-memory request, so the row's filePath rides the lean
             // single-column read. OFF (the default) keeps today's names.
             val sourceFileName = if (preferencesManager.autoSaveSourceNames.first()) {
-                ExportFileNamer.realSourceName(logDao.filePathByTaskId(taskId))
+                runCatching { ExportFileNamer.realSourceName(logDao.filePathByTaskId(taskId)) }
+                    .onFailureRethrowingCancel { Log.w(TAG, "Using default export filename", it) }.getOrNull()
             } else null
             // GH #211: the Markdown spec twin of the service save site; the
             // summary column rides the log row the orchestrator wrote first.
             val markdown = MarkdownExport.specFor(appContext, preferencesManager) {
-                logDao.summaryByTaskId(taskId)
+                runCatching { logDao.summaryByTaskId(taskId) }
+                    .onFailureRethrowingCancel { Log.w(TAG, "Exporting without summary", it) }.getOrNull()
             }
             TranscriptFileSaver.saveAuto(
                 appContext,

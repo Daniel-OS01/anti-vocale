@@ -314,6 +314,7 @@ class InferenceServiceTeardownRaceTest {
         coEvery { orchestrator.cancelSessionTask("paused", any()) } coAnswers {
             entered.complete(Unit)
             release.await()
+            TranscriptionOrchestrator.SessionResumePlan.Closed("Cancelled")
         }
         inject(service, "orchestrator", orchestrator)
         inject(service, "serviceScope", CoroutineScope(coroutineContext + SupervisorJob()))

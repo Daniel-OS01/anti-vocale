@@ -235,6 +235,7 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
     private fun stubBackend() {
         backend = mockk(relaxed = true) {
             every { id } returns "whisper"
+            every { getModelPath() } returns "/models/whisper"
             every { isReady() } returns true
             every { isAudioSupported() } returns true
             every { supportsAudio } returns true
@@ -286,6 +287,7 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
     @Before
     override fun baseSetUp() {
         super.baseSetUp()
+        coEvery { logDao.closePausedAsError(any(), any()) } returns 1
         stubDefaultWhisperPreferences()
         stubBackend()
         every { preferencesManager.vadEnabled } returns flowOf(false)
@@ -425,6 +427,7 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         reloadDir.toFile().deleteOnExit()
         every { preferencesManager.transcriptionBackend } returns flowOf("whisper")
         every { preferencesManager.sherpaModelPath("whisper") } returns flowOf(reloadDir.toString())
+        every { backend.getModelPath() } returns reloadDir.toString()
         every { preferencesManager.threadCount } returns flowOf(4)
         every { preferencesManager.inferenceProvider } returns flowOf("cpu")
         every { preferencesManager.keepAliveTimeout } returns flowOf(5)
@@ -1608,7 +1611,18 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         val session = sessionIn(taskId, TranscriptionSessionEntity.STATE_PAUSED_USER)
         sessionDao.upsertSession(session)
         coEvery { logDao.closePausedAsError(taskId, any()) } throws IllegalStateException("write failed")
-        orchestrator.closeSessionAsPartial(taskId, "failed")
+        assertEquals(TranscriptionOrchestrator.SessionResumePlan.Retryable,
+            orchestrator.closeSessionAsPartial(taskId, "failed"))
+        assertEquals(session, sessionDao.getSession(taskId))
+    }
+
+    @Test
+    fun `failed History lookup defers resume without losing the checkpoint`() = runTest {
+        val session = sessionIn(taskId, TranscriptionSessionEntity.STATE_PAUSED_USER)
+        sessionDao.upsertSession(session)
+        coEvery { logDao.getByTaskId(taskId) } throws IllegalStateException("temporary read failure")
+        assertEquals(TranscriptionOrchestrator.SessionResumePlan.Retryable,
+            orchestrator.prepareSessionResume(taskId, mockk(relaxed = true)))
         assertEquals(session, sessionDao.getSession(taskId))
     }
 
@@ -1869,6 +1883,7 @@ class TranscriptionSessionResumeTest : TranscriptionOrchestratorTestBase() {
         every { preferencesManager.sherpaModelPath("whisper") } returns
             kotlinx.coroutines.flow.flowOf(whisperDir.absolutePath)
         sessionDao.upsertSession(sessionDao.sessions.getValue("switched").copy(modelPath = whisperDir.absolutePath))
+        every { backend.getModelPath() } returns whisperDir.absolutePath
         val result = request("switched")
         val outcome = result.fold(
             { it },

@@ -2399,13 +2399,9 @@ internal class TestSpiOps(
                 "'${out.name}' already exists in the files dir; remove it first " +
                     "(adb shell run-as com.antivocale.app.debug rm files/${out.name})")
         }
-        // Code-review F1: the archive is BUILT at a sibling .tmp and
-        // renamed only on success, so the lane filename only ever exists
-        // as a complete archive. Process death (the am_kill class the
-        // KDoc names) bypasses the catch: the worst it leaves is a .tmp
-        // in this op's own namespace, which the next run clears.
-        val tmp = File(out.parentFile, out.name + ".tmp")
-        if (tmp.exists()) tmp.delete()
+        // Use an invocation-owned sibling. Linking the completed inode fails
+        // atomically if another export has already published this name.
+        val tmp = File.createTempFile("backup-", ".tmp", out.parentFile)
         var rows = 0
         return try {
             val values = preferences.exportPortableSettings()
@@ -2423,9 +2419,8 @@ internal class TestSpiOps(
                         fullCuesOf = { row -> store.fullCuesOf(row.taskId) })
                 }
             }
-            if (!tmp.renameTo(out)) {
-                throw java.io.IOException("rename ${tmp.name} to ${out.name} failed")
-            }
+            java.nio.file.Files.createLink(out.toPath(), tmp.toPath())
+            tmp.delete()
             JSONObject()
                 .put("op", op)
                 .put("path", out.absolutePath)

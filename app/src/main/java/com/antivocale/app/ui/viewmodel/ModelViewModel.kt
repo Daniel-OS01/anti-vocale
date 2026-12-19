@@ -1485,8 +1485,9 @@ class ModelViewModel @Inject constructor(
                     return@launch
                 }
             }
-            if (com.antivocale.app.transcription.BuiltInBackendIds.isLlm(entryId)) {
-                deleteGemmaVariant(context, entryId, variantName)
+            // Match useModel: both entries save a bundle file in the generic preference.
+            if (BuiltInBackendIds.isLlm(entryId) || BuiltInBackendIds.isCohereTranscribe(entryId)) {
+                deleteLlmVariant(context, entryId, variantName)
                 return@launch
             }
             val downloader = SherpaModelDownloader.of(entryId)
@@ -1564,13 +1565,13 @@ class ModelViewModel @Inject constructor(
     }
 
     /**
-     * TASK-365: deleting a Gemma variant. Both layouts are deleted (the
+     * TASK-365: deleting a Gemma or Cohere variant. Both layouts are deleted (the
      * catalog dir form and the legacy flat file), and when the deleted file
      * was the ACTIVE model path the generic preference clears and the
      * share/shortcut/refinement cleanup runs, exactly the sherpa arm's
      * no-dangling-preference contract.
      */
-    private suspend fun deleteGemmaVariant(
+    private suspend fun deleteLlmVariant(
         context: android.content.Context,
         entryId: String,
         variantName: String,
@@ -1595,14 +1596,14 @@ class ModelViewModel @Inject constructor(
             // non-canonically spelled path.
             val removed = candidate.delete()
             if (removed) deletedAny = true
-            if (activeFile != null && sameFile(candidate, activeFile)) wasActive = true
+            if (removed && activeFile != null && sameFile(candidate, activeFile)) wasActive = true
         }
         updateEntry(entryId) { it.copy(
             downloadedVariants = it.downloadedVariants - variantName,
             modelPath = if (wasActive) null else it.modelPath,
         ) }
         // The deleted variant was the ACTIVE one: fall back to another
-        // downloaded Gemma variant when one exists, otherwise deactivate the
+        // downloaded bundle in the same entry when one exists, otherwise deactivate the
         // llm lane entirely (path cleared, backend to the default: no
         // auto-fallback ladder exists here, unlike sherpa).
         if (wasActive) {
@@ -1616,10 +1617,14 @@ class ModelViewModel @Inject constructor(
                         .firstOrNull(File::isFile)
                 }
             }
+            val selected = preferencesManager.transcriptionBackend.first()
+            val usingBundle = BuiltInBackendIds.isLlm(selected) || BuiltInBackendIds.isCohereTranscribe(selected)
             if (remaining != null) {
-                modelActivator.activateLlm(remaining)
+                if (usingBundle) modelActivator.activateLlm(remaining)
+                else preferencesManager.saveModelPath(remaining.absolutePath)
             } else {
-                modelActivator.deactivateLlm()
+                if (usingBundle) modelActivator.deactivateLlm()
+                else preferencesManager.clearModelPath()
                 _uiState.update { it.copy(modelPath = "", modelName = "") }
                 shareTargetManager.onModelDeletedNow(entryId)
                 shareShortcutManager.refresh()

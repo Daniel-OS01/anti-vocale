@@ -196,6 +196,7 @@ android {
         create("nightly") {
             initWith(getByName("release"))
             applicationIdSuffix = ".nightly"
+            versionNameSuffix = "-SNAPSHOT"
             // Own OAuth redirect scheme, same rationale as the debug block.
             manifestPlaceholders["appAuthRedirectScheme"] = APP_ID_BASE + applicationIdSuffix
             if (keystoreProperties["storeFile"] != null) {
