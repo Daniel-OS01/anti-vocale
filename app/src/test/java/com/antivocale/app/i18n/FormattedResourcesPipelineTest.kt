@@ -46,17 +46,30 @@ class FormattedResourcesPipelineTest {
      * (s -> text, d -> int, f -> float); the %% literal is not a specifier.
      */
     private fun argsFor(template: String): Array<Any> {
-        // Optional positional index: one regex covers %1$s AND plain %s,
-        // and mixed templates get an arg per specifier in order.
-        val anySpec = Regex("%(?:\\d+\\$)?([-#+ 0,(]*)(?:\\d+)?(?:\\.\\d+)?([sdf])")
-        val specs = anySpec.findAll(template).map { it.groupValues[2] }.toList()
-        return specs.map { spec ->
-            when (spec) {
+        // A translation can reorder or repeat numbered arguments. Only
+        // unnumbered conversions advance Formatter's ordinary index.
+        val spec = Regex("%%|%(?:(\\d+)\\$)?[-#+ 0,(]*\\d*(?:\\.\\d+)?([sdf])")
+        val args = mutableMapOf<Int, Any>()
+        var next = 0
+        for (match in spec.findAll(template)) {
+            if (match.value == "%%") continue
+            val index = match.groupValues[1].toIntOrNull()?.minus(1) ?: next++
+            args[index] = when (match.groupValues[2]) {
                 "s" -> "x"
                 "d" -> 1
                 else -> 1.0f
             }
-        }.toTypedArray()
+        }
+        return Array((args.keys.maxOrNull() ?: -1) + 1) { args[it] ?: "x" }
+    }
+
+    @Test
+    fun reorderedPluralArgumentsUseTheirDeclaredPositions() {
+        val template = "将使用 %2\$s 重新转写 %1\$d 条录音"
+        org.junit.Assert.assertEquals(
+            "将使用 x 重新转写 1 条录音",
+            String.format(Locale.ROOT, template, *argsFor(template))
+        )
     }
 
     @Test
