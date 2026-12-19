@@ -77,6 +77,19 @@ class TranscriptTextStoreTest {
     // ---- the landing ----
 
     @Test
+    fun successfulLandingReplacesInterimTextAndRecordsDuration() = runBlocking {
+        val id = "t-interim-final"
+        insertRow(id, result = "Partial text...")
+        store.withLanded(id, "Full final transcription.", null) { text, inParts, _, _ ->
+            logDao.updateRunTerminal(id, terminal(text, inParts).copy(durationMs = 2500L)) > 0
+        }
+        val row = requireNotNull(logDao.getByTaskId(id))
+        assertEquals("Full final transcription.", row.result)
+        assertEquals("SUCCESS", row.status)
+        assertEquals(2500L, row.durationMs)
+    }
+
+    @Test
     fun `a sub-cap landing writes no parts rows`() = runBlocking {
         insertRow("t-inline")
         store.withLanded("t-inline", "short transcript", null) { resultColumn, inParts, _, _ ->

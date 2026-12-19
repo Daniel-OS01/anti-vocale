@@ -9,6 +9,8 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
 import com.antivocale.app.data.FakePreferencesManager
+import com.antivocale.app.transcription.BackendRegistry
+import com.antivocale.app.transcription.TranscriptionBackendManager
 import com.antivocale.app.data.FileSnapshot
 import com.antivocale.app.data.FolderScanPlanner
 import com.antivocale.app.data.ScheduledFolderStore
@@ -43,7 +45,12 @@ class AutomationPauseTest {
         val prefs = context.getSharedPreferences("automation_control", Context.MODE_PRIVATE)
         val tree = "content://example/tree/recordings"
         val children = listOf("a.m4a", "b.m4a").map { FolderScanPlanner.Child(it, 100L, 1L) }
-        val store = ScheduledFolderStore(FakePreferencesManager())
+        val settings = FakePreferencesManager()
+        val store = ScheduledFolderStore(settings)
+        val manager = mockk<TranscriptionBackendManager>()
+        every { manager.gateInputsFor(any(), any()) } returns null
+        val registry = mockk<BackendRegistry>()
+        every { registry.byBackendId(any()) } returns null
         store.add(WatchedFolder(tree, "Recordings", snapshot = children.map { FileSnapshot(it.name, it.size, null) }))
         val profiles = mockk<ScopeProfileSource>()
         coEvery { profiles.resolve(any()) } returns ResolvedProfile(null, null, ScopeKind.GLOBAL)
@@ -55,7 +62,9 @@ class AutomationPauseTest {
                 ScheduledFolderWorker.KEY_TREE_URI to tree,
                 ScheduledFolderWorker.KEY_SCAN_NOW to manual,
             )
-            ScheduledFolderWorker(context, params, store, profiles, sessions).doWork()
+            ScheduledFolderWorker(
+                context, params, store, profiles, sessions, manager, registry, settings,
+            ).doWork()
         }
 
         mockkObject(TreeUris, FolderListing, SharedAudioHandler, InferenceEnqueue)
@@ -66,7 +75,7 @@ class AutomationPauseTest {
             every { FolderListing.listWithStatus(context, Uri.parse(tree)) } returns
                 FolderListing.Listing(children.map { it to Uri.parse("$tree/${it.name}") }, truncated = false)
             val copies = mutableListOf<String>()
-            every { SharedAudioHandler.copyToAppStorage(context, any()) } answers {
+            every { SharedAudioHandler.copyToAppStorage(context, any(), preCopyGate = any()) } answers {
                 val name = requireNotNull(secondArg<Uri>().lastPathSegment)
                 copies += name
                 if (copies.size == 2) {
