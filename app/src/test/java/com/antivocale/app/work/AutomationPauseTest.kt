@@ -14,6 +14,7 @@ import com.antivocale.app.data.FolderScanPlanner
 import com.antivocale.app.data.ScheduledFolderStore
 import com.antivocale.app.data.ScopeProfileSource
 import com.antivocale.app.data.WatchedFolder
+import com.antivocale.app.data.local.SessionDao
 import com.antivocale.app.service.InferenceEnqueue
 import com.antivocale.app.transcription.ResolvedProfile
 import com.antivocale.app.transcription.ScopeKind
@@ -46,13 +47,15 @@ class AutomationPauseTest {
         store.add(WatchedFolder(tree, "Recordings", snapshot = children.map { FileSnapshot(it.name, it.size, null) }))
         val profiles = mockk<ScopeProfileSource>()
         coEvery { profiles.resolve(any()) } returns ResolvedProfile(null, null, ScopeKind.GLOBAL)
+        val sessions = mockk<SessionDao>()
+        coEvery { sessions.getLiveSourcePaths() } returns emptyList()
         suspend fun scan(manual: Boolean) {
             val params = mockk<WorkerParameters>(relaxed = true)
             every { params.inputData } returns workDataOf(
                 ScheduledFolderWorker.KEY_TREE_URI to tree,
                 ScheduledFolderWorker.KEY_SCAN_NOW to manual,
             )
-            ScheduledFolderWorker(context, params, store, profiles).doWork()
+            ScheduledFolderWorker(context, params, store, profiles, sessions).doWork()
         }
 
         mockkObject(TreeUris, FolderListing, SharedAudioHandler, InferenceEnqueue)

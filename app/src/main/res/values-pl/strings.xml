@@ -292,7 +292,7 @@
     <string name="error_native">Wystąpił błąd wewnętrzny podczas transkrypcji. Jeśli się powtarza, spróbuj innego modelu.</string>
     <string name="error_not_initialized">Nie wczytano żadnego modelu. Otwórz kartę Model, aby pobrać lub wybrać model.</string>
     <string name="error_model_unavailable">Wybrany model nie jest już dostępny. Otwórz kartę Model i wybierz inny.</string>
-    <string name="error_audio_too_long_streaming">Dźwięk dłuższy niż 2 godziny nie jest obsługiwany.</string>
+    <string name="error_audio_too_long_streaming">Pliki audio dłuższe niż 4 godziny nie są obsługiwane.</string>
     <string name="error_audio_too_long_whole_file">Ten dźwięk przekracza limit %1$d minut, jakie to urządzenie może przetworzyć w jednym przebiegu (limit zależy od dostępnej pamięci). Przy długich nagraniach użyj modelu dzielonego automatycznie przez aplikację, z wyłączonym VAD.</string>
     <string name="error_file_too_large">Pliki audio powyżej 2 GB nie są obsługiwane.</string>
     <string name="error_file_not_found">Nie znaleziono pliku audio</string>
@@ -306,6 +306,7 @@
     <string name="dialog_long_audio_title">Długi dźwięk</string>
     <string name="dialog_long_audio_message">Ten dźwięk trwa %1$d minut. Z %2$s zajmie to około %3$d minut. Po zakończeniu otrzymasz powiadomienie.</string>
     <string name="dialog_long_audio_roughly">Szacunek przybliżony: to urządzenie wciąż kalibruje wybrany model.</string>
+    <string name="dialog_long_audio_labels_at_risk">Etykiety mówiących moguć zostać przerwane w połowie na tym urządzeniu: za mało pamięci na pełną oś czasu.</string>
     <string name="dialog_long_audio_continue">Kontynuuj</string>
     <string name="dialog_long_audio_cancel">Anuluj</string>
     <string name="native_crash_model_warning">Aplikacja nieoczekiwanie zamknęła się podczas ostatniej transkrypcji. Jeśli zdarzyło się to przy wczytywaniu modelu, plik może być uszkodzony. Spróbuj pobrać go ponownie z karty Model.</string>
@@ -925,6 +926,25 @@
         <item quantity="many">Przerwano %1$d transkrypcji przed zakończeniem. Szczegóły w Historii.</item>
         <item quantity="other">Przerwano %1$d transkrypcji przed zakończeniem. Szczegóły w Historii.</item>
     </plurals>
+    <string name="session_paused_notification_text">Wstrzymano przy %1$s z %2$s</string>
+    <plurals name="session_paused_remaining_minutes">
+        <item quantity="one">Pozostała ok. %1$d minuta</item>
+        <item quantity="few">Pozostały ok. %1$d minuty</item>
+        <item quantity="many">Pozostało ok. %1$d minut</item>
+        <item quantity="other">Pozostało ok. %1$d minut</item>
+    </plurals>
+    <plurals name="session_paused_notification_count">
+        <item quantity="one">%1$d transkrypcja jest wstrzymana. Otwórz aplikację, aby wznowić.</item>
+        <item quantity="few">%1$d transkrypcje są wstrzymane. Otwórz aplikację, aby wznowić.</item>
+        <item quantity="many">%1$d transkrypcji jest wstrzymanych. Otwórz aplikację, aby wznowić.</item>
+        <item quantity="other">%1$d transkrypcji jest wstrzymanych. Otwórz aplikację, aby wznowić.</item>
+    </plurals>
+    <string name="session_resume_action">Wznów</string>
+    <string name="session_pause_action">Wstrzymaj</string>
+    <string name="session_paused_label">Wstrzymano</string>
+    <string name="session_park_cause_native_crash">Przerwane przez awarię natywną</string>
+    <string name="session_park_cause_app_restart">Przerwane przez ponowne uruchomienie aplikacji</string>
+    <string name="session_expired_reason">Wygasła</string>
     <plurals name="interrupted_runs_oom_text">
         <item quantity="one">Przerwano %1$d transkrypcję przed zakończeniem: w aplikacji zabrakło pamięci. Spróbuj krótszego pliku, mniejszego modelu albo zamknij inne aplikacje. Szczegóły w Historii.</item>
         <item quantity="few">Przerwano %1$d transkrypcje przed zakończeniem: w aplikacji zabrakło pamięci. Spróbuj krótszego pliku, mniejszego modelu albo zamknij inne aplikacje. Szczegóły w Historii.</item>

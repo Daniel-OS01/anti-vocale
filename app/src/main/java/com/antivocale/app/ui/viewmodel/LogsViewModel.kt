@@ -15,7 +15,9 @@ import javax.inject.Inject
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.antivocale.app.R
+import com.antivocale.app.audio.AudioDurationPolicy
 import com.antivocale.app.audio.AudioPreprocessor
+import com.antivocale.app.audio.MemoryReadings
 import com.antivocale.app.data.local.LogDao
 import com.antivocale.app.data.local.TimedSegmentsConverter
 import com.antivocale.app.data.local.LogEntity
@@ -161,7 +163,14 @@ data class LogEntry(
 ) {
     enum class Type { TEXT, AUDIO }
 
-    enum class Status { QUEUED, PROCESSING, SUCCESS, ERROR }
+    /**
+     * TASK-1037 (GH #190): PAUSED is a live-session row state (a
+     * resumable run parked at a chunk boundary). Appended last so the
+     * existing ordinals stay stable; statuses persist by name. Every
+     * dispatch site renders it like PROCESSING for now; the distinct
+     * paused icon, label and actions are phase 4.
+     */
+    enum class Status { QUEUED, PROCESSING, SUCCESS, ERROR, PAUSED }
 
     /** A final transcript (the collapsed preview and Share gate on it). */
     val hasCompletedResult: Boolean
@@ -178,7 +187,8 @@ data class LogEntry(
      * affordance; the menu/swipe gates key on delivery, not salvage).
      */
     val hasCopyableResult: Boolean
-        get() = result.isNotEmpty() && (status == Status.SUCCESS || status == Status.PROCESSING)
+        get() = result.isNotEmpty() &&
+            (status == Status.SUCCESS || status == Status.PROCESSING || status == Status.PAUSED)
 }
 
 /**
@@ -252,6 +262,11 @@ class LogsViewModel @Inject constructor(
         val estimateMinutes: Long,
         val isRough: Boolean,
         val modelDisplayName: String,
+        /** TASK-1042: the device's retention budget cannot hold the label
+         *  timeline for this duration (the TASK-597/TASK-728 gate will drop
+         *  labels partway); the dialog says so upfront. False when labels
+         *  are disabled, the fit is fine, or the run never collects. */
+        val speakerLabelsAtRisk: Boolean = false,
         val onConfirm: () -> Unit,
         /** Decline (TASK-934): reclaims what the arming side staged. The
          *  retranscribe arm passes null (its file is the row's original). */
@@ -338,9 +353,18 @@ class LogsViewModel @Inject constructor(
      * Used by the PiP view to efficiently observe only the relevant entry.
      */
     val activeTranscription: StateFlow<LogEntry?> = logs.map { logList ->
-        logList.firstOrNull { it.status == LogEntry.Status.PROCESSING && it.result.isNotEmpty() }
-            ?: logList.firstOrNull { it.status == LogEntry.Status.PROCESSING || it.status == LogEntry.Status.QUEUED }
+        logList.firstOrNull { (it.status == LogEntry.Status.PROCESSING || it.status == LogEntry.Status.PAUSED) && it.result.isNotEmpty() }
+            ?: logList.firstOrNull { it.status == LogEntry.Status.PROCESSING || it.status == LogEntry.Status.QUEUED || it.status == LogEntry.Status.PAUSED }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
+    /**
+     * TASK-1037 phase 4: the task id owning the live, pausable session
+     * stint (the orchestrator's tracker; the serial queue means at most
+     * one). History shows the Pause action on exactly that row; null
+     * while nothing long-form runs, so short transcriptions never offer
+     * a dead button.
+     */
+    val pausableTaskId: StateFlow<String?> = orchestrator.activeSessionTaskIdFlow
 
     private val _interruptedTranscription = MutableStateFlow<String?>(null)
     val interruptedTranscription: StateFlow<String?> = _interruptedTranscription.asStateFlow()
@@ -695,11 +719,25 @@ class LogsViewModel @Inject constructor(
     ) {
         // The decision math is shared with the bulk redo (LongAudioDecider);
         // this gate owns only the dialog.
-        val decision = longAudioDecider.decide(backendId, filePath, context).warn
+        val (duration, decision) = longAudioDecider.decide(backendId, filePath, context)
         if (!decision.showDialog) {
             proceed()
             return
         }
+        // TASK-1042: mirror the TASK-597 pipeline gate upfront, with the
+        // SAME predicate the pipeline uses: duration above
+        // ceilingSeconds(WHOLE_FILE_PCM) (the retention budget divided by
+        // the 3 PCM peak copies, 600s floor). A hand-rolled
+        // budget-vs-timeline product would be 3x more permissive and warn
+        // too late on small-heap devices (review finding 1). The
+        // pipeline's own runtime guard stays the single enforcement.
+        val speakerLabelsAtRisk =
+            preferencesManager.speakerLabelsEnabled.first() &&
+                duration > 0 &&
+                duration.toLong() > AudioDurationPolicy.ceilingSeconds(
+                    AudioDurationPolicy.DecodePath.WHOLE_FILE_PCM,
+                    MemoryReadings.availableRamBytes(context),
+                    MemoryReadings.maxHeapBytes())
         val previous = _pendingLongAudioWarning.value
         val declineChain: (() -> Unit)? = onDecline?.let { decline ->
             {
@@ -710,6 +748,7 @@ class LogsViewModel @Inject constructor(
         _pendingLongAudioWarning.value = LongAudioWarning(
             durationMinutes = decision.durationMinutes.toInt(),
             estimateMinutes = decision.estimateMinutes,
+            speakerLabelsAtRisk = speakerLabelsAtRisk,
             isRough = decision.isRough,
             modelDisplayName = backendId?.let { displayNameFor(it, context) } ?: "",
             onConfirm = {
@@ -760,7 +799,12 @@ class LogsViewModel @Inject constructor(
         firstPassByRow.remove(id)
         segmentsByRow.remove(id)
         viewModelScope.launch {
+            val entity = logDao.getById(id)
             logDao.deleteById(id)
+            // TASK-1037 phase 4 review: a PAUSED row's session must not
+            // outlive its row (the paused notification would stay posted
+            // with nothing behind it).
+            entity?.let { orchestrator.discardSession(it.taskId, appContext) }
         }
     }
 
@@ -1047,6 +1091,8 @@ class LogsViewModel @Inject constructor(
         segmentsByRow.clear()
         viewModelScope.launch {
             logDao.deleteAll()
+            // TASK-1037 phase 4 review: the wipe takes the sessions too.
+            orchestrator.discardAllSessions(appContext)
         }
     }
 

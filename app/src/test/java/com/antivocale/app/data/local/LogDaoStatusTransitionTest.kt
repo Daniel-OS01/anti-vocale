@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -172,5 +173,58 @@ class LogDaoStatusTransitionTest {
         dao.failNonTerminal("killed", "Interrupted by app restart", 0L)
 
         assertEquals(1, dao.countInterruptedSince(since = 0L))
+    }
+
+    /**
+     * TASK-1037 (GH #190): a PAUSED row is a live session parked at a
+     * chunk boundary, not lost work. Every non-terminal SQL list must
+     * stay QUEUED/PROCESSING/PENDING: closing a PAUSED row here would
+     * destroy the resume state the session store owns (the row would
+     * render as a dead error while its session rows still exist).
+     */
+    @Test
+    fun `PAUSED rows survive every non-terminal close and stay out of getNonTerminal`() = runBlocking {
+        insert("paused", "PAUSED")
+        insert("queued", "QUEUED")
+
+        assertTrue(dao.getNonTerminal().none { it.taskId == "paused" })
+
+        dao.failAllNonTerminal("Interrupted by app restart")
+        dao.failNonTerminal("paused", "Cancelled", 0L)
+        dao.failNonTerminalForTaskIds(listOf("paused"), "Cancelled")
+
+        assertEquals("PAUSED", dao.getByTaskId("paused")?.status)
+        assertEquals("ERROR", dao.getByTaskId("queued")?.status)
+    }
+
+    /**
+     * TASK-1037 phase 3: PAUSED is in promoteToProcessing's list (a session
+     * resume re-enters PROCESSING through the same promotion), while the two
+     * new column-scoped writes stay PAUSED-guarded like every other close.
+     */
+    @Test
+    fun `promoteToProcessing re-promotes a PAUSED row and the park-close writes are guarded`() = runBlocking {
+        insert("resumed", "PAUSED")
+        insert("process", "PROCESSING")
+        insert("done", "SUCCESS")
+
+        dao.promoteToProcessing("resumed")
+        assertEquals("PROCESSING", dao.getByTaskId("resumed")?.status)
+
+        dao.parkProcessingAsPaused("resumed", errorMessage = null)
+        assertEquals("PAUSED", dao.getByTaskId("resumed")?.status)
+
+        // The park only touches PROCESSING rows: the terminal row stays.
+        dao.parkProcessingAsPaused("done", errorMessage = "paused")
+        assertEquals("SUCCESS", dao.getByTaskId("done")?.status)
+
+        dao.closePausedAsError("resumed", "Resume refused: reason")
+        val closed = dao.getByTaskId("resumed")!!
+        assertEquals("ERROR", closed.status)
+        assertEquals("Resume refused: reason", closed.errorMessage)
+        assertTrue(closed.isPartial)
+        // The close only touches PAUSED rows.
+        dao.closePausedAsError("process", "nope")
+        assertEquals("PROCESSING", dao.getByTaskId("process")?.status)
     }
 }

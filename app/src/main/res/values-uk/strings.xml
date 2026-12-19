@@ -294,7 +294,7 @@
     <string name="error_native">Під час розшифровки сталася внутрішня помилка. Якщо це повторюється, спробуйте іншу модель.</string>
     <string name="error_not_initialized">Модель не завантажено. Відкрийте вкладку «Модель», щоб завантажити або вибрати модель.</string>
     <string name="error_model_unavailable">Вибрана модель більше недоступна. Відкрийте вкладку «Модель» і виберіть іншу.</string>
-    <string name="error_audio_too_long_streaming">Аудіо довше 2 годин не підтримується.</string>
+    <string name="error_audio_too_long_streaming">Аудіо довше 4 годин не підтримується.</string>
     <string name="error_audio_too_long_whole_file">Це аудіо перевищує ліміт у %1$d хвилин, який цей пристрій може обробити за один прохід (ліміт залежить від доступної пам\'яті). Для довгих записів використовуйте модель, яку застосунок автоматично розбиває, при вимкненому VAD.</string>
     <string name="error_file_too_large">Аудіофайли понад 2 ГБ не підтримуються.</string>
     <string name="error_file_not_found">Аудіофайл не знайдено</string>
@@ -308,6 +308,7 @@
     <string name="dialog_long_audio_title">Довге аудіо</string>
     <string name="dialog_long_audio_message">Це аудіо триває %1$d хвилин. З %2$s обробка займе близько %3$d хвилин. Після завершення ви отримаєте сповіщення.</string>
     <string name="dialog_long_audio_roughly">Приблизна оцінка: пристрій ще калібрується для вибраної моделі.</string>
+    <string name="dialog_long_audio_labels_at_risk">Мітки говорячого можуть обрватися на півдорозі на цьому пристрої: недостатньо памяті для повної шкали.</string>
     <string name="dialog_long_audio_continue">Продовжити</string>
     <string name="dialog_long_audio_cancel">Скасувати</string>
     <string name="native_crash_model_warning">Додаток несподівано закрився під час останньої розшифровки. Якщо це сталося під час завантаження моделі, файл може бути пошкоджений. Спробуйте завантажити його знову на вкладці «Модель».</string>
@@ -927,6 +928,25 @@
         <item quantity="many">%1$d розшифровок перервано до завершення. Подробиці в Історії.</item>
         <item quantity="other">%1$d розшифровок перервано до завершення. Подробиці в Історії.</item>
     </plurals>
+    <string name="session_paused_notification_text">Пауза на %1$s з %2$s</string>
+    <plurals name="session_paused_remaining_minutes">
+        <item quantity="one">Залишилася близько %1$d хвилини</item>
+        <item quantity="few">Залишилося близько %1$d хвилин</item>
+        <item quantity="many">Залишилося близько %1$d хвилин</item>
+        <item quantity="other">Залишилося близько %1$d хвилин</item>
+    </plurals>
+    <plurals name="session_paused_notification_count">
+        <item quantity="one">%1$d розпізнавання на паузі. Відкрийте застосунок, щоб продовжити.</item>
+        <item quantity="few">%1$d розпізнавання на паузі. Відкрийте застосунок, щоб продовжити.</item>
+        <item quantity="many">%1$d розпізнавань на паузі. Відкрийте застосунок, щоб продовжити.</item>
+        <item quantity="other">%1$d розпізнавань на паузі. Відкрийте застосунок, щоб продовжити.</item>
+    </plurals>
+    <string name="session_resume_action">Продовжити</string>
+    <string name="session_pause_action">Пауза</string>
+    <string name="session_paused_label">Призупинено</string>
+    <string name="session_park_cause_native_crash">Перервано через збій нативного коду</string>
+    <string name="session_park_cause_app_restart">Перервано перезапуском застосунку</string>
+    <string name="session_expired_reason">Прострочено</string>
     <plurals name="interrupted_runs_oom_text">
         <item quantity="one">%1$d розшифровку перервано до завершення: у додатку закінчилася пам\'ять. Спробуйте коротший файл, меншу модель або закрийте інші додатки. Подробиці в Історії.</item>
         <item quantity="few">%1$d розшифровки перервано до завершення: у додатку закінчилася пам\'ять. Спробуйте коротший файл, меншу модель або закрийте інші додатки. Подробиці в Історії.</item>

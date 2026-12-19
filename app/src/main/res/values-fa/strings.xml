@@ -281,7 +281,7 @@
     <string name="error_native">هنگام رونویسی خطای داخلی رخ داد. اگر ادامه داشت، مدل دیگری را امتحان کنید.</string>
     <string name="error_not_initialized">هیچ مدلی بارگذاری نشده است. برای دانلود یا انتخاب مدل، زبانه مدل را باز کنید.</string>
     <string name="error_model_unavailable">مدل انتخاب‌شده دیگر در دسترس نیست. زبانه مدل را باز کنید و مدل دیگری انتخاب کنید.</string>
-    <string name="error_audio_too_long_streaming">صداهای بلندتر از 2 ساعت پشتیبانی نمی‌شوند.</string>
+    <string name="error_audio_too_long_streaming">صدای طولانی‌تر از 4 ساعت پشتیبانی نمی‌شود.</string>
     <string name="error_audio_too_long_whole_file">این صدا از سقف %1$d دقیقه‌ای که این دستگاه در یک مرحله می‌تواند پردازش کند بلندتر است (سقف به حافظه در دسترس بستگی دارد). برای ضبط‌های طولانی از مدلی استفاده کنید که برنامه صدا را خودکار بخش می‌کند، با VAD خاموش.</string>
     <string name="error_file_too_large">فایل‌های صوتی بزرگ‌تر از 2GB پشتیبانی نمی‌شوند.</string>
     <string name="error_file_not_found">فایل صوتی پیدا نشد</string>
@@ -295,6 +295,7 @@
     <string name="dialog_long_audio_title">صدای طولانی</string>
     <string name="dialog_long_audio_message">این صدا %1$d دقیقه است. با %2$s حدود %3$d دقیقه طول می‌کشد. وقتی آماده شد اعلان دریافت می‌کنید.</string>
     <string name="dialog_long_audio_roughly">تخمین تقریبی: این دستگاه هنوز برای مدل انتخاب‌شده در حال کالیبره شدن است.</string>
+    <string name="dialog_long_audio_labels_at_risk">برچسب‌های گوینده ممکن است در نیمه راه روی این دستگاه قطع شوند: حافظه برای کامل زمان‌خط کافی نیست.</string>
     <string name="dialog_long_audio_continue">ادامه</string>
     <string name="dialog_long_audio_cancel">لغو</string>
     <string name="native_crash_model_warning">برنامه در آخرین رونویسی به‌طور غیرمنتظره بسته شد. اگر هنگام بارگذاری مدل اتفاق افتاده باشد، ممکن است فایل خراب باشد. دانلود دوباره آن را از زبانه مدل امتحان کنید.</string>
@@ -1102,6 +1103,21 @@
         <item quantity="one">%1$d رونویسی پیش از تمام شدن متوقف شد. جزئیات در تاریخچه.</item>
         <item quantity="other">%1$d رونویسی پیش از تمام شدن متوقف شدند. جزئیات در تاریخچه.</item>
     </plurals>
+    <string name="session_paused_notification_text">متوقف شده در %1$s از %2$s</string>
+    <plurals name="session_paused_remaining_minutes">
+        <item quantity="one">حدود %1$d دقیقه باقی مانده</item>
+        <item quantity="other">حدود %1$d دقیقه باقی مانده</item>
+    </plurals>
+    <plurals name="session_paused_notification_count">
+        <item quantity="one">%1$d پیاده‌سازی صدا متوقف است. برای ادامه برنامه را باز کنید.</item>
+        <item quantity="other">%1$d پیاده‌سازی صدا متوقف است. برای ادامه برنامه را باز کنید.</item>
+    </plurals>
+    <string name="session_resume_action">ادامه</string>
+    <string name="session_pause_action">توقف</string>
+    <string name="session_paused_label">متوقف شده</string>
+    <string name="session_park_cause_native_crash">به دلیل کرش نیتیو قطع شد</string>
+    <string name="session_park_cause_app_restart">به دلیل راه‌اندازی مجدد برنامه قطع شد</string>
+    <string name="session_expired_reason">منقضی شده</string>
     <plurals name="interrupted_runs_oom_text">
         <item quantity="one">%1$d رونویسی پیش از تمام شدن متوقف شد: حافظه برنامه تمام شد. فایل کوتاه‌تر یا مدل کوچک‌تری امتحان کنید یا برنامه‌های دیگر را ببندید. جزئیات در تاریخچه.</item>
         <item quantity="other">%1$d رونویسی پیش از تمام شدن متوقف شدند: حافظه برنامه تمام شد. فایل کوتاه‌تر یا مدل کوچک‌تری امتحان کنید یا برنامه‌های دیگر را ببندید. جزئیات در تاریخچه.</item>

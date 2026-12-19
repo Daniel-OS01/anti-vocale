@@ -255,7 +255,7 @@
     <string name="error_native">Beim Transkribieren ist ein interner Fehler aufgetreten. Falls das öfter passiert, versuche ein anderes Modell.</string>
     <string name="error_not_initialized">Kein Modell geladen. Öffne den Tab \"Modell\", um eines herunterzuladen oder auszuwählen.</string>
     <string name="error_model_unavailable">Das ausgewählte Modell ist nicht mehr verfügbar. Öffne den Tab \"Modell\" und wähle ein anderes.</string>
-    <string name="error_audio_too_long_streaming">Audio länger als 2 Stunden wird nicht unterstützt.</string>
+    <string name="error_audio_too_long_streaming">Audio länger als 4 Stunden wird nicht unterstützt.</string>
     <string name="error_audio_too_long_whole_file">Dieses Audio überschreitet das Limit von %1$d Minuten, das dieses Gerät in einem Durchlauf verarbeiten kann (das Limit hängt vom verfügbaren Arbeitsspeicher ab). Verwende für lange Aufnahmen ein Modell, das die App automatisch aufteilt, mit deaktiviertem VAD.</string>
     <string name="error_file_too_large">Audiodateien über 2 GB werden nicht unterstützt.</string>
     <string name="error_file_not_found">Audiodatei nicht gefunden</string>
@@ -269,6 +269,7 @@
     <string name="dialog_long_audio_title">Langes Audio</string>
     <string name="dialog_long_audio_message">Dieses Audio dauert %1$d Minuten. Mit %2$s dauert es etwa %3$d Minuten. Du erhältst eine Benachrichtigung, wenn es fertig ist.</string>
     <string name="dialog_long_audio_roughly">Ungefähre Schätzung: Dieses Gerät kalibriert sich noch für das ausgewählte Modell.</string>
+    <string name="dialog_long_audio_labels_at_risk">Sprecher-Markierungen können auf diesem Gerät abgebrochen werden: nicht genug Speicher für die vollständige Zeitleiste.</string>
     <string name="dialog_long_audio_continue">Fortfahren</string>
     <string name="dialog_long_audio_cancel">Abbrechen</string>
     <string name="native_crash_model_warning">Die App wurde während der letzten Transkription unerwartet geschlossen. Falls das beim Laden eines Modells geschah, kann die Datei beschädigt sein. Lade sie im Tab \"Modell\" erneut herunter.</string>
@@ -866,6 +867,21 @@
         <item quantity="one">%1$d Transkription wurde vor dem Abschluss unterbrochen. Details im Verlauf.</item>
         <item quantity="other">%1$d Transkriptionen wurden vor dem Abschluss unterbrochen. Details im Verlauf.</item>
     </plurals>
+    <string name="session_paused_notification_text">Angehalten bei %1$s von %2$s</string>
+    <plurals name="session_paused_remaining_minutes">
+        <item quantity="one">Noch ca. %1$d Min.</item>
+        <item quantity="other">Noch ca. %1$d Min.</item>
+    </plurals>
+    <plurals name="session_paused_notification_count">
+        <item quantity="one">%1$d Aufnahme ist pausiert. App öffnen, um fortzufahren.</item>
+        <item quantity="other">%1$d Aufnahmen sind pausiert. App öffnen, um fortzufahren.</item>
+    </plurals>
+    <string name="session_resume_action">Fortsetzen</string>
+    <string name="session_pause_action">Pausieren</string>
+    <string name="session_paused_label">Pausiert</string>
+    <string name="session_park_cause_native_crash">Durch einen nativen Absturz unterbrochen</string>
+    <string name="session_park_cause_app_restart">Durch App-Neustart unterbrochen</string>
+    <string name="session_expired_reason">Abgelaufen</string>
     <plurals name="interrupted_runs_oom_text">
         <item quantity="one">%1$d Transkription wurde vor dem Abschluss unterbrochen: der App ging der Speicher aus. Versuche es mit einer kürzeren Datei, einem kleineren Modell, oder schließe andere Apps. Details im Verlauf.</item>
         <item quantity="other">%1$d Transkriptionen wurden vor dem Abschluss unterbrochen: der App ging der Speicher aus. Versuche es mit einer kürzeren Datei, einem kleineren Modell, oder schließe andere Apps. Details im Verlauf.</item>

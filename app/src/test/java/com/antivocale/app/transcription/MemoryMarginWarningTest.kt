@@ -66,6 +66,10 @@ class MemoryMarginWarningTest {
             com.antivocale.app.transcription.diarization.SpeakerIdentityStore(
                 java.nio.file.Files.createTempDirectory("speaker-ids").toFile()),
             blankDecodeSpeechProbe = mockk(),
+            // TASK-1037: relaxed session store (no session path in these tests).
+            sessionDao = io.mockk.mockk<com.antivocale.app.data.local.SessionDao>(relaxed = true) {
+                io.mockk.coEvery { getSession(any()) } returns null
+            },
         )
     }
 

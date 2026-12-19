@@ -285,7 +285,7 @@
     <string name="error_native">אירעה שגיאה פנימית במהלך התמלול. אם זה חוזר, נסה מודל אחר.</string>
     <string name="error_not_initialized">לא נטען מודל. פתח את הלשונית מודלים כדי להוריד או לבחור אחד.</string>
     <string name="error_model_unavailable">המודל שנבחר אינו זמין יותר. פתח את הלשונית מודלים ובחר מודל אחר.</string>
-    <string name="error_audio_too_long_streaming">אודיו שאורכו מעל שעתיים אינו נתמך.</string>
+    <string name="error_audio_too_long_streaming">אודיו ארוך מ-4 שעות אינו נתמך.</string>
     <string name="error_audio_too_long_whole_file">האודיו הזה ארוך ממגבלת %1$d הדקות שהמכשיר מסוגל לעבד בהעברה אחת (המגבלה תלויה בזיכרון הזמין). להקלטות ארוכות השתמש במודל שהאפליקציה מפצלת איתו אוטומטית, כש-VAD כבוי.</string>
     <string name="error_file_too_large">קובצי אודיו גדולים מ-2GB אינם נתמכים.</string>
     <string name="error_file_not_found">קובץ האודיו לא נמצא</string>
@@ -299,6 +299,7 @@
     <string name="dialog_long_audio_title">אודיו ארוך</string>
     <string name="dialog_long_audio_message">משך האודיו הזה %1$d דקות. עם %2$s זה ייקח כ-%3$d דקות. תקבל התראה כשזה יסתיים.</string>
     <string name="dialog_long_audio_roughly">הערכה גסה: המכשיר עדיין מכייל את עצמו למודל שנבחר.</string>
+    <string name="dialog_long_audio_labels_at_risk">ייתכן שתוויות הדוברים יופסקו באמצע במכשיר זה: אין מספיק זכרון לציר הזמן המלא.</string>
     <string name="dialog_long_audio_continue">המשך</string>
     <string name="dialog_long_audio_cancel">ביטול</string>
     <string name="native_crash_model_warning">האפליקציה נסגרה באופן בלתי צפוי במהלך התמלול האחרון. אם זה קרה בזמן טעינת מודל, ייתכן שהקובץ פגום. נסה להוריד אותו מחדש מהלשונית מודלים.</string>
@@ -914,6 +915,23 @@
         <item quantity="two">%1$d תמלולים הופסקו לפני שהסתיימו. פרטים בהיסטוריה.</item>
         <item quantity="other">%1$d תמלולים הופסקו לפני שהסתיימו. פרטים בהיסטוריה.</item>
     </plurals>
+    <string name="session_paused_notification_text">מושהה ב-%1$s מתוך %2$s</string>
+    <plurals name="session_paused_remaining_minutes">
+        <item quantity="one">נותרה כ-%1$d דקה</item>
+        <item quantity="two">נותרו כ-%1$d דקות</item>
+        <item quantity="other">נותרו כ-%1$d דקות</item>
+    </plurals>
+    <plurals name="session_paused_notification_count">
+        <item quantity="one">תמלול אחד מושהה. פתחו את האפליקציה כדי להמשיך.</item>
+        <item quantity="two">שני תמלולים מושהים. פתחו את האפליקציה כדי להמשיך.</item>
+        <item quantity="other">%1$d תמלולים מושהים. פתחו את האפליקציה כדי להמשיך.</item>
+    </plurals>
+    <string name="session_resume_action">המשך</string>
+    <string name="session_pause_action">השהה</string>
+    <string name="session_paused_label">מושהה</string>
+    <string name="session_park_cause_native_crash">הופסק עקב קריסה מקומית</string>
+    <string name="session_park_cause_app_restart">הופסק עקב הפעלה מחדש של האפליקציה</string>
+    <string name="session_expired_reason">פג תוקף</string>
     <plurals name="interrupted_runs_oom_text">
         <item quantity="one">%1$d תמלול הופסק לפני שהסתיים: הזיכרון של האפליקציה אזל. נסה קובץ קצר יותר, מודל קטן יותר, או סגור אפליקציות אחרות. פרטים בהיסטוריה.</item>
         <item quantity="two">%1$d תמלולים הופסקו לפני שהסתיימו: הזיכרון של האפליקציה אזל. נסה קובץ קצר יותר, מודל קטן יותר, או סגור אפליקציות אחרות. פרטים בהיסטוריה.</item>
