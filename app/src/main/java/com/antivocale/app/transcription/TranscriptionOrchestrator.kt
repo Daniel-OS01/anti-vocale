@@ -19,6 +19,7 @@ import com.antivocale.app.transcription.diarization.DiarizationModels
 import com.antivocale.app.transcription.diarization.SpeakerDiarizer
 import com.antivocale.app.transcription.diarization.SpeakerEmbeddings
 import com.antivocale.app.transcription.diarization.SpeakerResplit
+import com.antivocale.app.transcription.diarization.VadSpeakerTimeline
 import com.antivocale.app.transcription.diarization.SpeakerIdentityStore
 import com.antivocale.app.transcription.diarization.SpeakerLabeler
 import com.antivocale.app.transcription.diarization.SpeakerNamer
@@ -559,6 +560,7 @@ class TranscriptionOrchestrator @Inject constructor(
             // working set). The fast first pass passes no collector.
             var diarizationChunks: List<FloatArray>? = null
             var diarizationSampleRate = 16000
+            var vadTimeline: VadSpeakerTimeline? = null
             val collectSpeakers = runCatching {
                 preferencesManager.speakerLabelsEnabled.first()
             }.getOrDefault(false)
@@ -585,7 +587,8 @@ class TranscriptionOrchestrator @Inject constructor(
                         // arm too (its language is a request field).
                         languageOverride = languageOverride,
                         collectSamples = if (collectSpeakers) {
-                            { chunks, rate ->
+                            { chunks, rate, timeline ->
+                                vadTimeline = timeline
                                 diarizationChunks = chunks
                                 diarizationSampleRate = rate
                             }
@@ -708,7 +711,7 @@ class TranscriptionOrchestrator @Inject constructor(
                     // model download) is a silent stretch. TASK-699 stage 2:
                     // the run-level span covers it.
                     applySpeakerLabels(
-                        context, delivered, diarizationChunks!!, diarizationSampleRate, listener)
+                        context, delivered, diarizationChunks!!, diarizationSampleRate, listener, vadTimeline)
                         // The concatenated copy must not outlive the pass.
                         .also { diarizationChunks = null }
                 } else {
@@ -2236,6 +2239,7 @@ class TranscriptionOrchestrator @Inject constructor(
         chunks: List<FloatArray>,
         sampleRate: Int,
         listener: TranscriptionListener,
+        vadTimeline: VadSpeakerTimeline?,
     ): Result<TranscriptionResult> {
         val transcription = result.getOrNull() ?: return result
         if (transcription.segments.isEmpty()) return result
@@ -2253,8 +2257,8 @@ class TranscriptionOrchestrator @Inject constructor(
             // The preprocessor's own merge keeps this copy's memory-peak
             // contract pinned with its tests (code review F8); the list is
             // dead after the merge, so its destructive clear is fine.
-            val samples = audioPreprocessor.mergeAndResample(
-                chunks.toMutableList(), sampleRate).first
+            val (samples, decodedRate) = audioPreprocessor.mergeAndResample(
+                chunks.toMutableList(), sampleRate)
             val diarizer = SpeakerDiarizer.create(
                 segmentationModel = DiarizationModels.segmentationFile(context),
                 embeddingModel = DiarizationModels.embeddingFile(context),
@@ -2266,7 +2270,10 @@ class TranscriptionOrchestrator @Inject constructor(
             var resplitSummaryOut: String? = null
             var outcomes: List<SpeakerResplit.Outcome> = emptyList()
             try {
-                val segments = diarizer.diarize(samples, sampleRate)
+                // Only cue voting uses original-file time. Voice matching indexes
+                // the retained speech buffer and must keep its local offsets.
+                val speech = diarizer.diarize(samples, decodedRate)
+                val segments = vadTimeline?.restore(speech) ?: speech
                 val labels = SpeakerLabeler.label(transcription.segments, segments)
                 // TASK-678 (GH #83): a cue straddling two voices is re-split
                 // at the word nearest the speaker boundary (tier chain:
@@ -2283,7 +2290,7 @@ class TranscriptionOrchestrator @Inject constructor(
                     tierCounts.entries.joinToString(",") { (tier, count) ->
                         "${tier.name.lowercase()}=$count"
                     }
-                segmentsOut = segments
+                segmentsOut = speech
                 // Labels only here: naming waits until the diarizer session
                 // is RELEASED (review R2: the extractor loads its own titanet;
                 // running both native sessions at once doubled the ~40MB
@@ -2295,7 +2302,7 @@ class TranscriptionOrchestrator @Inject constructor(
             // AFTER the diarizer's release; every failure inside degrades to
             // the generic SPEAKER N labels, never a dropped or misnamed result.
             val segments = segmentsOut ?: return@runCatching result
-            val names = speakerClusterNames(context, segments, samples, sampleRate, threads)
+            val names = speakerClusterNames(context, segments, samples, decodedRate, threads)
             // TASK-678 review: map the RESPLIT segments (outcomes carry the
             // labeled/re-split cues; mapping the original result discarded
             // them and every label with them).
@@ -2810,10 +2817,8 @@ class TranscriptionOrchestrator @Inject constructor(
          *  text already on the row (design D6: the text never regresses). */
         emitInterim: Boolean = true,
         /** GH #83: when non-null, invoked once with the preprocessed chunks
-         *  and their sample rate (contiguous-timeline runs only) for the
-         *  speaker-labeling pass. Streaming and VAD-segmented runs never
-         *  invoke it and the pass is skipped for them. */
-        collectSamples: ((List<FloatArray>, Int) -> Unit)? = null,
+         *  and their sample rate. VAD runs also carry the time mapping. */
+        collectSamples: ((List<FloatArray>, Int, VadSpeakerTimeline?) -> Unit)? = null,
         /** TASK-681: request-scoped language override, forwarded to the
          *  LAN-offload arm (its language is a request field, not engine
          *  config; local backends keep resolving it at load time). */
@@ -2829,9 +2834,10 @@ class TranscriptionOrchestrator @Inject constructor(
         // wiring bug was the recurrence proof).
         var sampleTimeline: List<FloatArray>? = null
         var sampleTimelineRate = 16000
+        var vadMapping: VadSpeakerTimeline? = null
 
         fun fireCollector() {
-            sampleTimeline?.let { collectSamples?.invoke(it, sampleTimelineRate) }
+            sampleTimeline?.let { collectSamples?.invoke(it, sampleTimelineRate, vadMapping) }
         }
 
 
@@ -3063,15 +3069,21 @@ class TranscriptionOrchestrator @Inject constructor(
             return Result.failure(IllegalStateException("Audio preprocessing failed: ${e.message}"))
         }
 
-        // GH #83: hand the caller the preprocessed chunks while they are all
-        // in hand, only when NO VAD preprocessing ran: VAD-segmented runs
-        // carry gap-stripped cues on the original timeline, and even the
-        // single-speech-span arm offsets cues by originMs while the
-        // concatenation starts at the speech onset (code review F3); the
-        // offset mapping is a tracked follow-up, not a v1 guess.
-        if (!vadEnabled) {
-            sampleTimeline = preprocessingResult.chunks
-            sampleTimelineRate = preprocessingResult.sampleRate
+        // The whole-file path already passed the PCM budget. Reuse its
+        // samples and VAD anchors, without decoding or buffering silence again.
+        if (collectSamples != null) {
+            if (effectiveVad) {
+                vadMapping = VadSpeakerTimeline.create(
+                    preprocessingResult.chunks, preprocessingResult.sampleRate,
+                    preprocessingResult.chunkRangesMs, preprocessingResult.chunkAnchorsMs,
+                )
+            }
+            if (!effectiveVad || vadMapping != null) {
+                sampleTimeline = preprocessingResult.chunks
+                sampleTimelineRate = preprocessingResult.sampleRate
+            } else {
+                Log.i(TAG, "Speaker labels skipped: missing or inconsistent VAD ranges")
+            }
         }
 
         val chunkCount = preprocessingResult.chunkCount
