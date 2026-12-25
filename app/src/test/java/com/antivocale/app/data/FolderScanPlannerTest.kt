@@ -251,7 +251,7 @@ class FolderScanPlannerTest {
     }
 
     @Test
-    fun `the recursive upgrade baselines only files at or before the cutoff, unknown mtime included`() {
+    fun `the recursive upgrade baselines only files dated at or before the cutoff, an unknown mtime plans normally`() {
         val children = listOf(
             child("Calls/old.m4a", size = 13, mtime = 400),
             child("Calls/at-cutoff.m4a", size = 14, mtime = 500),
@@ -260,22 +260,23 @@ class FolderScanPlannerTest {
         )
         val upgraded = FolderScanPlanner.recursiveUpgradeBaseline(children, emptyList(), now = 700, cutoff = 500)
         assertEquals(
-            listOf("Calls/old.m4a", "Calls/at-cutoff.m4a", "Calls/unknown.m4a"),
+            listOf("Calls/old.m4a", "Calls/at-cutoff.m4a"),
             upgraded.map { it.name },
         )
         assertTrue(upgraded.all { it.enqueuedAt == 700L })
 
-        // the save made after the cutoff plans normally: it waits, then
-        // enqueues on its stable second sight; the backlog never does
+        // the save made after the cutoff and the undated file plan normally:
+        // they wait, then enqueue on their stable second sight; the backlog
+        // never does
         val first = plan(children, upgraded, now = 1000)
         assertTrue(first.toEnqueue.isEmpty())
-        assertEquals(listOf("Calls/new.m4a"), first.awaitingStability.map { it.name })
+        assertEquals(listOf("Calls/unknown.m4a", "Calls/new.m4a"), first.awaitingStability.map { it.name })
         // a later still-truncated scan re-runs the upgrade with the SAME
-        // cutoff: the awaiting entry is known now and is not swallowed
+        // cutoff: the awaiting entries are known now and are not swallowed
         val again = FolderScanPlanner.recursiveUpgradeBaseline(children, first.nextSnapshot, now = 2000, cutoff = 500)
         assertEquals(first.nextSnapshot, again)
         val second = plan(children, again, now = 2000)
-        assertEquals(listOf("Calls/new.m4a"), second.toEnqueue.map { it.name })
+        assertEquals(listOf("Calls/unknown.m4a", "Calls/new.m4a"), second.toEnqueue.map { it.name })
     }
 
     @Test

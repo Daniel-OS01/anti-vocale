@@ -78,9 +78,65 @@ class SettingsViewModelFolderAddTest : ViewModelTeardownTest() {
     }
 
     @Test
-    fun `failed listing adds an empty snapshot without asking`() = runBlocking {
+    fun `a failed listing adds nothing and waits for an answer`() = runBlocking {
         every { FolderListing.listWithStatus(harness.application, uri) } returns null
+        assertNothingAddedButPending()
+    }
+
+    @Test
+    fun `a throwing listing adds nothing and waits for an answer`() = runBlocking {
+        every { FolderListing.listWithStatus(harness.application, uri) } throws
+            IllegalStateException("provider gone")
+        assertNothingAddedButPending()
+    }
+
+    @Test
+    fun `retrying a failed listing asks about the existing audio before anything is saved`() = runBlocking {
+        every { FolderListing.listWithStatus(harness.application, uri) } returnsMany
+            listOf(null, listing(recording to uri))
+        withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
+        withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
+
+        val pending = checkNotNull(viewModel.pendingFolderAdd.value)
+        assertEquals(1, pending.existingCount)
+        assertNull(store.byUri(key))
+        verify(exactly = 0) { ScheduledFolderScheduler.enqueueFolder(any(), any()) }
+
+        withTimeout(5000) { viewModel.confirmPendingFolderAdd(uri, onlyNewFiles = true).join() }
+        assertEquals(pending.baseline, checkNotNull(store.byUri(key)).snapshot)
+    }
+
+    @Test
+    fun `retrying a failed listing that then finds no audio adds the folder`() = runBlocking {
+        every { FolderListing.listWithStatus(harness.application, uri) } returnsMany
+            listOf(null, listing(textFile to uri))
+        withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
+        assertNull(store.byUri(key))
         assertAddedWithoutBaseline()
+    }
+
+    @Test
+    fun `a failed listing accepts no existing-files answer`() = runBlocking {
+        every { FolderListing.listWithStatus(harness.application, uri) } returns null
+        withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
+        for (onlyNew in listOf(true, false)) {
+            withTimeout(5000) { viewModel.confirmPendingFolderAdd(uri, onlyNewFiles = onlyNew).join() }
+        }
+
+        assertNotNull(viewModel.pendingFolderAdd.value)
+        assertNull(store.byUri(key))
+        verify(exactly = 0) { ScheduledFolderScheduler.enqueueFolder(any(), any()) }
+    }
+
+    @Test
+    fun `cancelling a failed listing adds nothing and releases the grant`() = runBlocking {
+        every { FolderListing.listWithStatus(harness.application, uri) } returns null
+        withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
+        withTimeout(5000) { viewModel.cancelPendingFolderAdd(uri).join() }
+
+        assertNull(viewModel.pendingFolderAdd.value)
+        assertNull(store.byUri(key))
+        verify(exactly = 1) { TreeUris.releasePersistableReadGrant(harness.application, uri) }
     }
 
     @Test
@@ -116,7 +172,7 @@ class SettingsViewModelFolderAddTest : ViewModelTeardownTest() {
     @Test
     fun `removing a watch keeps the grant when the export folder is the same tree`() = runBlocking {
         harness.fakePrefs._outputFolderUri.value = key
-        every { FolderListing.listWithStatus(harness.application, uri) } returns null
+        every { FolderListing.listWithStatus(harness.application, uri) } returns listing(textFile to uri)
         every { ScheduledFolderScheduler.cancel(harness.application, key) } just Runs
         every { ScheduledFolderScheduler.disarmMediaTrigger(harness.application) } just Runs
         withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
@@ -210,12 +266,21 @@ class SettingsViewModelFolderAddTest : ViewModelTeardownTest() {
         truncated: Boolean = false,
     ) = FolderListing.Listing(children.toList(), truncated)
 
+    private suspend fun assertNothingAddedButPending() {
+        withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
+        assertEquals(uri, viewModel.pendingFolderAdd.value?.uri)
+        assertNull(store.byUri(key))
+        verify(exactly = 0) { ScheduledFolderScheduler.enqueueFolder(any(), any()) }
+        // Kept for the retry; cancel gives it back.
+        verify(exactly = 0) { TreeUris.releasePersistableReadGrant(any(), any()) }
+    }
+
     private suspend fun assertAddedWithoutBaseline() {
         withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
         assertNull(viewModel.pendingFolderAdd.value)
         val folder = checkNotNull(store.byUri(key))
         assertTrue(folder.snapshot.isEmpty())
-        // a failed or audio-free complete listing keeps today's fallback
+        // an audio-free complete listing has no backlog to ask about
         assertTrue(folder.recursiveBaselined)
         assertNull(folder.recursiveBaselineCutoff)
         verify(exactly = 1) { ScheduledFolderScheduler.enqueueFolder(harness.application, any()) }
