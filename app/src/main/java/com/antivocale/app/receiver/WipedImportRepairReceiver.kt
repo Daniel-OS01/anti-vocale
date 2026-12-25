@@ -414,5 +414,5 @@ object WipedImportRepairNotifications {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
     private fun post(context: Context, build: () -> Notification) =
-        postBestEffort(context, AppNotificationChannel.MODEL_REPAIR, NOTIFICATION_ID, TAG, build)
+        postBestEffort(context, AppNotificationChannel.MODEL_REPAIR, NOTIFICATION_ID, TAG, build = build)
 }
