@@ -134,6 +134,7 @@ class ScheduledFolderStore @Inject constructor(
                 it.copy(
                     snapshot = snapshot,
                     recursiveBaselined = recursiveBaselined ?: it.recursiveBaselined,
+                    allowSmallUndatedBatch = it.allowSmallUndatedBatch && recursiveBaselined != true,
                     recursiveBaselineCutoff = when {
                         recursiveBaselined == true -> null
                         recursiveBaselineCutoff != null -> recursiveBaselineCutoff
@@ -155,7 +156,7 @@ class ScheduledFolderStore @Inject constructor(
             val current = folders()
             val next = current.map {
                 if (!it.recursiveBaselined && it.recursiveBaselineCutoff == null) {
-                    it.copy(recursiveBaselineCutoff = cutoff)
+                    it.copy(recursiveBaselineCutoff = cutoff, allowSmallUndatedBatch = true)
                 } else {
                     it
                 }
@@ -218,8 +219,8 @@ class ScheduledFolderStore @Inject constructor(
 /**
  * One watched folder and its dedup memory; [periodHours] feeds the worker schedule.
  *
- * [recursiveBaselined] is false only for a record persisted before the scan
- * walked subfolders (the JSON decode reads a MISSING key as false): its
+ * [recursiveBaselined] is false for a capped add or a record from before
+ * the scan walked subfolders (a missing key decodes as false). Its
  * subfolders may hold a backlog no scan ever saw, so the worker records
  * the not-yet-known subfolder files up to the cutoff as handled
  * ([FolderScanPlanner.recursiveUpgradeBaseline]) and flips the flag, both in
@@ -250,6 +251,9 @@ data class WatchedFolder(
     /** R6: subfolder profiles keyed by [SubfolderPaths.normalize]d relative
      *  path; the deepest match wins ([SubfolderPaths.longestMatch]). */
     val subfolderRules: Map<String, TranscriptionProfile> = emptyMap(),
+    /** Only a legacy upgrade may queue a small undated batch. An existing cutoff
+     *  without this marker could be a capped "Only new files" add. */
+    val allowSmallUndatedBatch: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_PERIOD_HOURS = 6
@@ -286,6 +290,7 @@ object ScheduledFoldersJson {
             o
         }))
         .apply { recursiveBaselineCutoff?.let { put("recursiveBaselineCutoff", it) } }
+        .apply { if (allowSmallUndatedBatch) put("allowSmallUndatedBatch", true) }
         // R6: written only when set, so a record without profiles keeps
         // its pre-R6 shape.
         .apply { profile?.takeUnless { it.isEmpty }?.let { put("profile", TranscriptionProfileJson.toJson(it)) } }
@@ -324,6 +329,7 @@ object ScheduledFoldersJson {
                 // A missing key is a pre-recursion record: false makes the
                 // worker baseline its subfolder backlog once (see WatchedFolder).
                 recursiveBaselined = o.optBoolean("recursiveBaselined", false),
+                allowSmallUndatedBatch = o.optBoolean("allowSmallUndatedBatch", false),
                 // Written only when set; a missing key (every record before
                 // the cutoff existed) reads as null.
                 recursiveBaselineCutoff = if (o.has("recursiveBaselineCutoff") &&

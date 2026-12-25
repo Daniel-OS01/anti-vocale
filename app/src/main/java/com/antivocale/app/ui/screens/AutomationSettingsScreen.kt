@@ -246,7 +246,7 @@ private fun ScheduledFolderWatchCard(viewModel: SettingsViewModel, onOpenRules: 
             title = { Text(stringResource(R.string.folder_watch_title)) },
             text = { Text(stringResource(R.string.folder_watch_grant_failed)) },
             confirmButton = {
-                TextButton(onClick = { viewModel.addWatchedFolder(failed.uri) }) {
+                TextButton(onClick = { viewModel.retryFailedFolderAdd(failed.uri) }) {
                     Text(stringResource(R.string.retry))
                 }
             },

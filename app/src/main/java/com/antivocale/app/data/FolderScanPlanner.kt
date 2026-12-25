@@ -186,16 +186,17 @@ object FolderScanPlanner {
      * the flag false this runs on every scan, and a subfolder file saved
      * after the cutoff is a genuine new save that must plan normally, not be
      * swallowed as backlog. A file with an unknown mtime (<= 0) cannot be
-     * placed on either side: it plans normally, unless the scan sees more of
-     * them than one batch ([undatedBacklogCount]).
+     * placed on either side. A capped add holds even one such file, since
+     * successive walks can reveal an old archive a few files at a time.
      */
     fun recursiveUpgradeBaseline(
         children: List<Child>,
         previous: List<FileSnapshot>,
         now: Long,
         cutoff: Long,
+        allowSmallUndatedBatch: Boolean = false,
     ): List<FileSnapshot> {
-        val undatedIsBacklog = undatedBacklogCount(children, previous) > 0
+        val undatedIsBacklog = undatedBacklogCount(children, previous, allowSmallUndatedBatch) > 0
         val backlog = unknownSubfolderFiles(children, previous)
             .filter { if (it.isUndated) undatedIsBacklog else it.lastModified <= cutoff }
             .map { FileSnapshot(it.name, it.size, now) }
@@ -204,14 +205,16 @@ object FolderScanPlanner {
 
     /**
      * How many undated files [recursiveUpgradeBaseline] records as backlog for
-     * the same input: all of them when there are more than [DEFAULT_BATCH_CAP],
-     * else 0. A few undated files are worth transcribing; a provider that dates
-     * nothing would otherwise queue a whole archive. The worker tells the user
-     * when this is not 0, because new clips may be among them.
+     * the same input. Only legacy upgrades allow up to [DEFAULT_BATCH_CAP]
+     * to plan normally. The worker posts a notice for any held files.
      */
-    fun undatedBacklogCount(children: List<Child>, previous: List<FileSnapshot>): Int {
+    fun undatedBacklogCount(
+        children: List<Child>,
+        previous: List<FileSnapshot>,
+        allowSmallUndatedBatch: Boolean,
+    ): Int {
         val undated = unknownSubfolderFiles(children, previous).count { it.isUndated }
-        return if (undated > DEFAULT_BATCH_CAP) undated else 0
+        return if (allowSmallUndatedBatch && undated <= DEFAULT_BATCH_CAP) 0 else undated
     }
 
     private val Child.isUndated: Boolean get() = lastModified <= 0

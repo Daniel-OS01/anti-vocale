@@ -251,14 +251,16 @@ class FolderScanPlannerTest {
     }
 
     @Test
-    fun `the recursive upgrade baselines only files dated at or before the cutoff, an unknown mtime plans normally`() {
+    fun `a legacy upgrade baselines files dated at or before the cutoff and allows a single unknown mtime`() {
         val children = listOf(
             child("Calls/old.m4a", size = 13, mtime = 400),
             child("Calls/at-cutoff.m4a", size = 14, mtime = 500),
             child("Calls/unknown.m4a", size = 15, mtime = 0),
             child("Calls/new.m4a", size = 16, mtime = 600),
         )
-        val upgraded = FolderScanPlanner.recursiveUpgradeBaseline(children, emptyList(), now = 700, cutoff = 500)
+        val upgraded = FolderScanPlanner.recursiveUpgradeBaseline(
+            children, emptyList(), now = 700, cutoff = 500, allowSmallUndatedBatch = true,
+        )
         assertEquals(
             listOf("Calls/old.m4a", "Calls/at-cutoff.m4a"),
             upgraded.map { it.name },
@@ -273,7 +275,9 @@ class FolderScanPlannerTest {
         assertEquals(listOf("Calls/unknown.m4a", "Calls/new.m4a"), first.awaitingStability.map { it.name })
         // a later still-truncated scan re-runs the upgrade with the SAME
         // cutoff: the awaiting entries are known now and are not swallowed
-        val again = FolderScanPlanner.recursiveUpgradeBaseline(children, first.nextSnapshot, now = 2000, cutoff = 500)
+        val again = FolderScanPlanner.recursiveUpgradeBaseline(
+            children, first.nextSnapshot, now = 2000, cutoff = 500, allowSmallUndatedBatch = true,
+        )
         assertEquals(first.nextSnapshot, again)
         val second = plan(children, again, now = 2000)
         assertEquals(listOf("Calls/unknown.m4a", "Calls/new.m4a"), second.toEnqueue.map { it.name })

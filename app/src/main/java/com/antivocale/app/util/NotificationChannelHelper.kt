@@ -48,13 +48,14 @@ fun postBestEffort(
     channel: AppNotificationChannel,
     id: Int,
     tag: String,
+    notificationTag: String? = null,
     build: () -> Notification,
 ) {
     runCatching {
         channel.create(context)
         if (canPostNotification(context, channel)) {
             context.getSystemService(NotificationManager::class.java)
-                .notify(id, build())
+                .notify(notificationTag, id, build())
         } else {
             Log.w(tag, "Notification $id skipped: notifications disabled")
         }

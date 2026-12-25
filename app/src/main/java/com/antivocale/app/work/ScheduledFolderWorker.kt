@@ -149,6 +149,11 @@ class ScheduledFolderWorker @AssistedInject constructor(
                 Log.w(TAG, "Listing threw for $treeUriString; scan abandoned, snapshot kept", e)
                 return Result.success()
             }
+            // Access can lapse during the walk and leave an apparently complete empty cursor.
+            if (!grantHeld(treeUri)) {
+                Log.w(TAG, "Persisted grant lost during listing; scan abandoned, snapshot kept")
+                return Result.success()
+            }
             val childrenWithUris = listing.children
             val children = childrenWithUris.map { it.first }
             if (listing.truncated) {
@@ -171,16 +176,20 @@ class ScheduledFolderWorker @AssistedInject constructor(
                 // record got the app's update time above, a capped add its
                 // listing time.
                 val cutoff = checkNotNull(folder.recursiveBaselineCutoff) { "upgrade cutoff missing" }
-                val upgraded = FolderScanPlanner.recursiveUpgradeBaseline(children, folder.snapshot, now, cutoff)
+                val upgraded = FolderScanPlanner.recursiveUpgradeBaseline(
+                    children, folder.snapshot, now, cutoff, folder.allowSmallUndatedBatch,
+                )
                 val complete = !listing.truncated
-                if (complete || upgraded != folder.snapshot) {
-                    // A complete walk flips the flag, which clears the cutoff.
-                    store.saveSnapshot(treeUriString, upgraded, recursiveBaselined = complete)
-                }
-                val undatedBacklog = FolderScanPlanner.undatedBacklogCount(children, folder.snapshot)
+                val undatedBacklog = FolderScanPlanner.undatedBacklogCount(
+                    children, folder.snapshot, folder.allowSmallUndatedBatch,
+                )
                 if (undatedBacklog > 0) {
                     Log.w(TAG, "$undatedBacklog undated subfolder files of $treeUriString kept as backlog")
-                    postUndatedBacklogNotice(applicationContext, folder.displayName)
+                    // Post first so a crash can repeat the notice but cannot silently consume it.
+                    postUndatedBacklogNotice(applicationContext, treeUriString, folder.displayName)
+                }
+                if (complete || upgraded != folder.snapshot) {
+                    store.saveSnapshot(treeUriString, upgraded, recursiveBaselined = complete)
                 }
                 Log.i(
                     TAG,
@@ -397,17 +406,17 @@ class ScheduledFolderWorker @AssistedInject constructor(
 
         /**
          * The undated-backlog notice's fixed id (2508, see
-         * ResultNotificationFactory's reserved-range table). Self-replacing:
-         * one live notice at a time, naming the last folder it was posted for.
+         * ResultNotificationFactory's reserved-range table). The tree URI
+         * tag lets each folder replace only its own notice.
          */
         const val UNDATED_BACKLOG_NOTIFICATION_ID = 2508
 
         /** Tells the user that [folderName]'s undated files were not queued
          *  (see [FolderScanPlanner.undatedBacklogCount]). Best effort, like
          *  [postRefusedFilesSummary]. */
-        private fun postUndatedBacklogNotice(context: Context, folderName: String) {
+        private fun postUndatedBacklogNotice(context: Context, treeUri: String, folderName: String) {
             postBestEffort(context, AppNotificationChannel.INTERRUPTED_RUNS,
-                UNDATED_BACKLOG_NOTIFICATION_ID, TAG) {
+                UNDATED_BACKLOG_NOTIFICATION_ID, TAG, notificationTag = treeUri) {
                 ResultNotificationFactory(context).alertNotification(
                     title = context.getString(R.string.folder_watch_existing_title),
                     text = context.getString(R.string.folder_watch_existing_description, folderName),

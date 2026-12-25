@@ -1104,8 +1104,7 @@ class ResultNotificationFactory(private val context: Context) {
          *   its own slot: the two arms count different events; self-
          *   replacing, at most one live at a time)
          * - 2508: ScheduledFolderWorker.UNDATED_BACKLOG_NOTIFICATION_ID (a
-         *   folder's undated files were kept as backlog; self-replacing, at
-         *   most one live at a time)
+         *   folder's undated files were kept as backlog, one per tree URI)
          * - 2601..2603: RESULT_CATCHUP_DIGEST_ID_BASE..+RANGE (TASK-889
          *   cold-start burst digest, one id per voice-note source; 2601
          *   was the voice-note offer slot until the offer mode was

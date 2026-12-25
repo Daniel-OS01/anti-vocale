@@ -134,7 +134,8 @@ class SettingsViewModelFolderAddTest : ViewModelTeardownTest() {
             listOf(null, listing(textFile to uri))
         withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
         assertNull(store.byUri(key))
-        assertAddedWithoutBaseline()
+        withTimeout(5000) { viewModel.retryFailedFolderAdd(uri).join() }
+        assertEmptyBaselineSaved()
     }
 
     @Test
@@ -299,6 +300,10 @@ class SettingsViewModelFolderAddTest : ViewModelTeardownTest() {
 
     private suspend fun assertAddedWithoutBaseline() {
         withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
+        assertEmptyBaselineSaved()
+    }
+
+    private suspend fun assertEmptyBaselineSaved() {
         assertNull(viewModel.pendingFolderAdd.value)
         val folder = checkNotNull(store.byUri(key))
         assertTrue(folder.snapshot.isEmpty())

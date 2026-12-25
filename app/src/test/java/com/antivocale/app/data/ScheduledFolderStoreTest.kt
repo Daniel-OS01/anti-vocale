@@ -170,7 +170,9 @@ class ScheduledFolderStoreTest {
             .put("periodHours", 6)
             .put("snapshot", JSONArray())
         fake._scheduledFoldersJson.value = JSONArray(listOf(legacy)).toString()
-        assertNull(store.byUri("content://tree/legacy")!!.recursiveBaselineCutoff)
+        val decoded = checkNotNull(store.byUri("content://tree/legacy"))
+        assertNull(decoded.recursiveBaselineCutoff)
+        assertFalse(decoded.allowSmallUndatedBatch)
     }
 
     @Test
@@ -182,11 +184,14 @@ class ScheduledFolderStoreTest {
         listOf(legacy, capped, current).forEach { store.add(it) }
 
         store.setMissingUpgradeCutoffs(500L)
-        val expected = listOf(legacy.copy(recursiveBaselineCutoff = 500L), capped, current)
+        val expected = listOf(legacy.copy(recursiveBaselineCutoff = 500L, allowSmallUndatedBatch = true), capped, current)
         assertEquals(expected, store.folders())
         // a later app update does not move it
         store.setMissingUpgradeCutoffs(900L)
         assertEquals(expected, store.folders())
+
+        store.saveSnapshot(legacy.treeUri, emptyList(), recursiveBaselined = true)
+        assertFalse(checkNotNull(store.byUri(legacy.treeUri)).allowSmallUndatedBatch)
     }
 
     @Test

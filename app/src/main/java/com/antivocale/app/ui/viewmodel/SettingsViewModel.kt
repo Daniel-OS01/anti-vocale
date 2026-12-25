@@ -1442,7 +1442,7 @@ class SettingsViewModel @Inject constructor(
         /** When the listing was taken: the backlog cutoff a capped "only new" add persists. */
         val listedAt: Long,
         /** The listing failed: what the folder holds is unknown, so the only
-         *  answers are a retry ([addWatchedFolder]) or a cancel. */
+         *  answers are a retry ([retryFailedFolderAdd]) or a cancel. */
         val listingFailed: Boolean = false,
     )
 
@@ -1454,15 +1454,15 @@ class SettingsViewModel @Inject constructor(
     private fun launchFolderWatch(block: suspend (android.app.Application) -> Unit) =
         viewModelScope.launch(Dispatchers.IO) { folderWatchMutex.withLock { block(getApplication()) } }
 
-    fun retryFailedFolderAdd(uri: Uri) = addWatchedFolder(uri)
+    fun addWatchedFolder(uri: Uri) = addWatchedFolder(uri, retry = false)
 
-    /**
-     * Adds [uri], or leaves a pending add when the user must answer first:
-     * the folder already holds audio, or it could not be listed. Calling it
-     * again for a folder whose listing failed is the retry.
-     */
-    fun addWatchedFolder(uri: Uri) = launchFolderWatch { app ->
-        _pendingFolderAdd.value?.let { previous ->
+    fun retryFailedFolderAdd(uri: Uri) = addWatchedFolder(uri, retry = true)
+
+    private fun addWatchedFolder(uri: Uri, retry: Boolean) = launchFolderWatch { app ->
+        // Check under the same mutex as Cancel, which may already have released the grant.
+        val previous = _pendingFolderAdd.value
+        if (retry && (previous == null || previous.uri != uri || !previous.listingFailed)) return@launchFolderWatch
+        if (previous != null) {
             if (previous.uri == uri && !previous.listingFailed) return@launchFolderWatch
             _pendingFolderAdd.value = null
             if (previous.uri != uri) releaseUnusedFolderGrant(app, previous.uri)
@@ -1473,7 +1473,8 @@ class SettingsViewModel @Inject constructor(
             // newer than the cutoff, so a capped add treats it as a new save.
             val listedAt = System.currentTimeMillis()
             val listing = try {
-                FolderListing.listWithStatus(app, uri)
+                // Some providers return an empty cursor when access lapses mid-walk.
+                FolderListing.listWithStatus(app, uri)?.takeIf { TreeUris.holdsPersistableReadGrant(app, uri) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
