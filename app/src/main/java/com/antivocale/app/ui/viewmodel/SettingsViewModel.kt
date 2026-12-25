@@ -1454,6 +1454,8 @@ class SettingsViewModel @Inject constructor(
     private fun launchFolderWatch(block: suspend (android.app.Application) -> Unit) =
         viewModelScope.launch(Dispatchers.IO) { folderWatchMutex.withLock { block(getApplication()) } }
 
+    fun retryFailedFolderAdd(uri: Uri) = addWatchedFolder(uri)
+
     /**
      * Adds [uri], or leaves a pending add when the user must answer first:
      * the folder already holds audio, or it could not be listed. Calling it

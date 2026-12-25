@@ -10,6 +10,7 @@ import androidx.work.workDataOf
 import com.antivocale.app.R
 import com.antivocale.app.data.FakePreferencesManager
 import com.antivocale.app.data.FolderScanPlanner
+import com.antivocale.app.data.PreferencesManager
 import com.antivocale.app.data.ScheduledFolderStore
 import com.antivocale.app.data.ScopeProfileSource
 import com.antivocale.app.data.WatchedFolder
@@ -162,6 +163,70 @@ class ScheduledFolderWorkerUpgradeBaselineTest {
         assertEquals(updatedAt, checkNotNull(store.byUri(tree)).recursiveBaselineCutoff)
     }
 
+    @Test
+    fun `a capped add holds undated files revealed one per scan and still runs dated saves`() = runBlocking {
+        store.add(WatchedFolder(tree, "Recordings", recursiveBaselined = false, recursiveBaselineCutoff = updatedAt))
+        val first = old.copy(lastModified = 0L)
+        val second = first.copy(name = "Deep/second.m4a")
+        listed(first, fresh, truncated = true)
+        scan()
+        listed(first, second, fresh)
+        repeat(2) { scan() }
+
+        assertEquals(listOf(fresh.name), enqueued)
+        assertEquals(context.getString(R.string.folder_watch_existing_description, "Recordings"), postedText())
+    }
+
+    @Test
+    fun `losing the grant during an empty walk leaves the upgrade pending`() = runBlocking {
+        watchLegacyFolder()
+        var held = true
+        every { TreeUris.holdsPersistableReadGrant(context, Uri.parse(tree)) } answers { held }
+        every { FolderListing.listWithStatus(context, Uri.parse(tree)) } answers {
+            held = false
+            FolderListing.Listing(emptyList(), false)
+        }
+        scan()
+        assertFalse(checkNotNull(store.byUri(tree)).recursiveBaselined)
+        held = true
+        listed(old, fresh)
+        repeat(2) { scan() }
+        assertEquals(listOf(fresh.name), enqueued)
+    }
+
+    private fun archive() = (0..FolderScanPlanner.DEFAULT_BATCH_CAP).map {
+        old.copy(name = "Calls/$it.m4a", lastModified = 0L)
+    }.toTypedArray()
+
+    @Test
+    fun `the undated notice is posted before the first snapshot write`() = runBlocking {
+        watchLegacyFolder()
+        store.setMissingUpgradeCutoffs(updatedAt)
+        listed(*archive())
+        val writes = mutableListOf<String?>()
+        val observingStore = ScheduledFolderStore(object : PreferencesManager by settings {
+            override suspend fun saveScheduledFoldersJson(json: String?) {
+                writes += postedText()
+                settings.saveScheduledFoldersJson(json)
+            }
+        })
+        scan(store = observingStore)
+        assertEquals(context.getString(R.string.folder_watch_existing_description, "Recordings"), writes.first())
+    }
+
+    @Test
+    fun `two trees keep separate undated notices even with the same display name`() = runBlocking {
+        val other = "content://example/tree/other"
+        watchLegacyFolder()
+        store.add(WatchedFolder(other, "Recordings", recursiveBaselined = false))
+        every { TreeUris.holdsPersistableReadGrant(context, Uri.parse(other)) } returns true
+        listed(*archive())
+        listed(*archive(), tree = other)
+        scan()
+        scan(tree = other)
+        assertEquals(2, shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.size)
+    }
+
     private suspend fun watchLegacyFolder() {
         store.add(WatchedFolder(tree, "Recordings", recursiveBaselined = false))
     }
@@ -170,12 +235,12 @@ class ScheduledFolderWorkerUpgradeBaselineTest {
         shadowOf(context.packageManager).getInternalMutablePackageInfo(context.packageName).lastUpdateTime = time
     }
 
-    private fun listed(vararg children: FolderScanPlanner.Child, truncated: Boolean = false) {
+    private fun listed(vararg children: FolderScanPlanner.Child, truncated: Boolean = false, tree: String = this.tree) {
         every { FolderListing.listWithStatus(context, Uri.parse(tree)) } returns
             FolderListing.Listing(children.map { it to Uri.parse("$tree/${Uri.encode(it.name)}") }, truncated)
     }
 
-    private suspend fun scan() {
+    private suspend fun scan(tree: String = this.tree, store: ScheduledFolderStore = this.store) {
         val params = mockk<WorkerParameters>(relaxed = true)
         every { params.inputData } returns workDataOf(ScheduledFolderWorker.KEY_TREE_URI to tree)
         val manager = mockk<TranscriptionBackendManager>()

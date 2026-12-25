@@ -51,6 +51,7 @@ class SettingsViewModelFolderAddTest : ViewModelTeardownTest() {
         mockkObject(FolderListing, ScheduledFolderScheduler, TreeUris)
         every { TreeUris.displayName(harness.application, uri) } returns "Recordings"
         every { TreeUris.displayName(harness.application, otherUri) } returns "Calls"
+        every { TreeUris.holdsPersistableReadGrant(harness.application, any()) } returns true
         every { TreeUris.releasePersistableReadGrant(harness.application, any()) } just Runs
         every { ScheduledFolderScheduler.enqueueFolder(harness.application, any()) } just Runs
     }
@@ -78,6 +79,27 @@ class SettingsViewModelFolderAddTest : ViewModelTeardownTest() {
     }
 
     @Test
+    fun `an empty listing with a lost grant cannot establish a baseline`() = runBlocking {
+        every { FolderListing.listWithStatus(harness.application, uri) } returns listing()
+        every { TreeUris.holdsPersistableReadGrant(harness.application, uri) } returns false
+        assertNothingAddedButPending()
+        assertTrue(checkNotNull(viewModel.pendingFolderAdd.value).listingFailed)
+    }
+
+    @Test
+    fun `a retry queued after cancel cannot add the folder again`() = runBlocking {
+        every { FolderListing.listWithStatus(harness.application, uri) } returnsMany listOf(null, listing())
+        assertNothingAddedButPending()
+        withTimeout(5000) { viewModel.cancelPendingFolderAdd(uri).join() }
+        withTimeout(5000) { viewModel.retryFailedFolderAdd(uri).join() }
+
+        verify(exactly = 1) { FolderListing.listWithStatus(harness.application, uri) }
+        assertNull(viewModel.pendingFolderAdd.value)
+        assertNull(store.byUri(key))
+        verify(exactly = 0) { ScheduledFolderScheduler.enqueueFolder(any(), any()) }
+    }
+
+    @Test
     fun `a failed listing adds nothing and waits for an answer`() = runBlocking {
         every { FolderListing.listWithStatus(harness.application, uri) } returns null
         assertNothingAddedButPending()
@@ -95,7 +117,7 @@ class SettingsViewModelFolderAddTest : ViewModelTeardownTest() {
         every { FolderListing.listWithStatus(harness.application, uri) } returnsMany
             listOf(null, listing(recording to uri))
         withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
-        withTimeout(5000) { viewModel.addWatchedFolder(uri).join() }
+        withTimeout(5000) { viewModel.retryFailedFolderAdd(uri).join() }
 
         val pending = checkNotNull(viewModel.pendingFolderAdd.value)
         assertEquals(1, pending.existingCount)
