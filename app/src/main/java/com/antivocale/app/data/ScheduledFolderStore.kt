@@ -144,6 +144,26 @@ class ScheduledFolderStore @Inject constructor(
         }
     }
 
+    /**
+     * Sets [cutoff] as the [WatchedFolder.recursiveBaselineCutoff] of every
+     * folder that still needs its recursive upgrade and has none. A cutoff
+     * already set is kept, so only the first call after the update counts.
+     * Writes only when a folder changed.
+     */
+    suspend fun setMissingUpgradeCutoffs(cutoff: Long) {
+        mutateMutex.withLock {
+            val current = folders()
+            val next = current.map {
+                if (!it.recursiveBaselined && it.recursiveBaselineCutoff == null) {
+                    it.copy(recursiveBaselineCutoff = cutoff)
+                } else {
+                    it
+                }
+            }
+            if (next != current) preferencesManager.saveScheduledFoldersJson(ScheduledFoldersJson.encode(next))
+        }
+    }
+
     private suspend fun mutate(block: (List<WatchedFolder>) -> List<WatchedFolder>): List<WatchedFolder> =
         mutateIn(preferencesManager, block)
 
@@ -201,19 +221,21 @@ class ScheduledFolderStore @Inject constructor(
  * [recursiveBaselined] is false only for a record persisted before the scan
  * walked subfolders (the JSON decode reads a MISSING key as false): its
  * subfolders may hold a backlog no scan ever saw, so the worker records
- * every not-yet-known subfolder file as handled
+ * the not-yet-known subfolder files up to the cutoff as handled
  * ([FolderScanPlanner.recursiveUpgradeBaseline]) and flips the flag, both in
  * one write. A folder created from now on defaults to true: it is listed
  * recursively from its first scan, and the add flow owns its backlog choice.
  *
  * [recursiveBaselineCutoff] (meaningful only while the flag is false) is the
  * instant that separates backlog from new saves for the upgrade baseline: an
- * unknown subfolder file whose mtime is at or before it (or unknown) is
- * backlog, a newer one is a save made after the watch began and plans
- * normally. The add flow sets it to the listing time when a capped listing
- * leaves part of the tree unseen; a legacy record gets it from its first
- * upgrade scan (that scan's time), persisted with the snapshot so later scans
- * of a still-truncated walk do not move it forward and swallow new saves.
+ * unknown subfolder file whose mtime is at or before it is backlog, a newer
+ * one is a new save and plans normally (an unknown mtime follows
+ * [FolderScanPlanner.undatedBacklogCount]). The add flow sets it to the
+ * listing time when a capped listing leaves part of the tree unseen; a legacy
+ * record gets the app's update time
+ * ([ScheduledFolderStore.setMissingUpgradeCutoffs]) at app start or before its
+ * first listing, whichever comes first. Once set it never moves, so neither
+ * failed scans, later app updates nor a still-truncated walk swallow new saves.
  */
 data class WatchedFolder(
     val treeUri: String,

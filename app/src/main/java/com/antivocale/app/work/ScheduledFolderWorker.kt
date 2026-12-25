@@ -117,6 +117,9 @@ class ScheduledFolderWorker @AssistedInject constructor(
             return Result.success()
         }
         try {
+            // Before anything that can abandon the scan: a cutoff fixed only by
+            // a successful scan would move past the clips saved until then.
+            setMissingUpgradeCutoffs(applicationContext, store)
             val folder = store.byUri(treeUriString) ?: run {
                 // Removed between schedule and run: drop the schedule with it.
                 ScheduledFolderScheduler.cancel(applicationContext, treeUriString)
@@ -137,10 +140,6 @@ class ScheduledFolderWorker @AssistedInject constructor(
             // genuinely-empty folder and plans normally (review F1).
             // The walk descends subfolders (FolderWalk owns the caps); a
             // failed SUBdirectory query fails the whole listing the same way.
-            // Sampled BEFORE the walk: a legacy upgrade's first cutoff must not
-            // postdate a save that lands in an already-visited directory
-            // while the walk is still running (it would be read as backlog).
-            val scanStartedAt = System.currentTimeMillis()
             val listing = try {
                 FolderListing.listWithStatus(applicationContext, treeUri) ?: run {
                     Log.w(TAG, "Listing failed for $treeUriString; scan abandoned, snapshot kept")
@@ -168,20 +167,20 @@ class ScheduledFolderWorker @AssistedInject constructor(
                 // scans keep baselining what they newly see, but ONLY files at
                 // or before the persisted cutoff: a file beyond the cap that
                 // later comes into view is backlog, while a save made after the
-                // watch began plans normally. The first upgrade scan of a
-                // legacy record fixes the cutoff at its own time and persists
-                // it in the same write, so it never moves forward.
-                val cutoff = folder.recursiveBaselineCutoff ?: scanStartedAt
+                // cutoff plans normally. The cutoff is already stored: a legacy
+                // record got the app's update time above, a capped add its
+                // listing time.
+                val cutoff = checkNotNull(folder.recursiveBaselineCutoff) { "upgrade cutoff missing" }
                 val upgraded = FolderScanPlanner.recursiveUpgradeBaseline(children, folder.snapshot, now, cutoff)
                 val complete = !listing.truncated
-                if (complete || upgraded != folder.snapshot || folder.recursiveBaselineCutoff == null) {
-                    store.saveSnapshot(
-                        treeUriString,
-                        upgraded,
-                        recursiveBaselined = complete,
-                        // A complete walk flips the flag, which clears it.
-                        recursiveBaselineCutoff = cutoff,
-                    )
+                if (complete || upgraded != folder.snapshot) {
+                    // A complete walk flips the flag, which clears the cutoff.
+                    store.saveSnapshot(treeUriString, upgraded, recursiveBaselined = complete)
+                }
+                val undatedBacklog = FolderScanPlanner.undatedBacklogCount(children, folder.snapshot)
+                if (undatedBacklog > 0) {
+                    Log.w(TAG, "$undatedBacklog undated subfolder files of $treeUriString kept as backlog")
+                    postUndatedBacklogNotice(applicationContext, folder.displayName)
                 }
                 Log.i(
                     TAG,
@@ -395,6 +394,41 @@ class ScheduledFolderWorker @AssistedInject constructor(
                 refusedSummaryNotification(context, refused)
             }
         }
+
+        /**
+         * The undated-backlog notice's fixed id (2508, see
+         * ResultNotificationFactory's reserved-range table). Self-replacing:
+         * one live notice at a time, naming the last folder it was posted for.
+         */
+        const val UNDATED_BACKLOG_NOTIFICATION_ID = 2508
+
+        /** Tells the user that [folderName]'s undated files were not queued
+         *  (see [FolderScanPlanner.undatedBacklogCount]). Best effort, like
+         *  [postRefusedFilesSummary]. */
+        private fun postUndatedBacklogNotice(context: Context, folderName: String) {
+            postBestEffort(context, AppNotificationChannel.INTERRUPTED_RUNS,
+                UNDATED_BACKLOG_NOTIFICATION_ID, TAG) {
+                ResultNotificationFactory(context).alertNotification(
+                    title = context.getString(R.string.folder_watch_existing_title),
+                    text = context.getString(R.string.folder_watch_existing_description, folderName),
+                    priority = NotificationCompat.PRIORITY_DEFAULT,
+                    channel = AppNotificationChannel.INTERRUPTED_RUNS,
+                )
+            }
+        }
+
+        /**
+         * Gives every folder watched before subfolders were scanned the app's
+         * update time as its backlog cutoff. Runs at app start (a paused
+         * watch never scans) and before each scan (which may beat app start's).
+         * On a fresh install the update time is the install time, but no such
+         * folder exists there: every folder added since is either already
+         * baselined or carries its own listing time as cutoff.
+         */
+        internal suspend fun setMissingUpgradeCutoffs(context: Context, store: ScheduledFolderStore) =
+            store.setMissingUpgradeCutoffs(
+                context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime,
+            )
 
         /** Stability re-checks already spent in this lineage (backoff index). */
         const val KEY_RECHECK_ATTEMPT = "recheck_attempt"
