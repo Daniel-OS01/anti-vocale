@@ -41,10 +41,13 @@ fi
 workflow_sources=0
 for workflow in "$REPO_DIR"/.github/workflows/*.yml "$REPO_DIR"/.github/workflows/*.yaml; do
     [ -f "$workflow" ] || continue
-    if grep -qE '^[^#]*\./scripts/fetch-sherpa-aar\.sh' "$workflow"; then
+    # Comments neither fetch nor drift. The script counts only where a command
+    # starts (after run:, a new line, or a separator), so echoing its name does not.
+    active=$(sed -E 's/(^|[[:space:]])#.*$//' "$workflow")
+    if grep -qE "(^[[:space:]]*(-[[:space:]]+)?(run:[[:space:]]*)?|(&&|\|\||;)[[:space:]]*)[\"']?(bash[[:space:]]+)?\./scripts/fetch-sherpa-aar\.sh" <<<"$active"; then
         workflow_sources=$((workflow_sources+1))
     fi
-    workflow_urls=$(grep -oE 'sherpa-onnx/releases/download/v[0-9.]+' "$workflow" | grep -oE 'v[0-9.]+' || true)
+    workflow_urls=$(grep -oE 'sherpa-onnx/releases/download/v[0-9.]+' <<<"$active" | grep -oE 'v[0-9.]+' || true)
     for v in $workflow_urls; do
         workflow_sources=$((workflow_sources+1))
         if [ "$v" != "$marker_ver" ]; then

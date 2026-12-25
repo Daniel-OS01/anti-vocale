@@ -80,14 +80,40 @@ class CheckSherpaSyncTest(unittest.TestCase):
 
     def test_stale_inline_url_in_any_workflow_fails(self):
         with (self.workflows / 'publish-apk.yml').open('a', encoding='utf-8') as f:
-            f.write(f'\n# {STALE_URL}\n')
+            f.write(f'\n      - run: curl -fLO "{STALE_URL}"\n')
         self.assert_red('publish-apk.yml carries a stale sherpa URL: v0.0.1')
 
-    def test_no_workflow_sherpa_source_fails(self):
+    def test_stale_url_in_a_comment_is_ignored(self):
+        with (self.workflows / 'publish-apk.yml').open('a', encoding='utf-8') as f:
+            f.write(f'\n# {STALE_URL}\n')
+        result = self.run_check()
+        self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def only_workflow_line(self, line):
         for workflow in self.workflows.iterdir():
-            workflow.write_bytes(workflow.read_bytes().replace(
-                b'./scripts/fetch-sherpa-aar.sh', b'true'))
-        self.assert_red('no workflow runs ./scripts/fetch-sherpa-aar.sh')
+            workflow.unlink()
+        (self.workflows / 'only.yml').write_text(
+            f'jobs:\n  build:\n    steps:\n      - {line}\n', encoding='utf-8')
+
+    def test_real_fetch_commands_count(self):
+        for line in ('run: ./scripts/fetch-sherpa-aar.sh',
+                     'run: chmod +x gradlew && ./scripts/fetch-sherpa-aar.sh',
+                     'run: "bash ./scripts/fetch-sherpa-aar.sh"',
+                     'run: |\n          ./scripts/fetch-sherpa-aar.sh'):
+            with self.subTest(line):
+                self.only_workflow_line(line)
+                result = self.run_check()
+                self.assertEqual(0, result.returncode, result.stdout + result.stderr)
+
+    def test_text_that_fetches_nothing_fails(self):
+        url = STALE_URL.replace('0.0.1', self.version)
+        for line in ('run: true',
+                     f'run: true # {url}',
+                     'run: true # ./scripts/fetch-sherpa-aar.sh',
+                     'run: echo "./scripts/fetch-sherpa-aar.sh"'):
+            with self.subTest(line):
+                self.only_workflow_line(line)
+                self.assert_red('no workflow runs ./scripts/fetch-sherpa-aar.sh')
 
 
 if __name__ == '__main__':
