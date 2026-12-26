@@ -1103,12 +1103,14 @@ class ResultNotificationFactory(private val context: Context) {
          *   (the voice-note arm's refused-note summary, the 2506 shape on
          *   its own slot: the two arms count different events; self-
          *   replacing, at most one live at a time)
+         * - 2508: ScheduledFolderWorker.UNDATED_BACKLOG_NOTIFICATION_ID (a
+         *   folder's undated files were kept as backlog, one per tree URI)
          * - 2601..2603: RESULT_CATCHUP_DIGEST_ID_BASE..+RANGE (TASK-889
          *   cold-start burst digest, one id per voice-note source; 2601
          *   was the voice-note offer slot until the offer mode was
          *   removed, TASK-272, then reclaimed here; 2603 joined with the
          *   TASK-966 watched-folder source)
-         * New fixed ids or bands go under the base; 2301..2400 and 2507..2999
+         * New fixed ids or bands go under the base; 2301..2400 and 2509..2999
          * are free headroom.
          */
         const val RESULT_NOTIFICATION_ID_BASE = 3000

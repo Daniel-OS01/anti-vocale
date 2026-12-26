@@ -170,7 +170,37 @@ class ScheduledFolderStoreTest {
             .put("periodHours", 6)
             .put("snapshot", JSONArray())
         fake._scheduledFoldersJson.value = JSONArray(listOf(legacy)).toString()
-        assertNull(store.byUri("content://tree/legacy")!!.recursiveBaselineCutoff)
+        val decoded = checkNotNull(store.byUri("content://tree/legacy"))
+        assertNull(decoded.recursiveBaselineCutoff)
+        assertFalse(decoded.allowSmallUndatedBatch)
+    }
+
+    @Test
+    fun `the update time becomes the cutoff only of legacy folders that have none`() = runTest {
+        val legacy = folder(uri = "content://tree/legacy").copy(recursiveBaselined = false)
+        val capped = folder(uri = "content://tree/capped")
+            .copy(recursiveBaselined = false, recursiveBaselineCutoff = 300L)
+        val current = folder(uri = "content://tree/current")
+        listOf(legacy, capped, current).forEach { store.add(it) }
+
+        store.setMissingUpgradeCutoffs(500L)
+        val expected = listOf(legacy.copy(recursiveBaselineCutoff = 500L, allowSmallUndatedBatch = true), capped, current)
+        assertEquals(expected, store.folders())
+        // a later app update does not move it
+        store.setMissingUpgradeCutoffs(900L)
+        assertEquals(expected, store.folders())
+
+        store.saveSnapshot(legacy.treeUri, emptyList(), recursiveBaselined = true)
+        assertFalse(checkNotNull(store.byUri(legacy.treeUri)).allowSmallUndatedBatch)
+    }
+
+    @Test
+    fun `setting the cutoffs writes nothing when no folder needs one`() = runTest {
+        // A leading space is valid JSON that no encode() produces, so any write shows.
+        val raw = " " + ScheduledFoldersJson.encode(listOf(folder()))
+        fake._scheduledFoldersJson.value = raw
+        store.setMissingUpgradeCutoffs(500L)
+        assertEquals(raw, fake._scheduledFoldersJson.value)
     }
 
     @Test

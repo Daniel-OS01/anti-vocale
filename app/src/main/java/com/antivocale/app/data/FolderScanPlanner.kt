@@ -23,8 +23,8 @@ import com.antivocale.app.util.SharedAudioHandler
  *    file would be transcribed truncated. The file enters the snapshot as
  *    seen-but-unenqueued and becomes eligible once a LATER scan sees the
  *    same name with the same size (the recorder finished). Stability is
- *    SIZE-ONLY; [Child.lastModified] is carried for enqueue-time logging
- *    and routing, never for a policy decision.
+ *    SIZE-ONLY; [Child.lastModified] never decides stability, only which
+ *    files are old backlog ([recursiveUpgradeBaseline]).
  *  - A size change between sightings resets the wait (the file was still
  *    growing); the new size becomes the wait baseline.
  *  - Enqueued files are deduped by NAME (relative path) within the retention window: a
@@ -185,21 +185,43 @@ object FolderScanPlanner {
      * ([WatchedFolder.recursiveBaselineCutoff]): while a capped walk keeps
      * the flag false this runs on every scan, and a subfolder file saved
      * after the cutoff is a genuine new save that must plan normally, not be
-     * swallowed as backlog. An unknown mtime (<= 0) counts as backlog: the
-     * conservative side of the invariant (a backlog never transcribes).
+     * swallowed as backlog. A file with an unknown mtime (<= 0) cannot be
+     * placed on either side. A capped add holds even one such file, since
+     * successive walks can reveal an old archive a few files at a time.
      */
     fun recursiveUpgradeBaseline(
         children: List<Child>,
         previous: List<FileSnapshot>,
         now: Long,
         cutoff: Long,
+        allowSmallUndatedBatch: Boolean = false,
     ): List<FileSnapshot> {
-        val known = previous.mapTo(HashSet()) { it.name }
-        val backlog = children
-            .filter { isCandidate(it.name) && subPathOf(it.name) != null && it.name !in known }
-            .filter { it.lastModified <= cutoff || it.lastModified <= 0 }
+        val undatedIsBacklog = undatedBacklogCount(children, previous, allowSmallUndatedBatch) > 0
+        val backlog = unknownSubfolderFiles(children, previous)
+            .filter { if (it.isUndated) undatedIsBacklog else it.lastModified <= cutoff }
             .map { FileSnapshot(it.name, it.size, now) }
         return previous + backlog
+    }
+
+    /**
+     * How many undated files [recursiveUpgradeBaseline] records as backlog for
+     * the same input. Only legacy upgrades allow up to [DEFAULT_BATCH_CAP]
+     * to plan normally. The worker posts a notice for any held files.
+     */
+    fun undatedBacklogCount(
+        children: List<Child>,
+        previous: List<FileSnapshot>,
+        allowSmallUndatedBatch: Boolean,
+    ): Int {
+        val undated = unknownSubfolderFiles(children, previous).count { it.isUndated }
+        return if (allowSmallUndatedBatch && undated <= DEFAULT_BATCH_CAP) 0 else undated
+    }
+
+    private val Child.isUndated: Boolean get() = lastModified <= 0
+
+    private fun unknownSubfolderFiles(children: List<Child>, previous: List<FileSnapshot>): List<Child> {
+        val known = previous.mapTo(HashSet()) { it.name }
+        return children.filter { isCandidate(it.name) && subPathOf(it.name) != null && it.name !in known }
     }
 
     /**

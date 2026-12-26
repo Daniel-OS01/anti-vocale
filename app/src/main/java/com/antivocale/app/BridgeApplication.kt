@@ -106,6 +106,11 @@ class BridgeApplication : Application(), Configuration.Provider {
         // leave watched folders unscheduled until the next UI edit.
         applicationScope.launch(kotlinx.coroutines.Dispatchers.Default) {
             runCatching {
+                // Here too, not only in the scan: a paused watch never scans,
+                // and a second app update meanwhile would move the cutoff.
+                com.antivocale.app.work.ScheduledFolderWorker.setMissingUpgradeCutoffs(
+                    this@BridgeApplication, scheduledFolderStore,
+                )
                 com.antivocale.app.work.ScheduledFolderScheduler.sync(
                     this@BridgeApplication, scheduledFolderStore.folders(),
                 )

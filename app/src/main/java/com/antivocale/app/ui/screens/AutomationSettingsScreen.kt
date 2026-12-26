@@ -240,7 +240,25 @@ private fun ScheduledFolderWatchCard(viewModel: SettingsViewModel, onOpenRules: 
         viewModel.addWatchedFolder(uri)
     }
 
-    pendingFolderAdd?.let { pending ->
+    pendingFolderAdd?.takeIf { it.listingFailed }?.let { failed ->
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelPendingFolderAdd(failed.uri) },
+            title = { Text(stringResource(R.string.folder_watch_title)) },
+            text = { Text(stringResource(R.string.folder_watch_grant_failed)) },
+            confirmButton = {
+                TextButton(onClick = { viewModel.retryFailedFolderAdd(failed.uri) }) {
+                    Text(stringResource(R.string.retry))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelPendingFolderAdd(failed.uri) }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+        )
+    }
+
+    pendingFolderAdd?.takeUnless { it.listingFailed }?.let { pending ->
         AlertDialog(
             onDismissRequest = { viewModel.cancelPendingFolderAdd(pending.uri) },
             title = { Text(stringResource(R.string.folder_watch_existing_title)) },

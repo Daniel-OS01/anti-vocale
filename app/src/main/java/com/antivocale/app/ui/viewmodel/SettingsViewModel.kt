@@ -1441,6 +1441,9 @@ class SettingsViewModel @Inject constructor(
         val truncated: Boolean,
         /** When the listing was taken: the backlog cutoff a capped "only new" add persists. */
         val listedAt: Long,
+        /** The listing failed: what the folder holds is unknown, so the only
+         *  answers are a retry ([retryFailedFolderAdd]) or a cancel. */
+        val listingFailed: Boolean = false,
     )
 
     private val _pendingFolderAdd = MutableStateFlow<PendingFolderAdd?>(null)
@@ -1451,11 +1454,18 @@ class SettingsViewModel @Inject constructor(
     private fun launchFolderWatch(block: suspend (android.app.Application) -> Unit) =
         viewModelScope.launch(Dispatchers.IO) { folderWatchMutex.withLock { block(getApplication()) } }
 
-    fun addWatchedFolder(uri: Uri) = launchFolderWatch { app ->
-        _pendingFolderAdd.value?.let { previous ->
-            if (previous.uri == uri) return@launchFolderWatch
+    fun addWatchedFolder(uri: Uri) = addWatchedFolder(uri, retry = false)
+
+    fun retryFailedFolderAdd(uri: Uri) = addWatchedFolder(uri, retry = true)
+
+    private fun addWatchedFolder(uri: Uri, retry: Boolean) = launchFolderWatch { app ->
+        // Check under the same mutex as Cancel, which may already have released the grant.
+        val previous = _pendingFolderAdd.value
+        if (retry && (previous == null || previous.uri != uri || !previous.listingFailed)) return@launchFolderWatch
+        if (previous != null) {
+            if (previous.uri == uri && !previous.listingFailed) return@launchFolderWatch
             _pendingFolderAdd.value = null
-            releaseUnusedFolderGrant(app, previous.uri)
+            if (previous.uri != uri) releaseUnusedFolderGrant(app, previous.uri)
         }
         val name = TreeUris.displayName(app, uri)
         if (scheduledFolderStore.byUri(uri.toString()) == null) {
@@ -1463,31 +1473,37 @@ class SettingsViewModel @Inject constructor(
             // newer than the cutoff, so a capped add treats it as a new save.
             val listedAt = System.currentTimeMillis()
             val listing = try {
-                FolderListing.listWithStatus(app, uri)
+                // Some providers return an empty cursor when access lapses mid-walk.
+                FolderListing.listWithStatus(app, uri)?.takeIf { TreeUris.holdsPersistableReadGrant(app, uri) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Could not list folder before adding watch", e)
                 null
             }
-            if (listing != null) {
-                val baseline = FolderScanPlanner.baseline(listing.children.map { it.first }, listedAt)
-                if (baseline.isNotEmpty()) {
-                    _pendingFolderAdd.value =
-                        PendingFolderAdd(uri, name, baseline.size, baseline, listing.truncated, listedAt)
-                    return@launchFolderWatch
-                }
-                if (listing.truncated) {
-                    // Nothing visible to ask about, but audio may sit beyond
-                    // the cap: no dialog, and the unseen part is backlog up to
-                    // the listing time (it must not transcribe as new saves
-                    // once a later scan reaches it).
-                    saveWatchedFolder(
-                        app, uri, name,
-                        recursiveBaselined = false, recursiveBaselineCutoff = listedAt,
-                    )
-                    return@launchFolderWatch
-                }
+            if (listing == null) {
+                _pendingFolderAdd.value = PendingFolderAdd(
+                    uri, name, existingCount = 0, baseline = emptyList(),
+                    truncated = false, listedAt = listedAt, listingFailed = true,
+                )
+                return@launchFolderWatch
+            }
+            val baseline = FolderScanPlanner.baseline(listing.children.map { it.first }, listedAt)
+            if (baseline.isNotEmpty()) {
+                _pendingFolderAdd.value =
+                    PendingFolderAdd(uri, name, baseline.size, baseline, listing.truncated, listedAt)
+                return@launchFolderWatch
+            }
+            if (listing.truncated) {
+                // Nothing visible to ask about, but audio may sit beyond
+                // the cap: no dialog, and the unseen part is backlog up to
+                // the listing time (it must not transcribe as new saves
+                // once a later scan reaches it).
+                saveWatchedFolder(
+                    app, uri, name,
+                    recursiveBaselined = false, recursiveBaselineCutoff = listedAt,
+                )
+                return@launchFolderWatch
             }
         }
         saveWatchedFolder(app, uri, name)
@@ -1497,10 +1513,12 @@ class SettingsViewModel @Inject constructor(
      * Applies the dialog's answer for [uri] only: a no-op when the pending
      * add is a DIFFERENT folder (a second pick replaced it while this tap's
      * job was queued), so one folder's answer never lands on another's
-     * backlog.
+     * backlog. Also a no-op after a failed listing: there was no backlog
+     * question to answer.
      */
     fun confirmPendingFolderAdd(uri: Uri, onlyNewFiles: Boolean) = launchFolderWatch { app ->
-        val pending = _pendingFolderAdd.value?.takeIf { it.uri == uri } ?: return@launchFolderWatch
+        val pending = _pendingFolderAdd.value?.takeIf { it.uri == uri && !it.listingFailed }
+            ?: return@launchFolderWatch
         _pendingFolderAdd.value = null
         saveWatchedFolder(
             app, pending.uri, pending.displayName, pending.baseline.takeIf { onlyNewFiles },
@@ -1513,7 +1531,7 @@ class SettingsViewModel @Inject constructor(
         )
     }
 
-    /** Same identity rule as [confirmPendingFolderAdd]. */
+    /** Same identity rule as [confirmPendingFolderAdd]; a failed listing can be cancelled. */
     fun cancelPendingFolderAdd(uri: Uri) = launchFolderWatch { app ->
         val pending = _pendingFolderAdd.value?.takeIf { it.uri == uri } ?: return@launchFolderWatch
         _pendingFolderAdd.value = null
